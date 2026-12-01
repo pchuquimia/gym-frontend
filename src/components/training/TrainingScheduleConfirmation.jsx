@@ -16,6 +16,7 @@ export default function TrainingScheduleConfirmation({
   routineName,
   onConfirm,
   onCancel,
+  returnFocus,
 }) {
   if (!change) return null;
   const date = new Date(`${change.actualDate}T12:00:00`);
@@ -36,7 +37,15 @@ export default function TrainingScheduleConfirmation({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[150] bg-black/50 backdrop-blur-sm" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-[151] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-5 text-[color:var(--text)] shadow-xl">
+        <Dialog.Content
+          className="fixed left-1/2 top-1/2 z-[151] max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-5 text-[color:var(--text)] shadow-xl"
+          onCloseAutoFocus={(event) => {
+            const target = returnFocus?.();
+            if (!target?.isConnected) return;
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+          }}
+        >
           <Dialog.Title className="text-lg font-semibold">
             Guardar en otro día
           </Dialog.Title>

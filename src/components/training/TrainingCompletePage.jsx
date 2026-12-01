@@ -1,9 +1,9 @@
 import PropTypes from "prop-types";
+import { useEffect, useRef } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   Camera,
   Check,
-  Flame,
   Flag,
   ImagePlus,
   LoaderCircle,
@@ -41,23 +41,43 @@ export default function TrainingCompletePage({
   onClearPhoto,
   progressPercent,
   isComplete,
+  isSaved = false,
+  saveError = "",
   isFinalizing,
-  finishLabel = "Finalizar entrenamiento",
+  finishLabel = "Guardar entrenamiento",
+  saveButtonRef,
   onFinish,
   onDismiss,
+  onSkipPhoto,
 }) {
   const reduceMotion = useReducedMotion();
+  const title = useRef(null);
+  useEffect(() => {
+    title.current?.focus();
+  }, []);
   const finishButtonLabel = isFinalizing
-    ? "Finalizando"
+    ? isSaved
+      ? "Subiendo foto…"
+      : "Guardando entrenamiento…"
     : photoProcessing
       ? "Preparando foto"
-      : finishLabel;
+      : saveError
+        ? "Reintentar guardado"
+        : finishLabel;
   const metrics = getSummaryItems({
     completedExercises,
     totalExercises,
     totalSets: isComplete ? totalSets : `${completedSets}/${totalSets}`,
     durationLabel,
   });
+  const photoFeedback = photoError && (
+    <p
+      role="alert"
+      className="px-1 text-sm font-semibold text-red-700 dark:text-red-300"
+    >
+      {photoError}
+    </p>
+  );
 
   return (
     <motion.main
@@ -83,8 +103,13 @@ export default function TrainingCompletePage({
         }}
         className="w-full max-w-md overflow-hidden bg-[color:var(--bg)] p-0 text-[color:var(--text)]"
       >
-        <h2 id="completed-routine-page-title" className="sr-only">
-          {isComplete ? "Rutina completada" : "Resumen del entrenamiento"}
+        <h2
+          ref={title}
+          id="completed-routine-page-title"
+          tabIndex={-1}
+          className="sr-only"
+        >
+          {isSaved ? "Entrenamiento guardado" : "Revisa tu sesión"}
         </h2>
 
         <div className="relative aspect-square w-full overflow-hidden rounded-[1.75rem] bg-[#20150f] text-white">
@@ -121,7 +146,7 @@ export default function TrainingCompletePage({
                 damping: 14,
               }}
             >
-              {isComplete ? (
+              {isComplete || isSaved ? (
                 <Check className="h-8 w-8 stroke-[3]" />
               ) : (
                 <Flag className="h-7 w-7 stroke-[2.5]" />
@@ -133,7 +158,11 @@ export default function TrainingCompletePage({
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: reduceMotion ? 0 : 0.25, duration: 0.35 }}
             >
-              {isComplete ? "Completado" : "Sesión parcial"}
+              {isSaved
+                ? "Entrenamiento guardado"
+                : isComplete
+                  ? "Series completas"
+                  : "Sesión parcial"}
             </motion.p>
             <motion.p
               className="mt-2 max-w-[90%] text-[1.75rem] font-medium leading-[1.05] tracking-[-0.035em]"
@@ -171,6 +200,57 @@ export default function TrainingCompletePage({
         </div>
 
         <div className="pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4">
+          <div className="mb-4 space-y-2">
+            {!isSaved && !isFinalizing && (
+              <p className="text-center text-sm font-medium text-[color:var(--text-muted)]">
+                Pendiente de guardar
+              </p>
+            )}
+            <motion.button
+              ref={saveButtonRef}
+              type="button"
+              onClick={onFinish}
+              disabled={isFinalizing || photoProcessing}
+              className="flex min-h-14 w-full items-center justify-center gap-2 rounded-[1rem] bg-[#181918] px-4 py-2 text-base font-semibold text-white shadow-[0_10px_28px_rgba(24,25,24,0.2)] disabled:cursor-wait disabled:opacity-80 dark:bg-[#e2ff00] dark:text-black"
+              initial={false}
+              animate={reduceMotion ? { scale: 1 } : { scale: [1, 1.018, 1] }}
+              transition={{ duration: reduceMotion ? 0 : 0.72, delay: 0.48 }}
+            >
+              {isFinalizing || photoProcessing ? (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="h-5 w-5 animate-spin"
+                />
+              ) : null}
+              {finishButtonLabel}
+            </motion.button>
+            <span role="status" className="sr-only">
+              {isFinalizing ? finishButtonLabel : ""}
+            </span>
+            {saveError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-400/35 dark:bg-red-950/45 dark:text-red-200"
+              >
+                <p className="font-semibold">
+                  No se pudo guardar el entrenamiento
+                </p>
+                <p className="mt-1">{saveError}</p>
+              </div>
+            )}
+            {isSaved && photoFeedback}
+            {onSkipPhoto && (
+              <button
+                type="button"
+                onClick={onSkipPhoto}
+                disabled={isFinalizing}
+                className="flex min-h-11 w-full items-center justify-center rounded-[1rem] text-sm font-medium text-[color:var(--text)] disabled:opacity-50"
+              >
+                Continuar sin foto
+              </button>
+            )}
+          </div>
+
           <div className="overflow-hidden rounded-[1.5rem] bg-[color:var(--surface-subtle)] px-4">
             <div className="flex min-h-16 items-center justify-between gap-4 border-b border-[color:var(--detail-row-divider)]">
               <span className="text-base font-medium">Calorías activas</span>
@@ -188,18 +268,10 @@ export default function TrainingCompletePage({
                   : "--"}
               </span>
             </div>
-            <div className="flex min-h-16 items-center justify-between gap-4 border-b border-[color:var(--detail-row-divider)]">
-              <span className="text-base font-medium">Progreso</span>
+            <div className="flex min-h-16 items-center justify-between gap-4">
+              <span className="text-base font-medium">Progreso de series</span>
               <span className="text-base font-normal text-[color:var(--text-muted)]">
                 {progressPercent}%
-              </span>
-            </div>
-            <div className="flex min-h-16 items-center justify-between gap-4">
-              <span className="inline-flex items-center gap-2 text-base font-medium">
-                <Flame className="h-4 w-4 text-[#e49a32]" /> Estado
-              </span>
-              <span className="text-base font-normal text-[color:var(--text-muted)]">
-                {isComplete ? "Completado" : "Finalización anticipada"}
               </span>
             </div>
           </div>
@@ -255,6 +327,7 @@ export default function TrainingCompletePage({
                   <button
                     type="button"
                     onClick={onClearPhoto}
+                    disabled={isFinalizing || photoProcessing}
                     className="grid h-10 w-10 place-items-center rounded-full border border-white/35 bg-black/30"
                     aria-label="Quitar foto final"
                   >
@@ -298,39 +371,22 @@ export default function TrainingCompletePage({
               </p>
             ) : null}
 
-            {photoError ? (
-              <p className="mt-2 px-1 text-xs font-semibold text-red-600 dark:text-red-300">
-                {photoError}
-              </p>
-            ) : null}
+            {!isSaved && photoFeedback && (
+              <div className="mt-2">{photoFeedback}</div>
+            )}
           </section>
 
-          <motion.button
-            type="button"
-            onClick={onFinish}
-            disabled={isFinalizing || photoProcessing}
-            aria-label={finishButtonLabel}
-            className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-[1rem] bg-[#181918] px-4 text-base font-semibold uppercase text-white shadow-[0_10px_28px_rgba(24,25,24,0.2)] disabled:cursor-wait disabled:opacity-80 dark:bg-[#e2ff00] dark:text-black"
-            initial={false}
-            animate={reduceMotion ? { scale: 1 } : { scale: [1, 1.018, 1] }}
-            transition={{ duration: reduceMotion ? 0 : 0.72, delay: 0.48 }}
-          >
-            {isFinalizing || photoProcessing ? (
-              <LoaderCircle className="h-5 w-5 animate-spin" />
-            ) : null}
-            {finishButtonLabel}
-          </motion.button>
-
-          <button
-            type="button"
-            onClick={onDismiss}
-            disabled={isFinalizing}
-            aria-label="Volver al entrenamiento"
-            className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-[1rem] text-sm font-medium text-[color:var(--text-muted)] disabled:opacity-50"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Volver al entrenamiento
-          </button>
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              disabled={isFinalizing}
+              className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-[1rem] text-sm font-medium text-[color:var(--text-muted)] disabled:opacity-50"
+            >
+              <RotateCcw className="h-4 w-4" />
+              Volver al entrenamiento
+            </button>
+          )}
         </div>
       </motion.section>
     </motion.main>
@@ -358,8 +414,12 @@ TrainingCompletePage.propTypes = {
   onClearPhoto: PropTypes.func.isRequired,
   progressPercent: PropTypes.number.isRequired,
   isComplete: PropTypes.bool.isRequired,
+  isSaved: PropTypes.bool,
+  saveError: PropTypes.string,
   isFinalizing: PropTypes.bool,
   finishLabel: PropTypes.string,
   onFinish: PropTypes.func.isRequired,
-  onDismiss: PropTypes.func.isRequired,
+  saveButtonRef: PropTypes.object,
+  onDismiss: PropTypes.func,
+  onSkipPhoto: PropTypes.func,
 };

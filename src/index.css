@@ -34,7 +34,7 @@
   --accent-contrast: #fffaf2;
   --success: #276653;
   --success-soft: #f1ede4;
-  --warning: #a96816;
+  --warning: #8c560d;
   --warning-soft: #f7efe1;
   --danger: #b84237;
   --danger-soft: #f8ebe8;
@@ -541,7 +541,7 @@ details[open] > .overflow-menu-trigger--overlay {
   display: flex;
   justify-content: space-between;
   margin-top: 0.45rem;
-  color: var(--text-subtle);
+  color: var(--text-muted);
   font-size: 0.625rem;
 }
 
@@ -924,8 +924,10 @@ details[open] > .overflow-menu-trigger--overlay {
   --auth-surface: #ffffff;
   --auth-surface-hover: #f1f2ee;
   --auth-border: #dedfd9;
+  --auth-control-border: #8b8d84;
   --auth-text: #1d1e1c;
-  --auth-muted: #969891;
+  --auth-muted: #65665e;
+  --auth-error: #a3342d;
   --auth-accent: #dcf900;
   --auth-accent-hover: #cbe700;
   --auth-accent-contrast: #171815;
@@ -982,7 +984,8 @@ details[open] > .overflow-menu-trigger--overlay {
 }
 
 .auth-shell input:not([type="checkbox"]):focus-visible {
-  outline: none;
+  outline: 2px solid var(--auth-text);
+  outline-offset: -2px;
   box-shadow: none;
 }
 
@@ -1007,7 +1010,7 @@ details[open] > .overflow-menu-trigger--overlay {
   --drawer-border: #ddd6c9;
   --drawer-text: #181918;
   --drawer-muted: #6f675d;
-  --drawer-subtle: #91887b;
+  --drawer-subtle: #6f675d;
   --drawer-accent: var(--accent);
   --drawer-accent-contrast: var(--accent-contrast);
   --drawer-active: var(--drawer-accent);
@@ -1291,11 +1294,7 @@ button,
 }
 
 .training-exercise-group-count {
-  color: #e49a32;
-}
-
-.dark .training-exercise-group-count {
-  color: #f0ad4e;
+  color: var(--warning);
 }
 
 .theme-accent-solid {
@@ -2260,7 +2259,6 @@ button,
     --border: #e5ded4;
     --border-strong: #d2c8bb;
     --text: #171817;
-    --text-muted: #7b746a;
     --text-subtle: #a29b91;
     background-color: #f8f0e7 !important;
     background-image: none;
@@ -2288,7 +2286,6 @@ button,
     --border: #e8e3d9;
     --border-strong: #d4ccbf;
     --text: #171817;
-    --text-muted: #7c776e;
     --text-subtle: #aaa49a;
     background-color: #f5f1e8 !important;
     background-image: none;

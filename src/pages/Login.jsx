@@ -50,7 +50,7 @@ const mainApplicationUrl =
   import.meta.env.VITE_MAIN_APP_URL || "https://rirfit.com";
 
 const inputClass =
-  "h-14 w-full border-0 border-b border-[color:var(--auth-border)] bg-transparent pl-4 pr-4 font-sans text-sm font-normal tracking-normal text-[#50524d] outline-none transition placeholder:font-normal placeholder:text-[#d0d2cc] placeholder:opacity-100 hover:border-[#b9bbb4] focus:border-[color:var(--auth-text)] focus:ring-0";
+  "h-14 w-full border-0 border-b border-[color:var(--auth-control-border)] bg-transparent pl-4 pr-4 font-sans text-sm font-normal tracking-normal text-[#50524d] outline-none transition placeholder:font-normal placeholder:text-[color:var(--auth-muted)] placeholder:opacity-100 hover:border-[color:var(--auth-muted)] focus:border-[color:var(--auth-text)] focus:ring-0";
 
 const keepFieldVisible = (event) => {
   const field = event.currentTarget;
@@ -454,7 +454,7 @@ function DemoAccess({ onNavigate }) {
         })}
       </div>
       {error ? (
-        <p role="alert" className="mt-3 text-xs font-bold text-red-300">
+        <p role="alert" className="mt-3 text-xs font-bold text-[color:var(--auth-error)]">
           {error}
         </p>
       ) : null}

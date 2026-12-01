@@ -15,11 +15,14 @@ import { toast } from "../utils/toast";
 import { useAuth } from "../context/AuthContext";
 import OperationLoader from "../components/system/OperationLoader";
 import CoachIntakeQuestionnaire from "../components/coach/CoachIntakeQuestionnaire";
+import IndependentOnboarding from "../components/auth/IndependentOnboarding";
+import { CREATE_ROUTINE_INTENT_KEY } from "../utils/appNavigation";
 import { normalizeUsername, validateUsername } from "../utils/authValidation";
 import { api } from "../services/api";
 
 const DRAFT_KEY = "rirfit_onboarding_draft";
 const LEGACY_DRAFT_KEY = "apex_onboarding_draft";
+const INDEPENDENT_FLOW_VERSION = 2;
 
 const goals = [
   {
@@ -36,7 +39,7 @@ const goals = [
   },
   {
     id: "definicion",
-    title: "Definicion",
+    title: "Definición",
     detail: "Conserva fuerza mientras reduces grasa.",
     icon: Flame,
   },
@@ -161,34 +164,31 @@ export default function Onboarding({ onNavigate = () => {} }) {
   const managedProfileAlreadyComplete =
     isManagedAthlete && user?.onboarding?.status === "complete";
   const accountType = user?.role === "Entrenador" ? "coach" : "athlete";
-  const [step, setStep] = useState(() =>
-    managedProfileAlreadyComplete
-      ? 3
-      : Math.max(
-          0,
-          Math.min(
-            isManagedAthlete ? 3 : 2,
-            Number(
-              readDraft(
-                user?.profile,
-                user?.name,
-                user?.username,
-                user?.assignedTrainerId,
-              ).step || 0,
-            ),
-          ),
-        ),
-  );
+  const independent = accountType === "athlete" && !isManagedAthlete;
+  const profileStep = independent ? 1 : 2;
   const [form, setForm] = useState(() =>
     readDraft(
       user?.profile,
-      user?.name,
+      independent && user?.name === user?.username ? "" : user?.name,
       user?.username,
       user?.assignedTrainerId,
     ),
   );
+  const [step, setStep] = useState(() => {
+    if (managedProfileAlreadyComplete) return 3;
+    const savedStep = Number(form.step) || 0;
+    if (!independent) return Math.max(0, Math.min(3, savedStep));
+    const savedProfileStep =
+      form.independentFlowVersion === INDEPENDENT_FLOW_VERSION ? 1 : 2;
+    return savedStep >= savedProfileStep ? 1 : 0;
+  });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [showUsername, setShowUsername] = useState(() =>
+    Boolean(validateUsername(form.username)),
+  );
+  const [showOptional, setShowOptional] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(null);
   const [intakeQuestions, setIntakeQuestions] = useState([]);
   const [intakeLoading, setIntakeLoading] = useState(isManagedAthlete);
   const [intakeError, setIntakeError] = useState("");
@@ -237,11 +237,20 @@ export default function Onboarding({ onNavigate = () => {} }) {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...form, step }));
+      window.localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({
+          ...form,
+          step,
+          ...(independent
+            ? { independentFlowVersion: INDEPENDENT_FLOW_VERSION }
+            : {}),
+        }),
+      );
     } catch {
       // The server submission remains available without local persistence.
     }
-  }, [form, step]);
+  }, [form, independent, step]);
 
   const selectedGoal = useMemo(
     () => goals.find((goal) => goal.id === form.goal),
@@ -262,16 +271,26 @@ export default function Onboarding({ onNavigate = () => {} }) {
           ? "Ingresa un nombre de 2 a 80 caracteres."
           : "",
       weight:
-        !Number.isFinite(weight) || weight < 20 || weight > 500
+        (isManagedAthlete || form.weight !== "") &&
+        (!Number.isFinite(weight) || weight < 20 || weight > 500)
           ? "Ingresa un peso entre 20 y 500 kg."
           : "",
       height:
-        !Number.isFinite(height) || height < 80 || height > 250
+        (isManagedAthlete || form.height !== "") &&
+        (!Number.isFinite(height) || height < 80 || height > 250)
           ? "Ingresa una altura entre 80 y 250 cm."
           : "",
     };
     setErrors(nextErrors);
-    return !Object.values(nextErrors).some(Boolean);
+    const invalidField = Object.keys(nextErrors).find(
+      (field) => nextErrors[field],
+    );
+    if (independent && invalidField) {
+      if (nextErrors.username) setShowUsername(true);
+      if (nextErrors.weight || nextErrors.height) setShowOptional(true);
+      setFocusRequest({ field: invalidField });
+    }
+    return !invalidField;
   };
 
   const finishCoach = async () => {
@@ -317,14 +336,19 @@ export default function Onboarding({ onNavigate = () => {} }) {
     }
   };
 
-  const finish = async (submittedAnswers = form.intakeAnswers) => {
+  const finish = async (
+    submittedAnswers = form.intakeAnswers,
+    openStarter = false,
+  ) => {
     if (saving) return;
+    if (independent) setFocusRequest(null);
     if (!validateBody()) {
-      toast.error("Revisa los datos de tu perfil", {
-        description:
-          "Completa los campos pendientes antes de enviar la evaluación.",
-      });
-      setStep(2);
+      if (isManagedAthlete) {
+        toast.error("Revisa los datos de tu perfil", {
+          description: "Corrige los campos marcados antes de enviar la evaluación.",
+        });
+      }
+      setStep(profileStep);
       return;
     }
     const missingAnswer = intakeQuestions.find((question) => {
@@ -370,8 +394,8 @@ export default function Onboarding({ onNavigate = () => {} }) {
         goal: form.goal,
         experienceLevel: form.experienceLevel,
         weeklyFrequency: Number(form.weeklyFrequency),
-        weight: Number(form.weight),
-        height: Number(form.height),
+        ...(form.weight === "" ? {} : { weight: Number(form.weight) }),
+        ...(form.height === "" ? {} : { height: Number(form.height) }),
         healthNotes: form.healthNotes.trim(),
         ...(isManagedAthlete
           ? {
@@ -388,16 +412,23 @@ export default function Onboarding({ onNavigate = () => {} }) {
       });
       window.localStorage.removeItem(DRAFT_KEY);
       window.localStorage.removeItem(LEGACY_DRAFT_KEY);
-      toast.success(
-        isManagedAthlete ? "Formulario enviado" : "Configuración completada",
-        {
-          description: isManagedAthlete
-            ? "Tu coach ya puede revisar tus respuestas y preparar tu plan."
-            : "Tu dashboard ya está preparado con tus objetivos.",
+      if (isManagedAthlete) {
+        toast.success("Formulario enviado", {
+          description: "Tu coach ya puede revisar tus respuestas y preparar tu plan.",
           duration: 5000,
-        },
-      );
-      onNavigate("dashboard", { replace: true });
+        });
+      }
+      if (independent && openStarter) {
+        try {
+          window.sessionStorage.setItem(CREATE_ROUTINE_INTENT_KEY, "starter");
+        } catch {
+          onNavigate("dashboard", { replace: true });
+          return;
+        }
+        onNavigate("rutinas", { replace: true });
+      } else {
+        onNavigate("dashboard", { replace: true });
+      }
     } catch (error) {
       if (error.code === "INTAKE_FORM_UPDATED") {
         setForm((value) => ({
@@ -417,6 +448,10 @@ export default function Onboarding({ onNavigate = () => {} }) {
           ...value,
           username: "Este nombre de usuario ya está en uso.",
         }));
+        if (independent) {
+          setShowUsername(true);
+          setFocusRequest({ field: "username" });
+        }
       } else {
         toast.error(error.message || "No se pudo guardar la configuracion");
       }
@@ -431,6 +466,34 @@ export default function Onboarding({ onNavigate = () => {} }) {
     window.localStorage.removeItem(LEGACY_DRAFT_KEY);
     onNavigate("login");
   };
+
+  if (independent) {
+    return (
+      <IndependentOnboarding
+        step={step}
+        goals={goals}
+        levels={levels}
+        form={form}
+        errors={errors}
+        showUsername={showUsername}
+        showOptional={showOptional}
+        focusRequest={focusRequest}
+        saving={saving}
+        onChange={(field, value) => {
+          setForm((previous) => ({
+            ...previous,
+            [field]: field === "username" ? value.toLowerCase() : value,
+          }));
+          setErrors((previous) => ({ ...previous, [field]: "" }));
+        }}
+        onContinue={() => setStep(profileStep)}
+        onBack={() => setStep(0)}
+        onExit={exit}
+        onFinish={(openStarter) => finish(form.intakeAnswers, openStarter)}
+        onToggleOptional={() => setShowOptional((open) => !open)}
+      />
+    );
+  }
 
   if (isManagedAthlete && step === 3) {
     if (intakeLoading) {
@@ -527,13 +590,10 @@ export default function Onboarding({ onNavigate = () => {} }) {
 
         {accountType === "athlete" ? (
           <div
-            className={`mx-auto grid w-full max-w-lg px-5 pb-4 pt-2 ${isManagedAthlete ? "grid-cols-4" : "grid-cols-3"}`}
+            className="mx-auto grid w-full max-w-lg grid-cols-4 px-5 pb-4 pt-2"
             aria-label="Progreso de configuración"
           >
-            {(isManagedAthlete
-              ? ["Objetivo", "Experiencia", "Perfil", "Evaluación"]
-              : ["Objetivo", "Experiencia", "Perfil"]
-            ).map((label, index) => {
+            {["Objetivo", "Experiencia", "Perfil", "Evaluación"].map((label, index) => {
               const complete = index < step;
               const active = index === step;
               return (
@@ -749,9 +809,11 @@ export default function Onboarding({ onNavigate = () => {} }) {
               <h1 className="text-[30px] font-semibold leading-[1.05] tracking-[-0.05em]">
                 Completa tu perfil base
               </h1>
-              <p className="mt-2 text-sm font-normal leading-6 text-[color:var(--text-muted)]">
-                Evitamos valores genéricos: tus cálculos comenzarán con datos
-                reales.
+              <p
+                id="onboarding-measures-information"
+                className="mt-2 text-sm font-normal leading-6 text-[color:var(--text-muted)]"
+              >
+                Tu coach usará tus medidas para preparar tu plan.
               </p>
               <div className="mt-5 grid grid-cols-2 gap-3">
                 <label className="col-span-2 rounded-[18px] border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-[0_5px_18px_rgba(0,0,0,0.035)]">
@@ -828,6 +890,8 @@ export default function Onboarding({ onNavigate = () => {} }) {
                       }}
                       className="h-12 min-w-0 flex-1 bg-transparent text-xl font-semibold outline-none"
                       aria-label="Peso actual en kilogramos"
+                      aria-describedby="onboarding-measures-information"
+                      required
                     />
                     <span className="text-xs font-medium text-[color:var(--text-muted)]">
                       kg
@@ -861,6 +925,8 @@ export default function Onboarding({ onNavigate = () => {} }) {
                       }}
                       className="h-12 min-w-0 flex-1 bg-transparent text-xl font-semibold outline-none"
                       aria-label="Altura en centimetros"
+                      aria-describedby="onboarding-measures-information"
+                      required
                     />
                     <span className="text-xs font-medium text-[color:var(--text-muted)]">
                       cm
@@ -921,25 +987,11 @@ export default function Onboarding({ onNavigate = () => {} }) {
               </button>
               <button
                 type="button"
-                onClick={
-                  step === (isManagedAthlete ? 3 : 2)
-                    ? () => finish()
-                    : () =>
-                        setStep((value) =>
-                          Math.min(isManagedAthlete ? 3 : 2, value + 1),
-                        )
-                }
+                onClick={() => setStep((value) => Math.min(3, value + 1))}
                 disabled={saving}
                 className="inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-[14px] bg-[#181918] px-5 text-sm font-semibold text-white disabled:opacity-60 dark:bg-[#eeeae2] dark:text-black"
               >
-                {step === (isManagedAthlete ? 3 : 2)
-                  ? "Enviar evaluación"
-                  : "Continuar"}
-                {step === (isManagedAthlete ? 3 : 2) ? (
-                  <Check className="h-4 w-4" />
-                ) : (
-                  <ArrowRight className="h-4 w-4" />
-                )}
+                Continuar <ArrowRight className="h-4 w-4" />
               </button>
             </>
           )}

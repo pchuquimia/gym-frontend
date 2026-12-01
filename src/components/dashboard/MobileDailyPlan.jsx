@@ -4,13 +4,13 @@ import {
   Check,
   ChevronRight,
   Clock3,
-  Dumbbell,
   Plus,
 } from "lucide-react";
 import WorkoutSeriesCard from "./WorkoutMuscleChart";
 import DashboardPlanTrend from "./DashboardPlanTrend";
 import ProfileAvatar from "../profile/ProfileAvatar";
 import AthleteNotifications from "./AthleteNotifications";
+import Button from "../ui/button";
 import "./starter-experience.css";
 import "./daily-workspace.css";
 
@@ -395,135 +395,70 @@ function ActivePlanContext({ plan, onOpen, summary, chart }) {
 function StarterExperience({
   stage,
   readOnly,
+  onTryStarterRoutine,
   onCreateRoutine,
   onStartWorkout,
   onOpenLibrary,
 }) {
   const hasRoutine = stage === "ready_to_train";
-  const primaryAction = hasRoutine ? onStartWorkout : onCreateRoutine;
-  const steps = [
-    {
-      title: hasRoutine ? "Rutina creada" : "Crea tu rutina",
-      detail: "Organiza lo que vas a entrenar",
-      complete: hasRoutine,
-      current: !hasRoutine,
-    },
-    {
-      title: "Completa una sesión",
-      detail: "Registra tus series y pesos",
-      complete: false,
-      current: hasRoutine,
-    },
-    {
-      title: "Descubre tu progreso",
-      detail: "Tus métricas aparecerán aquí",
-      complete: false,
-      current: false,
-    },
-  ];
-
   return (
     <div className="mobile-daily-plan__starter">
-      <div className="mobile-daily-plan__starter-intro">
-        <p>BIENVENIDO A RIRFIT</p>
-        <h2>
-          {hasRoutine
-            ? "Tu primer entrenamiento te espera."
-            : "Tu progreso empieza hoy."}
-        </h2>
-        <span>
-          {hasRoutine
-            ? "Ya tienes una rutina. Empieza una sesión para registrar tus avances."
-            : "Prepara tu entrenamiento y empieza a registrar tus avances."}
-        </span>
-      </div>
-
       <section
-        className={`mobile-daily-plan__starter-hero ${hasRoutine ? "mobile-daily-plan__starter-hero--ready" : ""}`}
+        className="mobile-daily-plan__starter-hero"
+        aria-labelledby="starter-hero-title"
       >
-        {hasRoutine ? (
-          <img
-            className="mobile-daily-plan__starter-hero-image"
-            src="/images/routine-upper.webp"
-            alt=""
-            aria-hidden="true"
-          />
-        ) : (
-          <span className="mobile-daily-plan__starter-icon" aria-hidden="true">
-            <Dumbbell />
-          </span>
-        )}
-        <h3>
-          {hasRoutine ? "Empieza tu primera sesión" : "Crea tu primera rutina"}
-        </h3>
-        <p>
-          {hasRoutine
-            ? "Elige tu rutina, registra cada serie y guarda tu entrenamiento."
-            : "Elige tus ejercicios y prepara tu primera sesión. Podrás cambiarla cuando quieras."}
-        </p>
-        <button type="button" onClick={primaryAction} disabled={readOnly}>
-          {hasRoutine ? "Iniciar entrenamiento" : "Crear rutina"}
-          <ArrowRight aria-hidden="true" />
-        </button>
-      </section>
-
-      <section
-        className="mobile-daily-plan__starter-journey"
-        aria-labelledby="starter-journey-title"
-      >
-        <div className="mobile-daily-plan__starter-heading">
-          <h3 id="starter-journey-title">Tu camino</h3>
-          <span>3 pasos sencillos</span>
+        <img
+          className="mobile-daily-plan__starter-hero-image"
+          src={
+            hasRoutine
+              ? "/images/routine-upper.webp"
+              : "/images/workout-hero-model.webp"
+          }
+          alt=""
+        />
+        <div className="mobile-daily-plan__starter-hero-copy">
+          <h2 id="starter-hero-title">
+            {hasRoutine ? "Empieza tu primera sesión" : "Tu primer entrenamiento"}
+          </h2>
+          <p>
+            {hasRoutine
+              ? "Elige tu rutina y registra tus primeras series."
+              : "Empieza con tres ejercicios de piernas, pecho y espalda. Puedes ajustarlos antes de entrenar."}
+          </p>
+          <div className="mobile-daily-plan__starter-actions">
+            <Button
+              type="button"
+              size="lg"
+              onClick={hasRoutine ? onStartWorkout : onTryStarterRoutine}
+              disabled={readOnly}
+            >
+              {hasRoutine ? "Iniciar entrenamiento" : "Probar rutina de inicio"}
+              <ArrowRight size={16} aria-hidden="true" />
+            </Button>
+            {!hasRoutine && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onCreateRoutine}
+                disabled={readOnly}
+              >
+                Crear desde cero
+              </Button>
+            )}
+          </div>
         </div>
-        <ol>
-          {steps.map((step, index) => {
-            const content = (
-              <>
-                <span
-                  className={`mobile-daily-plan__starter-number ${step.complete ? "is-complete" : ""} ${step.current ? "is-current" : ""}`}
-                >
-                  {step.complete ? <Check aria-hidden="true" /> : index + 1}
-                </span>
-                <span className="mobile-daily-plan__starter-step-copy">
-                  <strong>{step.title}</strong>
-                  <small>{step.detail}</small>
-                </span>
-                {step.current ? <ChevronRight aria-hidden="true" /> : null}
-              </>
-            );
-            return (
-              <li key={step.title}>
-                {step.current ? (
-                  <button
-                    type="button"
-                    onClick={primaryAction}
-                    disabled={readOnly}
-                    aria-current="step"
-                  >
-                    {content}
-                  </button>
-                ) : (
-                  <div>{content}</div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
       </section>
 
-      <button
+      <Button
         type="button"
+        variant="ghost"
         className="mobile-daily-plan__starter-explore"
         onClick={onOpenLibrary}
         disabled={readOnly}
       >
-        <img src="/images/workout-hero-model.webp" alt="" loading="lazy" />
-        <span>
-          <strong>¿Quieres explorar primero?</strong>
-          <small>Conoce la biblioteca de ejercicios</small>
-        </span>
-        <ChevronRight aria-hidden="true" />
-      </button>
+        Explorar biblioteca de ejercicios
+        <ChevronRight size={16} aria-hidden="true" />
+      </Button>
     </div>
   );
 }
@@ -551,6 +486,7 @@ export default function MobileDailyPlan({
   onOpenProfile,
   onStartEvaluation,
   onOpenPlan,
+  onTryStarterRoutine,
   onCreateRoutine,
   onOpenLibrary,
   onOpenWorkout,
@@ -629,6 +565,7 @@ export default function MobileDailyPlan({
         <StarterExperience
           stage={starterStage}
           readOnly={readOnly}
+          onTryStarterRoutine={onTryStarterRoutine}
           onCreateRoutine={onCreateRoutine}
           onStartWorkout={onOpenWorkout}
           onOpenLibrary={onOpenLibrary}

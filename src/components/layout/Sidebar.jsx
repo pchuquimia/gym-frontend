@@ -262,6 +262,7 @@ function Sidebar({
           <button
             type="button"
             onClick={onClose}
+            data-dialog-autofocus
             className="grid h-10 w-10 shrink-0 place-items-center rounded-[0.7rem] border border-[color:var(--drawer-border)] bg-[color:var(--drawer-surface)] text-[color:var(--drawer-muted)] transition-[transform,border-color,color,background-color] hover:bg-[color:var(--drawer-surface-hover)] hover:text-[color:var(--drawer-text)] active:scale-95"
             aria-label="Cerrar menu principal"
             title="Cerrar menu principal"

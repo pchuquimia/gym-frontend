@@ -1,4 +1,5 @@
 export const APP_NAVIGATION_MARKER = "gym-app-navigation";
+export const CREATE_ROUTINE_INTENT_KEY = "rirfit_create_routine_intent";
 
 const finiteNonNegative = (value, fallback = 0) => {
   const parsed = Number(value);

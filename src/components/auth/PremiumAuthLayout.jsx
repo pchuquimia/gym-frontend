@@ -14,15 +14,18 @@ function PremiumAuthLayout({
   onBack,
 }) {
   const layoutRef = useRef(null);
-  const heroImage =
-    variant === "register"
-      ? "/images/rirfit-auth-register.webp"
-      : "/images/rirfit-auth-gym.webp";
+  const isRegister = variant === "register";
+  const heroImage = isRegister
+    ? "/images/rirfit-auth-register.webp"
+    : "/images/rirfit-auth-gym.webp";
 
   useEffect(() => {
     const viewport = window.visualViewport;
     const updateViewportHeight = () => {
-      const height = Math.round(viewport?.height || window.innerHeight);
+      const zoomed = Math.abs((viewport?.scale || 1) - 1) >= 0.05;
+      const height = Math.round(
+        (!zoomed && viewport?.height) || window.innerHeight,
+      );
       layoutRef.current?.style.setProperty("--auth-height", `${height}px`);
     };
     updateViewportHeight();
@@ -42,7 +45,11 @@ function PremiumAuthLayout({
     >
       <section className="mx-auto flex min-h-[var(--auth-height)] w-full flex-col lg:grid lg:grid-cols-[44%_56%]">
         <aside
-          className={`auth-hero auth-hero-${variant} relative flex shrink-0 flex-col overflow-hidden px-7 pb-8 pt-[calc(2rem+env(safe-area-inset-top))] sm:min-h-[21rem] sm:px-12 lg:sticky lg:top-0 lg:h-[var(--auth-height)] lg:min-h-0 lg:px-14 lg:py-14 2xl:px-20 2xl:py-16 ${variant === "login" ? "min-h-[17rem]" : "min-h-[21rem]"}`}
+          className={`auth-hero auth-hero-${variant} relative flex shrink-0 flex-col overflow-hidden px-7 sm:px-12 lg:sticky lg:top-0 lg:h-[var(--auth-height)] lg:min-h-0 lg:px-14 lg:py-14 2xl:px-20 2xl:py-16 ${
+            isRegister
+              ? "min-h-36 pb-4 pt-[calc(1rem+env(safe-area-inset-top))]"
+              : `pb-8 pt-[calc(2rem+env(safe-area-inset-top))] sm:min-h-[21rem] ${variant === "login" ? "min-h-[17rem]" : "min-h-[21rem]"}`
+          }`}
         >
           <img
             src={heroImage}
@@ -71,7 +78,7 @@ function PremiumAuthLayout({
           </div>
 
           <div
-            className={`${variant === "login" ? "min-h-12" : "min-h-24"} flex-1`}
+            className={`${isRegister ? "min-h-3 lg:min-h-24" : variant === "login" ? "min-h-12" : "min-h-24"} flex-1`}
             aria-hidden="true"
           />
 
@@ -86,7 +93,7 @@ function PremiumAuthLayout({
         </aside>
 
         <section
-          className={`auth-content-panel flex flex-1 flex-col px-7 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-12 lg:h-[var(--auth-height)] lg:min-h-0 lg:overflow-y-auto lg:px-16 lg:py-14 2xl:px-24 ${variant === "login" ? "min-h-[calc(var(--auth-height)-17rem)] pt-9 sm:min-h-[calc(var(--auth-height)-21rem)]" : "min-h-[calc(var(--auth-height)-21rem)] pt-11"}`}
+          className={`auth-content-panel flex flex-1 flex-col px-7 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-12 lg:h-[var(--auth-height)] lg:min-h-0 lg:overflow-y-auto lg:px-16 lg:py-14 2xl:px-24 ${isRegister ? "pt-6" : variant === "login" ? "min-h-[calc(var(--auth-height)-17rem)] pt-9 sm:min-h-[calc(var(--auth-height)-21rem)]" : "min-h-[calc(var(--auth-height)-21rem)] pt-11"}`}
         >
           <div className="mx-auto flex w-full max-w-[25rem] flex-1 flex-col lg:my-auto lg:flex-none lg:justify-center lg:py-8">
             {onBack ? (
@@ -100,7 +107,7 @@ function PremiumAuthLayout({
               </button>
             ) : null}
 
-            <header className="mb-8">
+            <header className={isRegister ? "mb-5 lg:mb-8" : "mb-8"}>
               <h1 className="font-display text-[22px] font-medium tracking-tight text-[color:var(--auth-text)] lg:text-2xl">
                 {title}
               </h1>

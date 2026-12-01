@@ -1,12 +1,15 @@
 import PropTypes from "prop-types";
 
 export default function MobileMenuButton({ onClick }) {
-  const handleClick = () => {
+  const handleClick = (event) => {
+    const trigger = event.currentTarget;
     if (onClick) {
-      onClick();
+      onClick(trigger);
       return;
     }
-    window.dispatchEvent(new Event("open-main-menu"));
+    window.dispatchEvent(
+      new CustomEvent("open-main-menu", { detail: trigger }),
+    );
   };
 
   return (
@@ -15,6 +18,7 @@ export default function MobileMenuButton({ onClick }) {
       onClick={handleClick}
       className="group relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-[0.75rem] border border-[color:var(--border)] bg-[color:var(--surface)]/92 text-[color:var(--text)] shadow-soft backdrop-blur-xl transition-[transform,border-color,background-color,box-shadow] duration-200 hover:-translate-y-px hover:border-[color:var(--border-strong)] hover:bg-[color:var(--surface-raised)] hover:shadow-floating active:translate-y-0 active:scale-[0.97] md:hidden"
       aria-label="Abrir menu principal"
+      aria-haspopup="dialog"
       title="Abrir menu principal"
     >
       <span

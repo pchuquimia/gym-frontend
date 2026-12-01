@@ -12,7 +12,10 @@ export default function AuthField({ id, label, error, children }) {
       </label>
       <div className="relative">{children}</div>
       {error ? (
-        <p id={errorId} className="font-sans text-xs font-medium text-red-300">
+        <p
+          id={errorId}
+          className="font-sans text-xs font-medium text-[color:var(--auth-error)]"
+        >
           {error}
         </p>
       ) : null}

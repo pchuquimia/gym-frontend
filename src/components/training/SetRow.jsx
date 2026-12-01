@@ -359,7 +359,7 @@ export default function SetRow({
                       className={`flex h-7 w-7 items-center justify-center rounded-full border ${
                         entryDone
                           ? "border-[#181918] bg-[#181918] text-white dark:border-[#e2ff00] dark:bg-[#e2ff00] dark:text-black"
-                          : "border-[color:var(--border)] text-[color:var(--text-muted)]"
+                          : "border-[color:var(--border-strong)] text-[color:var(--text-muted)]"
                       }`}
                     >
                       <AnimatePresence mode="wait" initial={false}>
@@ -380,7 +380,9 @@ export default function SetRow({
                           >
                             <Check className="h-4 w-4" />
                           </motion.span>
-                        ) : null}
+                        ) : (
+                          <Check key="pending" className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
                       </AnimatePresence>
                     </span>
                   </motion.button>

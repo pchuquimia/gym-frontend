@@ -57,6 +57,7 @@ export default function QuickPlanSetup({
   scheduledPlan,
   storageKey,
   addedRoutineId,
+  routineToScheduleId,
   suspended = false,
 }) {
   const titleRef = useRef(null);
@@ -87,6 +88,10 @@ export default function QuickPlanSetup({
   const submitting = useRef(false);
   const consumedRoutine = useRef(null);
   const displayRoutines = createdPlan ? createdRoutines : routines;
+  const addedRoutine = routines.find((item) => idOf(item) === addedRoutineId);
+  const routineToSchedule = routines.find(
+    (item) => idOf(item) === routineToScheduleId,
+  );
   const personalRoutines = routines.filter(
     (routine) => !routine.trainingPlanId,
   );
@@ -126,14 +131,13 @@ export default function QuickPlanSetup({
   );
 
   useEffect(() => {
-    const added = routines.find((item) => idOf(item) === addedRoutineId);
-    if (!added || consumedRoutine.current === addedRoutineId) return;
+    if (!addedRoutine || consumedRoutine.current === addedRoutineId) return;
     consumedRoutine.current = addedRoutineId;
-    if (editingDay !== null) setQuery(added.name);
+    if (editingDay !== null) setQuery(addedRoutine.name);
     setAnnouncement(
-      `${added.name} ya está disponible para elegirla en cualquier día.`,
+      `${addedRoutine.name} ya está disponible para elegirla en cualquier día.`,
     );
-  }, [addedRoutineId, routines, editingDay]);
+  }, [addedRoutine, addedRoutineId, editingDay]);
 
   useEffect(() => {
     if (!storageKey || createdPlan) return;
@@ -247,13 +251,17 @@ export default function QuickPlanSetup({
           (item) => idOf(item) === routineId,
         );
         const isRest = !routineId && (!editable || restDays.includes(index));
+        const canAssignDirectly =
+          editable && !routineId && !isRest && routineToSchedule;
         const label =
           routine?.name ||
           (routineId
             ? "Rutina no disponible"
             : isRest
               ? "Descanso"
-              : "Añadir rutina");
+              : canAssignDirectly
+                ? "Programar"
+                : "Añadir rutina");
         const rowClass = `quick-plan__row ${routineId ? "is-training" : isRest ? "is-rest" : "is-empty"}`;
         const content = (
           <>
@@ -284,9 +292,18 @@ export default function QuickPlanSetup({
                   else dayButtons.current.delete(index);
                 }}
                 className={rowClass}
-                aria-label={`${full}: ${label}`}
-                aria-haspopup="dialog"
+                aria-label={
+                  canAssignDirectly
+                    ? `${full}: Programar ${routineToSchedule.name}`
+                    : `${full}: ${label}`
+                }
+                aria-haspopup={canAssignDirectly ? undefined : "dialog"}
                 onClick={() => {
+                  if (canAssignDirectly) {
+                    assignDay(index, routineToScheduleId);
+                    setAnnouncement(`${full}: ${routineToSchedule.name}.`);
+                    return;
+                  }
                   setEditingDay(index);
                   setQuery("");
                 }}
@@ -499,7 +516,15 @@ export default function QuickPlanSetup({
           <>
             <div className="quick-plan__intro">
               <h1>Organiza tu semana</h1>
-              <p>Toca un día para elegir tu rutina.</p>
+              <p>
+                {routineToSchedule ? (
+                  <>Elige los días para <strong>{routineToSchedule.name}</strong>.</>
+                ) : addedRoutine && !routineIds.includes(addedRoutineId) ? (
+                  `Elige un día para «${addedRoutine.name}».`
+                ) : (
+                  "Elige un día para añadir una rutina."
+                )}
+              </p>
             </div>
             {!routines.length && (
               <div className="quick-plan__empty">
@@ -521,6 +546,17 @@ export default function QuickPlanSetup({
               disabled={saving || Boolean(partialPlan)}
               className="quick-plan__fields"
             >
+              <div className="quick-plan__week-heading">
+                <h2>Tu semana</h2>
+                <span>
+                  {selectedDays.length}{" "}
+                  {selectedDays.length === 1 ? "día" : "días"}
+                </span>
+              </div>
+              {week(true)}
+              <div className="quick-plan__week-footer">
+                <p>Los días sin rutina quedan de descanso.</p>
+              </div>
               <div className="quick-plan__settings quick-plan__identity">
                 <label className="quick-plan__name">
                   Nombre del plan
@@ -572,17 +608,6 @@ export default function QuickPlanSetup({
                   </label>
                 </div>
               </details>
-              <div className="quick-plan__week-heading">
-                <h2>Tu semana</h2>
-                <span>
-                  {selectedDays.length}{" "}
-                  {selectedDays.length === 1 ? "día" : "días"}
-                </span>
-              </div>
-              {week(true)}
-              <div className="quick-plan__week-footer">
-                <p>Los días sin rutina quedan de descanso.</p>
-              </div>
               <details className="quick-plan__options">
                 <summary>
                   Más opciones <ChevronDown size={16} aria-hidden="true" />

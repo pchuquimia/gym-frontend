@@ -109,3 +109,54 @@ test("un rechazo de autenticacion mantiene los datos y muestra feedback", async 
     page.getByRole("textbox", { name: "Correo o usuario" }),
   ).toHaveValue("usuario@prueba.com");
 });
+
+test("el registro anuncia los errores y lleva el foco al campo que corresponde", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile-chromium") {
+    await page.setViewportSize({ width: 360, height: 800 });
+  }
+  await page.route("**/api/auth/register", (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        code: "EMAIL_TAKEN",
+        error: "El correo electrónico ya está registrado.",
+      },
+    }),
+  );
+  await page.goto("/registro");
+
+  const createAccount = page.getByRole("button", {
+    name: "Crear cuenta",
+    exact: true,
+  });
+  const username = page.getByRole("textbox", { name: "Nombre de usuario" });
+  const email = page.getByRole("textbox", {
+    name: "Correo electrónico",
+    exact: true,
+  });
+  if (testInfo.project.name === "mobile-chromium") {
+    await expect(createAccount).toBeInViewport();
+  }
+  await createAccount.press("Enter");
+  await expect(username).toBeFocused();
+  await expect(username).toHaveAccessibleDescription(
+    "Elige un nombre de usuario.",
+  );
+  await expect(page.getByRole("alert")).toContainText(
+    "Revisa los 3 campos marcados",
+  );
+
+  await username.fill("lucia_nueva");
+  await email.fill("lucia@example.com");
+  await page.locator("#register-password").fill("Rirfit1234");
+  await page.locator("#register-confirmPassword").fill("Rirfit1234");
+  await createAccount.click();
+  await expect(email).toBeFocused();
+  await expect(email).toHaveAccessibleDescription(
+    "Ya existe una cuenta con este correo.",
+  );
+  await expect(email).toHaveValue("lucia@example.com");
+  await expect(username).toHaveValue("lucia_nueva");
+});

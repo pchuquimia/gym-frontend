@@ -548,8 +548,7 @@ test("una cuenta Free ve el limite Premium sin solicitar el portfolio", async ({
 
 test("el administrador inicia una prueba Premium de 14 dias", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
+}) => {
   const requests = [];
   const admin = {
     _id: "admin1",
@@ -573,12 +572,19 @@ test("el administrador inicia una prueba Premium de 14 dias", async ({
   });
 
   await page.getByRole("button", { name: "Directorio" }).click();
-  await page.getByRole("button", { name: "Acciones para Ana Atleta" }).click();
-  await page.getByRole("button", { name: "Gestionar Premium" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Gestionar Premium" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Iniciar prueba de 14 dias" }).click();
+  const actions = page.getByRole("button", { name: "Acciones para Ana Atleta" });
+  const manage = page.getByRole("button", { name: "Gestionar Premium" });
+  const premium = page.getByRole("dialog", { name: "Gestionar Premium" });
+  await actions.click();
+  await manage.click();
+  await expect(premium.getByRole("button", { name: "Cerrar" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(premium).toHaveCount(0);
+  await expect(actions).toBeFocused();
+
+  await actions.click();
+  await manage.click();
+  await premium.getByRole("button", { name: "Iniciar prueba de 14 dias" }).click();
 
   await expect.poll(() => requests.length).toBe(1);
   expect(requests[0]).toMatchObject({
@@ -586,7 +592,11 @@ test("el administrador inicia una prueba Premium de 14 dias", async ({
     plan: "athlete_pro",
     trialDays: 14,
   });
-  await expect(page.getByText(/Athlete Pro.*Prueba/)).toBeVisible();
+  await expect(premium).toHaveCount(0);
+  await expect(actions).toBeFocused();
+  await actions.click();
+  await manage.click();
+  await expect(premium.getByText(/Plan actual: Athlete Pro.*Prueba/)).toBeVisible();
 });
 
 test("un atleta activa su prueba desde el centro de planes", async ({

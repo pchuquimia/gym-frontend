@@ -220,8 +220,10 @@ function MobileNav({
             <button
               key={item.id}
               type="button"
-              onClick={() =>
-                opensMenu ? onOpenMenu?.() : onNavigate?.(item.id)
+              onClick={(event) =>
+                opensMenu
+                  ? onOpenMenu?.(event.currentTarget)
+                  : onNavigate?.(item.id)
               }
               aria-current={isActive ? "page" : undefined}
               aria-haspopup={opensMenu ? "dialog" : undefined}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import {
   ArrowRight,
@@ -28,7 +28,7 @@ import { getUserHome } from "../utils/userFlow";
 import { readCoachInvitation } from "../utils/coachInvitation";
 
 const inputClass =
-  "h-14 w-full border-0 border-b border-[color:var(--auth-border)] bg-transparent pl-4 pr-4 font-sans text-sm font-normal tracking-normal text-[#50524d] outline-none transition placeholder:font-normal placeholder:text-[#d0d2cc] placeholder:opacity-100 hover:border-[#b9bbb4] focus:border-[color:var(--auth-text)] focus:ring-0";
+  "h-14 w-full border-0 border-b border-[color:var(--auth-control-border)] bg-transparent pl-4 pr-4 font-sans text-sm font-normal tracking-normal text-[#50524d] outline-none transition placeholder:font-normal placeholder:text-[color:var(--auth-muted)] placeholder:opacity-100 hover:border-[color:var(--auth-muted)] focus:border-[color:var(--auth-text)] focus:ring-0";
 
 const validateForm = (form) => ({
   username: validateUsername(form.username),
@@ -50,12 +50,32 @@ export default function Register({ onNavigate = () => {} }) {
     emailMarketingConsent: false,
   });
   const [errors, setErrors] = useState({});
+  const [showErrorSummary, setShowErrorSummary] = useState(false);
+  const registrationForm = useRef(null);
+  const pendingErrorFocus = useRef(null);
   const [requestError, setRequestError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [showPasswords, setShowPasswords] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState("");
   const [resendingVerification, setResendingVerification] = useState(false);
+  const invalidCount = Object.values(errors).filter(Boolean).length;
+
+  useLayoutEffect(() => {
+    const field = pendingErrorFocus.current;
+    if (!field || submitting) return;
+    pendingErrorFocus.current = null;
+    registrationForm.current?.elements.namedItem(field)?.focus();
+  }, [errors, submitting]);
+
+  const reportFieldErrors = (nextErrors) => {
+    pendingErrorFocus.current = Object.keys(nextErrors).find(
+      (field) => nextErrors[field],
+    );
+    setErrors(nextErrors);
+    setShowErrorSummary(Boolean(pendingErrorFocus.current));
+  };
+
   const handleChange = (field) => (event) => {
     const value = event.target.value;
     setForm((previous) => ({ ...previous, [field]: value }));
@@ -66,10 +86,7 @@ export default function Register({ onNavigate = () => {} }) {
   };
 
   const handleBlur = (field) => () => {
-    if (!String(form[field] || "").trim()) {
-      setErrors((previous) => ({ ...previous, [field]: "" }));
-      return;
-    }
+    if (errors[field] || !String(form[field] || "").trim()) return;
     setErrors((previous) => ({
       ...previous,
       [field]: validateForm(form)[field],
@@ -78,12 +95,12 @@ export default function Register({ onNavigate = () => {} }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || googleSubmitting) return;
     const nextErrors = validateForm(form);
-    setErrors(nextErrors);
+    setRequestError("");
+    reportFieldErrors(nextErrors);
     if (Object.values(nextErrors).some(Boolean)) return;
     setSubmitting(true);
-    setRequestError("");
     try {
       const result = await register({
         ...form,
@@ -98,24 +115,15 @@ export default function Register({ onNavigate = () => {} }) {
         });
         return;
       }
-      toast.success("Usuario creado", {
-        description: "La cuenta está lista para configurar.",
-      });
       onNavigate("onboarding");
     } catch (error) {
       if (error.status === 409) {
         const usernameTaken =
           error.code === "USERNAME_TAKEN" || /usuario/i.test(error.message);
-        setErrors((previous) =>
+        reportFieldErrors(
           usernameTaken
-            ? {
-                ...previous,
-                username: "Este nombre de usuario ya está en uso.",
-              }
-            : {
-                ...previous,
-                email: "Ya existe una cuenta con este correo.",
-              },
+            ? { username: "Este nombre de usuario ya está en uso." }
+            : { email: "Ya existe una cuenta con este correo." },
         );
       } else if (!error.status) {
         setRequestError(
@@ -243,11 +251,22 @@ export default function Register({ onNavigate = () => {} }) {
       }
     >
       <form
+        ref={registrationForm}
         onSubmit={handleSubmit}
-        className="space-y-4"
+        className="space-y-3 sm:space-y-4"
         noValidate
         aria-busy={submitting || googleSubmitting}
       >
+        {showErrorSummary && invalidCount > 0 && (
+          <p
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-800"
+          >
+            {invalidCount === 1
+              ? "Revisa el campo marcado para crear tu cuenta."
+              : `Revisa los ${invalidCount} campos marcados para crear tu cuenta.`}
+          </p>
+        )}
         <AuthField
           id="register-username"
           label="Nombre de usuario"

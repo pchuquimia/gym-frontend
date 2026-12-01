@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   closestCenter,
   DndContext,
@@ -8,6 +15,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import {
+  arrayMove,
   SortableContext,
   useSortable,
   verticalListSortingStrategy,
@@ -26,6 +34,7 @@ import {
   Clock3,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Copy,
   Dumbbell,
   FileText,
@@ -47,6 +56,7 @@ import {
   UserRoundPlus,
 } from "lucide-react";
 import Modal from "../components/shared/Modal";
+import ModalSurface from "../components/shared/ModalSurface";
 import ChoiceCard from "../components/shared/ChoiceCard";
 import { getExerciseImageUrl } from "../utils/cloudinary";
 import { scoreExerciseSearch } from "../utils/exerciseSearch";
@@ -56,6 +66,7 @@ import {
   planStartsInFuture,
 } from "../utils/trainingPlanDates";
 import { consumeTrainingPlanExtension } from "../utils/trainingPlanNavigation";
+import { CREATE_ROUTINE_INTENT_KEY } from "../utils/appNavigation";
 import { useRoutines } from "../context/RoutineContext";
 import { useTrainingData } from "../context/TrainingContext";
 import { useAuth } from "../context/AuthContext";
@@ -83,6 +94,7 @@ import ProfileAvatar from "../components/profile/ProfileAvatar";
 import planningOverviewImage from "../assets/planning-overview.webp";
 import { optionMatches, toArray } from "../constants/exerciseTaxonomy";
 import { QUICK_PLAN_INTENT_KEY } from "../utils/quickPlan";
+import { buildExerciseFamilies } from "../utils/exerciseDiscovery";
 import {
   fetchCachedPlanTemplates,
   fetchCachedTrainingPlans,
@@ -619,9 +631,9 @@ const ROUTINE_TYPES = [
   },
   {
     id: "lower",
-    label: "Tren inferior",
+    label: "Piernas con pantorrillas",
     image: "/images/workout-hero-model.webp",
-    description: "Pierna completa",
+    description: "Cuádriceps, femorales, glúteos y pantorrillas",
     muscles: ["Cuadriceps", "Femoral", "Gluteos", "Pantorrillas"],
     suggestedName: "Tren inferior",
   },
@@ -643,7 +655,6 @@ const ROUTINE_TYPES = [
   },
 ];
 const ROUTINE_LIBRARY_DRAFT_KEY = "routine_edit_library_draft";
-const CREATE_ROUTINE_INTENT_KEY = "rirfit_create_routine_intent";
 const TRAINING_ROUTINES_RETURN_KEY = "training_routines_return";
 const TRAINING_ROUTINE_EDIT_TARGET_KEY = "training_routine_edit_target";
 const COACH_ROUTINE_OWNER_NAME_KEY = "rirfit_coach_routine_owner_name";
@@ -776,6 +787,28 @@ const exerciseMatchesBranch = (exercise, branch) => {
   return branches.includes(branch) || branches.includes("general");
 };
 
+const buildStarterRoutine = (catalog, branch) => {
+  const families = buildExerciseFamilies(
+    catalog.filter((exercise) => exerciseMatchesBranch(exercise, branch)),
+  );
+  const exercises = ["leg-press", "bench-press", "lat-pulldown"].map(
+    (familyId) => families.find((family) => family.id === familyId)?.primary,
+  );
+  if (exercises.some((exercise) => !exercise)) return null;
+  return {
+    name: "Cuerpo completo",
+    exercises: exercises.map((exercise) => ({
+      exerciseId: exercise.id,
+      sets: 2,
+    })),
+    __draftEditor: {
+      routineType: "full_body",
+      setupComplete: true,
+      starter: true,
+    },
+  };
+};
+
 const readRoutineLibraryDraft = () => {
   if (typeof localStorage === "undefined") return null;
   const raw = localStorage.getItem(ROUTINE_LIBRARY_DRAFT_KEY);
@@ -864,6 +897,22 @@ const serializeMovement = (exercise = {}) => {
   };
 };
 
+const serializeRoutineExercise = ({ editorKey: _editorKey, ...exercise }) => ({
+  ...exercise,
+  exerciseId: exercise.exerciseId || slugify(exercise.name),
+  sets: Number(exercise.sets) || 1,
+  ...serializeMovement(exercise),
+  isExtra: Boolean(exercise.isExtra),
+  alternatives: (exercise.alternatives || []).map((alt) => ({
+    exerciseId: alt.exerciseId || slugify(alt.name),
+    name: alt.name,
+    muscle: alt.muscle,
+    image: alt.image || "",
+    imagePublicId: alt.imagePublicId || "",
+    ...serializeMovement(alt),
+  })),
+});
+
 const routineDraftSignature = ({
   name,
   branch,
@@ -879,7 +928,10 @@ const routineDraftSignature = ({
       exerciseOrderMode === "muscle_blocks" ? "muscle_blocks" : "free",
     progressMode: progressMode === "inherit" ? "inherit" : "fresh",
     sourceRoutineId: sourceRoutineId || "",
-    exercises: (exercises || []).map((exercise) => ({
+    exercises: (exerciseOrderMode === "muscle_blocks"
+      ? orderByMuscleBlocks(exercises || [])
+      : exercises || []
+    ).map((exercise) => ({
       exerciseId: exercise.exerciseId || exercise.id,
       sets: Number(exercise.sets) || 1,
       movementMode: movementModeFrom(exercise.movementMode),
@@ -892,8 +944,8 @@ const routineDraftSignature = ({
 
 function SortableExerciseShell({ id, children }) {
   const {
-    attributes,
     listeners,
+    setActivatorNodeRef,
     setNodeRef,
     transform,
     transition,
@@ -901,8 +953,8 @@ function SortableExerciseShell({ id, children }) {
   } = useSortable({ id });
 
   return children({
-    attributes,
     listeners,
+    setActivatorNodeRef,
     setNodeRef,
     style: {
       transform: CSS.Transform.toString(transform),
@@ -1056,6 +1108,7 @@ export function RoutineModal({
   allowedBranches = BRANCH_OPTIONS,
   contextLabel = "",
 }) {
+  const starter = mode === "create" && initialData?.__draftEditor?.starter === true;
   const [routineId] = useState(
     () =>
       initialData?.id || initialData?._id || createRoutineId(initialData?.name),
@@ -1121,11 +1174,18 @@ export function RoutineModal({
   const [sourceRoutineId, setSourceRoutineId] = useState(
     initialData?.sourceRoutineId || "",
   );
-  const [exercises, setExercises] = useState(() =>
-    (initialData?.exercises || []).map((ex) =>
-      resolveExerciseFromLibrary(availableExercises, ex),
-    ),
-  );
+  const [exercises, setExercises] = useState(() => {
+    const rows = (initialData?.exercises || []).map((ex, index) => ({
+      ...resolveExerciseFromLibrary(availableExercises, ex),
+      editorKey: `exercise-${index}`,
+    }));
+    return initialData?.exerciseOrderMode === "muscle_blocks"
+      ? orderByMuscleBlocks(rows)
+      : rows;
+  });
+  const nextExerciseKey = useRef(exercises.length);
+  const reorderFocus = useRef(null);
+  const [orderAnnouncement, setOrderAnnouncement] = useState("");
   const [collapsedMuscles, setCollapsedMuscles] = useState(() => new Set());
   const [alternativePickerExercise, setAlternativePickerExercise] =
     useState(null);
@@ -1133,6 +1193,8 @@ export function RoutineModal({
   const [alternativePickerFilter, setAlternativePickerFilter] = useState(null);
   const alternativePickerFilterStripRef = useRef(null);
   const [optionsExerciseId, setOptionsExerciseId] = useState(null);
+  const exerciseOptionsTrigger = useRef(null);
+  const addExerciseButton = useRef(null);
   const [exercisePickerOpen, setExercisePickerOpen] = useState(
     initialData?.__draftEditor?.exercisePickerOpen === true,
   );
@@ -1484,11 +1546,8 @@ export function RoutineModal({
   const handleRoutineTypeSelect = (typeId) => {
     const type =
       ROUTINE_TYPES.find((item) => item.id === typeId) || ROUTINE_TYPES[0];
-    const defaults = type.muscles
-      .map((muscle) => resolveMuscleOption(muscle, setupMuscleOptions))
-      .filter(Boolean);
     setRoutineType(typeId);
-    setSelectedSetupMuscles(new Set(defaults));
+    setSelectedSetupMuscles(type.id === "custom" ? new Set() : null);
   };
 
   const handleExerciseOrderModeChange = (nextMode) => {
@@ -1533,6 +1592,7 @@ export function RoutineModal({
   };
 
   const toRoutineExercise = (exercise, options = {}) => ({
+    editorKey: `exercise-${nextExerciseKey.current++}`,
     name: exercise.name,
     exerciseId: exercise.id,
     sets: 3,
@@ -1686,24 +1746,24 @@ export function RoutineModal({
     setExercises((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const moveExercise = (fromIdx, toIdx) => {
-    setExercises((prev) => {
-      if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return prev;
-      if (fromIdx >= prev.length || toIdx >= prev.length) return prev;
-      const next = [...prev];
-      const [item] = next.splice(fromIdx, 1);
-      next.splice(toIdx, 0, item);
-      return next;
-    });
+  const moveExercise = (fromKey, toKey, trigger) => {
+    if (fromKey === toKey || toKey == null) return;
+    const fromIdx = exercises.findIndex(
+      (exercise) => exercise.editorKey === fromKey,
+    );
+    const toIdx = exercises.findIndex((exercise) => exercise.editorKey === toKey);
+    if (fromIdx === -1 || toIdx === -1) return;
+    reorderFocus.current = trigger;
+    setExercises(arrayMove(exercises, fromIdx, toIdx));
+    setOrderAnnouncement(
+      `${exercises[fromIdx].name} está en la posición ${toIdx + 1} de ${exercises.length}.`,
+    );
   };
 
-  const handleExerciseDragEnd = ({ active, over }) => {
-    if (!over || active.id === over.id) return;
-    const fromIdx = Number(String(active.id).replace("exercise-", ""));
-    const toIdx = Number(String(over.id).replace("exercise-", ""));
-    if (Number.isNaN(fromIdx) || Number.isNaN(toIdx)) return;
-    moveExercise(fromIdx, toIdx);
-  };
+  useLayoutEffect(() => {
+    reorderFocus.current?.focus();
+    reorderFocus.current = null;
+  }, [exercises]);
 
   const openAlternativePicker = (exercise) => {
     setOptionsExerciseId(null);
@@ -1718,9 +1778,15 @@ export function RoutineModal({
     setAlternativePickerFilter(null);
   };
 
+  const closeAlternativePicker = () => {
+    setOptionsExerciseId(alternativePickerExercise.exerciseId);
+    setAlternativeSearch("");
+    setAlternativePickerFilter(null);
+    setAlternativePickerExercise(null);
+  };
+
   const selectAlternative = (exerciseId) => {
     if (!alternativePickerExercise || !exerciseId) return;
-    const parentExerciseId = alternativePickerExercise.exerciseId;
     setExercises((prev) =>
       prev.map((ex) => {
         if (ex.exerciseId !== alternativePickerExercise.exerciseId) return ex;
@@ -1740,10 +1806,7 @@ export function RoutineModal({
         };
       }),
     );
-    setAlternativeSearch("");
-    setAlternativePickerFilter(null);
-    setAlternativePickerExercise(null);
-    setOptionsExerciseId(parentExerciseId);
+    closeAlternativePicker();
   };
 
   const updateAlternative = (idx, alternativeId, patch) => {
@@ -1776,7 +1839,7 @@ export function RoutineModal({
     );
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async ({ startTraining = false } = {}) => {
     if (isSaving) return;
     const routineName = effectiveRoutineName.trim();
     if (!routineName) {
@@ -1796,32 +1859,21 @@ export function RoutineModal({
         exerciseOrderMode === "muscle_blocks"
           ? orderByMuscleBlocks(exercises)
           : exercises;
-      await onSave({
+      const routine = {
         ...initialRoutine,
         id: routineId,
         name: routineName,
-        description: `${exercises.length} ejercicios.`,
+        description:
+          exercises.length === 1 ? "1 ejercicio." : `${exercises.length} ejercicios.`,
         branch: normalizeBranch(branch),
         exerciseOrderMode,
         progressScopeId: initialData?.progressScopeId || undefined,
         progressMode,
         sourceRoutineId: progressMode === "inherit" ? sourceRoutineId : null,
-        exercises: orderedExercises.map((ex) => ({
-          ...ex,
-          exerciseId: ex.exerciseId || slugify(ex.name),
-          sets: Number(ex.sets) || 1,
-          ...serializeMovement(ex),
-          isExtra: Boolean(ex.isExtra),
-          alternatives: (ex.alternatives || []).map((alt) => ({
-            exerciseId: alt.exerciseId || slugify(alt.name),
-            name: alt.name,
-            muscle: alt.muscle,
-            image: alt.image || "",
-            imagePublicId: alt.imagePublicId || "",
-            ...serializeMovement(alt),
-          })),
-        })),
-      });
+        exercises: orderedExercises.map(serializeRoutineExercise),
+      };
+      if (starter) await onSave(routine, { startTraining });
+      else await onSave(routine);
     } catch {
       setError(
         "No se pudo guardar la rutina. Revisa tu conexion e intenta de nuevo.",
@@ -1886,21 +1938,7 @@ export function RoutineModal({
       exercises: (exerciseOrderMode === "muscle_blocks"
         ? orderByMuscleBlocks(exercises)
         : exercises
-      ).map((ex) => ({
-        ...ex,
-        exerciseId: ex.exerciseId || slugify(ex.name),
-        sets: Number(ex.sets) || 1,
-        ...serializeMovement(ex),
-        isExtra: Boolean(ex.isExtra),
-        alternatives: (ex.alternatives || []).map((alt) => ({
-          exerciseId: alt.exerciseId || slugify(alt.name),
-          name: alt.name,
-          muscle: alt.muscle,
-          image: alt.image || "",
-          imagePublicId: alt.imagePublicId || "",
-          ...serializeMovement(alt),
-        })),
-      })),
+      ).map(serializeRoutineExercise),
     };
   }, [
     branch,
@@ -1929,6 +1967,7 @@ export function RoutineModal({
             selectedMuscle,
             setupComplete: true,
             exercisePickerOpen: false,
+            ...(starter ? { starter } : {}),
           },
           savedAt: Date.now(),
         }),
@@ -1949,6 +1988,7 @@ export function RoutineModal({
           setupComplete ||
           exercises.length ||
           nameEdited ||
+          routineType ||
           selectedSetupMuscles !== null ||
           branch !== normalizeBranch(initialData?.branch) ||
           exerciseOrderMode !== "free" ||
@@ -1991,10 +2031,12 @@ export function RoutineModal({
           routine: draftRoutine,
           editor: {
             routineType,
-            selectedSetupMuscles: Array.from(effectiveSetupMuscles),
+            selectedSetupMuscles:
+              selectedSetupMuscles === null ? null : [...selectedSetupMuscles],
             selectedMuscle,
             setupComplete,
             exercisePickerOpen,
+            ...(starter ? { starter } : {}),
           },
           savedAt: Date.now(),
         }),
@@ -2004,7 +2046,6 @@ export function RoutineModal({
   }, [
     draftName,
     draftRoutine,
-    effectiveSetupMuscles,
     exercisePickerOpen,
     hasUnsavedChanges,
     initialData?.id,
@@ -2012,7 +2053,9 @@ export function RoutineModal({
     routineId,
     routineType,
     selectedMuscle,
+    selectedSetupMuscles,
     setupComplete,
+    starter,
   ]);
 
   const requestClose = () => {
@@ -2024,38 +2067,39 @@ export function RoutineModal({
     onClose();
   };
 
+  const returnToExerciseOptions = () =>
+    exerciseOptionsTrigger.current?.isConnected
+      ? exerciseOptionsTrigger.current
+      : addExerciseButton.current;
+
   return (
     <Modal
       mobilePage
-      title={mode === "create" ? "Nueva rutina" : "Editar rutina"}
+      title={
+        starter
+          ? "Rutina de inicio"
+          : mode === "create"
+            ? "Nueva rutina"
+            : "Editar rutina"
+      }
       subtitle={contextLabel || null}
       onClose={requestClose}
       size={isSetupStep ? "default" : "wide"}
-      headerAction={
-        !isSetupStep ? (
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isSaving || !exercises.length}
-            className="h-11 px-1 text-sm font-semibold text-[color:var(--text)] disabled:opacity-40"
-          >
-            {isSaving ? "Guardando" : "Guardar"}
-          </button>
-        ) : null
-      }
       footer={
-        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-center text-xs font-semibold text-[color:var(--text-muted)] sm:text-left">
-            {error ||
-              (isSetupStep
-                ? routineType
-                  ? "Después elegirás los ejercicios."
-                  : "Selecciona una opción para empezar."
-                : "La rutina se actualizará en los planes donde esté asignada.")}
-          </span>
-          <div className="grid grid-cols-1 gap-2 sm:flex">
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+          {error ? (
+            <p role="alert" className="text-sm text-[color:var(--danger)] sm:mr-auto">
+              {error}
+            </p>
+          ) : isSetupStep && !routineType ? (
+            <p className="text-center text-xs text-[color:var(--text-muted)] sm:mr-auto">
+              Selecciona un enfoque para continuar.
+            </p>
+          ) : null}
+          <div className="grid gap-2 sm:flex">
             <Button
-              className="h-12 px-2 text-sm sm:px-4"
+              type="button"
+              size="lg"
               disabled={
                 isSaving ||
                 libraryLoading ||
@@ -2065,7 +2109,11 @@ export function RoutineModal({
                     Boolean(libraryError)
                   : !exercises.length)
               }
-              onClick={isSetupStep ? handleContinueSetup : handleSubmit}
+              onClick={
+                isSetupStep
+                  ? handleContinueSetup
+                  : () => handleSubmit({ startTraining: starter })
+              }
             >
               {isSaving ? (
                 <>
@@ -2074,12 +2122,28 @@ export function RoutineModal({
                 </>
               ) : isSetupStep ? (
                 "Elegir ejercicios"
+              ) : starter ? (
+                <>
+                  <Play className="h-4 w-4" aria-hidden="true" />
+                  Guardar y entrenar
+                </>
               ) : mode === "create" ? (
                 "Crear rutina"
               ) : (
                 "Guardar rutina"
               )}
             </Button>
+            {starter && (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-12"
+                disabled={isSaving || libraryLoading || !exercises.length}
+                onClick={() => handleSubmit()}
+              >
+                Guardar para después
+              </Button>
+            )}
           </div>
         </div>
       }
@@ -2100,7 +2164,11 @@ export function RoutineModal({
             </span>
           </div>
         ) : null}
-        {mode === "create" ? (
+        {starter ? (
+          <p className="mb-4 text-sm leading-relaxed text-[color:var(--text-muted)]">
+            Revisa los ejercicios y ajusta las series antes de empezar.
+          </p>
+        ) : mode === "create" ? (
           <div
             className="mb-5 grid grid-cols-2 gap-1.5"
             role="progressbar"
@@ -2375,19 +2443,21 @@ export function RoutineModal({
                     </span>
                   </label>
 
-                  <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-[color:var(--text-muted)]">
-                    <span className="font-semibold text-[color:var(--text)]">
-                      {routineType === "custom"
-                        ? "Personalizado"
-                        : selectedRoutineType.label || "Rutina"}
-                    </span>
-                    {effectiveSetupMuscles.size
-                      ? ` · ${Array.from(effectiveSetupMuscles).join(", ")}`
-                      : ""}
-                    {locationMode === "multiple"
-                      ? ` · ${branchLabel(branch)}`
-                      : ""}
-                  </p>
+                  {(!starter || locationMode === "multiple") && (
+                    <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-[color:var(--text-muted)]">
+                      <span className="font-semibold text-[color:var(--text)]">
+                        {routineType === "custom"
+                          ? "Personalizado"
+                          : selectedRoutineType.label || "Rutina"}
+                      </span>
+                      {effectiveSetupMuscles.size
+                        ? ` · ${Array.from(effectiveSetupMuscles).join(", ")}`
+                        : ""}
+                      {locationMode === "multiple"
+                        ? ` · ${branchLabel(branch)}`
+                        : ""}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -2428,17 +2498,20 @@ export function RoutineModal({
                 </div>
               )}
 
-              <div className="grid grid-cols-3 divide-x divide-[color:var(--detail-row-divider)] rounded-2xl bg-[color:var(--surface-subtle)] px-2 py-3">
-                <div className="flex min-w-0 items-center justify-center gap-2 px-2">
-                  <Dumbbell className="h-5 w-5 shrink-0" strokeWidth={1.9} />
-                  <span className="truncate text-xs font-medium text-[color:var(--text-muted)]">
-                    {routineExerciseStats.muscleLabel}
-                  </span>
-                </div>
+              <div className={`grid divide-x divide-[color:var(--detail-row-divider)] rounded-2xl bg-[color:var(--surface-subtle)] px-2 py-3 ${starter ? "grid-cols-2" : "grid-cols-3"}`}>
+                {!starter && (
+                  <div className="flex min-w-0 items-center justify-center gap-2 px-2">
+                    <Dumbbell className="h-5 w-5 shrink-0" strokeWidth={1.9} />
+                    <span className="truncate text-xs font-medium text-[color:var(--text-muted)]">
+                      {routineExerciseStats.muscleLabel}
+                    </span>
+                  </div>
+                )}
                 <div className="flex min-w-0 items-center justify-center gap-2 px-2">
                   <FileText className="h-5 w-5 shrink-0" strokeWidth={1.9} />
                   <span className="whitespace-nowrap text-xs font-medium text-[color:var(--text-muted)]">
-                    {routineExerciseStats.required} ejercicios
+                    {routineExerciseStats.required}{" "}
+                    {routineExerciseStats.required === 1 ? "ejercicio" : "ejercicios"}
                   </span>
                 </div>
                 <div className="flex min-w-0 items-center justify-center gap-2 px-2">
@@ -2534,6 +2607,9 @@ export function RoutineModal({
                 ) : null}
               </div>
 
+              <p role="status" className="sr-only">
+                {orderAnnouncement}
+              </p>
               <div className="space-y-2">
                 {groupedSelected.map(([muscle, list]) => {
                   const isGlobalOrderGroup = muscle === GLOBAL_ORDER_GROUP;
@@ -2596,13 +2672,15 @@ export function RoutineModal({
                           <DndContext
                             sensors={sensors}
                             collisionDetection={closestCenter}
-                            onDragEnd={handleExerciseDragEnd}
+                            onDragEnd={({ active, over }) =>
+                              moveExercise(active.id, over?.id)
+                            }
                           >
                             <SortableContext
-                              items={list.map((ex) => `exercise-${ex.idx}`)}
+                              items={list.map((ex) => ex.editorKey)}
                               strategy={verticalListSortingStrategy}
                             >
-                              {list.map((ex) => {
+                              {list.map((ex, position) => {
                                 const thumb = getExerciseImageUrl(ex, {
                                   width: 192,
                                   height: 192,
@@ -2623,12 +2701,12 @@ export function RoutineModal({
 
                                 return (
                                   <SortableExerciseShell
-                                    key={`${ex.exerciseId}-${ex.idx}`}
-                                    id={`exercise-${ex.idx}`}
+                                    key={ex.editorKey}
+                                    id={ex.editorKey}
                                   >
                                     {({
-                                      attributes,
                                       listeners,
+                                      setActivatorNodeRef,
                                       setNodeRef,
                                       style,
                                       isDragging,
@@ -2636,22 +2714,33 @@ export function RoutineModal({
                                       <div
                                         ref={setNodeRef}
                                         style={style}
-                                        className={`min-h-[96px] px-2 py-3 sm:min-h-[108px] sm:px-3 ${
+                                        className={`min-h-[96px] px-2 py-3 sm:px-3 ${starter ? "sm:min-h-[76px] sm:py-2" : "sm:min-h-[108px]"} ${
                                           isDragging
                                             ? "relative z-10 rounded-xl bg-[color:var(--card)] shadow-xl ring-2 ring-[color:var(--accent)]/20"
                                             : ""
                                         }`}
                                       >
-                                        <div className="grid grid-cols-[16px_64px_minmax(0,1fr)_40px_28px] items-center gap-1.5 sm:grid-cols-[24px_80px_minmax(0,1fr)_52px_36px] sm:gap-3">
-                                          <span className="text-center text-xs font-medium tabular-nums text-[color:var(--text-muted)]">
+                                        <div className={`grid grid-cols-[28px_52px_minmax(0,1fr)_40px_44px] items-center gap-1.5 sm:gap-3 ${starter ? "sm:grid-cols-[36px_56px_minmax(0,1fr)_56px_88px]" : "sm:grid-cols-[36px_80px_minmax(0,1fr)_52px_44px]"}`}>
+                                          <span
+                                            ref={setActivatorNodeRef}
+                                            {...(list.length > 1
+                                              ? listeners
+                                              : undefined)}
+                                            aria-hidden="true"
+                                            className="flex h-11 select-none flex-col items-center justify-center gap-1 text-xs font-medium tabular-nums text-[color:var(--text-muted)] data-[draggable=true]:touch-none data-[draggable=true]:cursor-grab"
+                                            data-draggable={list.length > 1}
+                                          >
                                             {ex.idx + 1}
+                                            {list.length > 1 && (
+                                              <GripVertical className="h-4 w-4" />
+                                            )}
                                           </span>
                                           <button
                                             type="button"
                                             onClick={() =>
                                               openExerciseDetail(ex)
                                             }
-                                            className="h-16 w-16 overflow-hidden rounded-2xl bg-[color:var(--surface-subtle)] transition active:scale-[0.97] sm:h-20 sm:w-20 sm:rounded-[18px]"
+                                            className={`h-[52px] w-[52px] overflow-hidden rounded-2xl bg-[color:var(--surface-subtle)] transition active:scale-[0.97] sm:rounded-[18px] ${starter ? "sm:h-14 sm:w-14" : "sm:h-20 sm:w-20"}`}
                                             aria-label={`Ver información de ${ex.name}`}
                                             title={`Ver información de ${ex.name}`}
                                           >
@@ -2666,7 +2755,7 @@ export function RoutineModal({
                                           </button>
 
                                           <div className="min-w-0">
-                                            <p className="min-w-0 line-clamp-2 text-sm font-semibold leading-tight">
+                                            <p className="min-w-0 line-clamp-3 text-sm font-semibold leading-tight min-[360px]:line-clamp-2">
                                               {ex.name}
                                             </p>
                                             {ex.isExtra ||
@@ -2705,18 +2794,20 @@ export function RoutineModal({
                                                 ) : null}
                                               </div>
                                             ) : null}
-                                            <div className="mt-1.5 flex items-center gap-2">
+                                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2">
                                               <p className="min-w-0 truncate text-xs font-normal text-[color:var(--text-muted)]">
                                                 {ex.muscle || "Sin grupo"}
                                               </p>
                                               <button
                                                 type="button"
-                                                onClick={() =>
+                                                onClick={(event) => {
+                                                  exerciseOptionsTrigger.current =
+                                                    event.currentTarget;
                                                   setOptionsExerciseId(
                                                     ex.exerciseId,
-                                                  )
-                                                }
-                                                className="h-7 shrink-0 rounded-full bg-[color:var(--surface-subtle)] px-2.5 text-[11px] font-semibold text-[color:var(--text)] transition hover:text-[color:var(--accent)]"
+                                                  );
+                                                }}
+                                                className="min-h-11 max-w-full rounded-full px-1 text-left text-[11px] font-semibold text-[color:var(--text)] underline underline-offset-2 transition hover:text-[color:var(--accent)]"
                                                 aria-label={`Configurar ${ex.name}`}
                                               >
                                                 Configurar
@@ -2753,17 +2844,43 @@ export function RoutineModal({
                                             />
                                           </label>
 
-                                          <div className="flex items-center justify-end">
-                                            <button
-                                              type="button"
-                                              className="grid h-10 w-7 touch-none place-items-center rounded-full p-0 text-[color:var(--text-muted)] sm:w-9"
-                                              aria-label={`Ordenar ${ex.name}`}
-                                              {...attributes}
-                                              {...listeners}
-                                            >
-                                              <GripVertical className="h-3.5 w-3.5" />
-                                            </button>
-                                          </div>
+                                          {list.length > 1 && (
+                                            <div className={`flex flex-col items-center ${starter ? "sm:flex-row" : ""}`}>
+                                              {[
+                                                {
+                                                  label: "Subir",
+                                                  Icon: ChevronUp,
+                                                  target: list[position - 1],
+                                                },
+                                                {
+                                                  label: "Bajar",
+                                                  Icon: ChevronDown,
+                                                  target: list[position + 1],
+                                                },
+                                              ].map(({ label, Icon, target }) => (
+                                                <button
+                                                  key={label}
+                                                  type="button"
+                                                  aria-label={`${label} ${ex.name}`}
+                                                  title={`${label} ${ex.name}`}
+                                                  aria-disabled={!target}
+                                                  onClick={(event) =>
+                                                    moveExercise(
+                                                      ex.editorKey,
+                                                      target?.editorKey,
+                                                      event.currentTarget,
+                                                    )
+                                                  }
+                                                  className="grid h-11 w-11 place-items-center rounded-full text-[color:var(--text)] transition hover:bg-[color:var(--surface-subtle)] aria-disabled:cursor-default aria-disabled:opacity-35 aria-disabled:hover:bg-transparent"
+                                                >
+                                                  <Icon
+                                                    aria-hidden="true"
+                                                    className="h-5 w-5"
+                                                  />
+                                                </button>
+                                              ))}
+                                            </div>
+                                          )}
                                         </div>
 
                                         <details className="hidden mt-3 rounded-2xl border border-[color:var(--border)] bg-[color:var(--bg)]">
@@ -2919,6 +3036,7 @@ export function RoutineModal({
                 {exercises.length ? (
                   <div className="space-y-2 pt-1">
                     <button
+                      ref={addExerciseButton}
                       type="button"
                       onClick={openExercisePicker}
                       className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-[color:var(--text)] bg-transparent text-sm font-semibold text-[color:var(--text)] transition active:scale-[0.99]"
@@ -2939,7 +3057,9 @@ export function RoutineModal({
                           Añadir opcional
                         </span>
                         <span className="mt-0.5 block text-xs text-[color:var(--text-muted)]">
-                          Extra si el alumno dispone de más tiempo
+                          {contextLabel
+                            ? "Extra si el alumno dispone de más tiempo"
+                            : "Para cuando tengas más tiempo"}
                         </span>
                       </span>
                       {routineExerciseStats.optional ? (
@@ -2969,6 +3089,7 @@ export function RoutineModal({
                       Elige los ejercicios
                     </p>
                     <Button
+                      ref={addExerciseButton}
                       className="mt-4 h-11 rounded-xl"
                       onClick={openExercisePicker}
                     >
@@ -3324,19 +3445,17 @@ export function RoutineModal({
           </div>
         )}
         {alternativePickerExercise && (
-          <div className="fixed inset-0 z-[90] flex justify-center bg-[color:var(--bg)]">
+          <ModalSurface
+            title="Elegir reemplazo"
+            onClose={closeAlternativePicker}
+            overlayClassName="fixed inset-0 z-[90] flex justify-center bg-[color:var(--bg)]"
+          >
             <div className="flex h-[100dvh] w-full max-w-2xl flex-col overflow-hidden bg-[color:var(--bg)]">
               <div className="grid h-16 shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center border-b border-[color:var(--border)] px-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    const parentExerciseId =
-                      alternativePickerExercise.exerciseId;
-                    setAlternativePickerExercise(null);
-                    setAlternativeSearch("");
-                    setAlternativePickerFilter(null);
-                    setOptionsExerciseId(parentExerciseId);
-                  }}
+                  onClick={closeAlternativePicker}
+                  data-dialog-autofocus
                   className="grid h-11 w-11 place-items-center rounded-full text-[color:var(--text)] transition hover:bg-[color:var(--card)]"
                   aria-label="Volver a configurar el ejercicio"
                 >
@@ -3501,7 +3620,7 @@ export function RoutineModal({
                 )}
               </div>
             </div>
-          </div>
+          </ModalSurface>
         )}
         {optionsExerciseId &&
           (() => {
@@ -3523,8 +3642,13 @@ export function RoutineModal({
             );
 
             return (
-              <div className="fixed inset-0 z-[80] flex items-end bg-black/45 sm:items-center sm:justify-center sm:p-4">
-                <div className="max-h-[82vh] w-full overflow-hidden rounded-t-[1.75rem] bg-[color:var(--bg)] shadow-2xl sm:max-w-lg sm:rounded-[1.75rem]">
+              <ModalSurface
+                title={`Ajustar ejercicio: ${current.name}`}
+                onClose={() => setOptionsExerciseId(null)}
+                returnFocus={returnToExerciseOptions}
+                overlayClassName="fixed inset-0 z-[80] flex items-end bg-black/45 sm:items-center sm:justify-center sm:p-4"
+              >
+                <div className="flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-[1.75rem] bg-[color:var(--bg)] shadow-2xl sm:max-w-lg sm:rounded-[1.75rem]">
                   <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-[color:var(--border)] sm:hidden" />
                   <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-4">
                     <div className="min-w-0">
@@ -3538,13 +3662,14 @@ export function RoutineModal({
                     <button
                       type="button"
                       onClick={() => setOptionsExerciseId(null)}
+                      data-dialog-autofocus
                       className="h-9 shrink-0 px-1 text-sm font-semibold text-[color:var(--accent)]"
                     >
                       Listo
                     </button>
                   </div>
 
-                  <div className="grid gap-4 overflow-y-auto px-4 pb-[max(20px,env(safe-area-inset-bottom))]">
+                  <div className="grid min-h-0 gap-4 overflow-y-auto px-4 pb-[max(20px,env(safe-area-inset-bottom))]">
                     <div className="overflow-hidden rounded-2xl bg-[color:var(--card)]">
                       <div className="flex min-h-[76px] items-center justify-between gap-3 px-4 py-3">
                         <div className="min-w-0">
@@ -3694,7 +3819,7 @@ export function RoutineModal({
                     </button>
                   </div>
                 </div>
-              </div>
+              </ModalSurface>
             );
           })()}
         {exerciseDetail ? (
@@ -3705,8 +3830,13 @@ export function RoutineModal({
           />
         ) : null}
         {closeConfirmationOpen ? (
-          <div className="fixed inset-0 z-[100] flex items-end bg-black/45 p-0 sm:items-center sm:justify-center sm:p-4">
-            <div className="w-full rounded-t-[1.75rem] bg-[color:var(--bg)] px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-2 shadow-2xl sm:max-w-sm sm:rounded-[1.75rem]">
+          <ModalSurface
+            title="¿Salir de la edición?"
+            describedBy="routine-discard-description"
+            onClose={() => setCloseConfirmationOpen(false)}
+            overlayClassName="fixed inset-0 z-[100] flex items-end bg-black/45 p-0 sm:items-center sm:justify-center sm:p-4"
+          >
+            <div className="max-h-[96dvh] w-full overflow-y-auto rounded-t-[1.75rem] bg-[color:var(--bg)] px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-2 shadow-2xl sm:max-h-[90dvh] sm:max-w-sm sm:rounded-[1.75rem]">
               <div className="mx-auto h-1 w-10 rounded-full bg-[color:var(--border)] sm:hidden" />
               <div className="px-1 pb-2 pt-5">
                 <p className="text-xs font-medium text-[color:var(--text-muted)]">
@@ -3715,7 +3845,10 @@ export function RoutineModal({
                 <h3 className="mt-1 text-xl font-semibold tracking-[-0.02em] text-[color:var(--text)]">
                   ¿Salir de la edición?
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-[color:var(--text-muted)]">
+                <p
+                  id="routine-discard-description"
+                  className="mt-2 text-sm leading-relaxed text-[color:var(--text-muted)]"
+                >
                   Si sales ahora, perderás los cambios realizados en esta
                   rutina.
                 </p>
@@ -3724,6 +3857,7 @@ export function RoutineModal({
                 <Button
                   className="h-12 rounded-2xl text-sm"
                   onClick={() => setCloseConfirmationOpen(false)}
+                  data-dialog-autofocus
                 >
                   Seguir editando
                 </Button>
@@ -3736,7 +3870,7 @@ export function RoutineModal({
                 </button>
               </div>
             </div>
-          </div>
+          </ModalSurface>
         ) : null}
       </div>
     </Modal>
@@ -5149,6 +5283,10 @@ function Routines({
   const quickPlanStorageKey = `rirfit_quick_plan_${user?.id || user?._id || "self"}`;
   const [quickPlanOpen, setQuickPlanOpen] = useState(false);
   const [quickPlanAddedRoutineId, setQuickPlanAddedRoutineId] = useState(null);
+  const [quickPlanRoutineToSchedule, setQuickPlanRoutineToSchedule] =
+    useState(null);
+  const [firstSavedRoutine, setFirstSavedRoutine] = useState(null);
+  const [starterRoutineRequested, setStarterRoutineRequested] = useState(false);
   const [quickPlanIntent] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -5178,10 +5316,12 @@ function Routines({
   const hasOpenSubpage = Boolean(
     activePlan ||
     modalMode ||
+    starterRoutineRequested ||
     viewingRoutine ||
     planDayChoice ||
     planModalOpen ||
     quickPlanOpen ||
+    firstSavedRoutine ||
     planToExtend ||
     routineToDuplicate ||
     routineToDelete,
@@ -5585,6 +5725,24 @@ function Routines({
       });
   }, [libraryExercises, trainings]);
 
+  const starterRoutine = useMemo(
+    () =>
+      starterRoutineRequested
+        ? buildStarterRoutine(
+            availableExercises,
+            locationMode === "disabled" ? "" : normalizeBranch(preferredBranch),
+          )
+        : null,
+    [availableExercises, locationMode, preferredBranch, starterRoutineRequested],
+  );
+
+  useEffect(() => {
+    if (!starterRoutine) return;
+    setSelectedRoutine(starterRoutine);
+    setModalMode("create");
+    setStarterRoutineRequested(false);
+  }, [starterRoutine]);
+
   const exerciseMetaMap = useMemo(() => {
     const map = new Map();
     availableExercises.forEach((ex) => {
@@ -5818,12 +5976,16 @@ function Routines({
   };
 
   useEffect(() => {
-    if (window.sessionStorage.getItem(CREATE_ROUTINE_INTENT_KEY) !== "1")
-      return;
+    const intent = window.sessionStorage.getItem(CREATE_ROUTINE_INTENT_KEY);
+    if (intent !== "1" && intent !== "starter") return;
     window.sessionStorage.removeItem(CREATE_ROUTINE_INTENT_KEY);
     if (isManagedClient || modalMode) return;
     setWorkspaceView("routines");
-    openCreate();
+    if (intent === "starter" && !pendingRoutineDraft) {
+      setStarterRoutineRequested(true);
+    } else {
+      openCreate();
+    }
     // The navigation intent is consumed once when this page mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -5880,10 +6042,36 @@ function Routines({
     setPendingRoutineDraft(null);
   };
 
-  const handleSave = async (routine) => {
+  const handleSave = async (routine, { startTraining } = {}) => {
     if (isManagedClient) return;
     if (modalMode === "create") {
-      const savedRoutine = await addRoutine(routine);
+      const couldBeFirstPersonalRoutine =
+        user?.role === "Cliente" &&
+        !routinesLoading &&
+        !routinesError &&
+        !routines.length &&
+        !archivedRoutines.length &&
+        !trainings.length &&
+        !canReturnToTraining &&
+        !quickPlanOpen &&
+        !activePlan &&
+        !routine.trainingPlanId;
+      const [savedRoutine, archive] = await Promise.all([
+        addRoutine(routine),
+        couldBeFirstPersonalRoutine && startTraining === undefined
+          ? refreshArchivedRoutines()
+          : null,
+      ]);
+      if (startTraining) {
+        closeModal();
+        startSavedRoutine(savedRoutine);
+        return;
+      }
+      const isFirstPersonalRoutine =
+        archive?.isSuccess &&
+        !archive.data.some(
+          (item) => item.isArchived === true && item.archiveReason === "user",
+        );
       if (quickPlanOpen)
         setQuickPlanAddedRoutineId(String(savedRoutine.id || savedRoutine._id));
       if (replacementPlanDay && activePlan) {
@@ -5910,6 +6098,8 @@ function Routines({
           ),
         );
         toast.success("Rutina creada y asignada");
+      } else if (isFirstPersonalRoutine) {
+        setFirstSavedRoutine(savedRoutine);
       } else {
         toast.success("Rutina creada");
       }
@@ -5927,7 +6117,6 @@ function Routines({
         ROUTINE_UPDATED_DURING_TRAINING_KEY,
         JSON.stringify({
           routineId: routine.id,
-          savedAt: Date.now(),
         }),
       );
     }
@@ -6398,6 +6587,26 @@ function Routines({
     }
     setEditingPlan(null);
     setPlanModalOpen(true);
+  };
+
+  const startSavedRoutine = (routine) => {
+    localStorage.setItem(
+      TRAINING_PLAN_ROUTINE_INTENT_KEY,
+      JSON.stringify({
+        routineId: getEntityId(routine),
+        startStandalone: true,
+        createdAt: Date.now(),
+      }),
+    );
+    setFirstSavedRoutine(null);
+    onNavigate?.("registrar");
+  };
+
+  const planWithFirstRoutine = () => {
+    setQuickPlanRoutineToSchedule(getEntityId(firstSavedRoutine));
+    setFirstSavedRoutine(null);
+    setWorkspaceView("plans");
+    setQuickPlanOpen(true);
   };
   const visiblePlans = isCoach ? planTemplates : visibleTrainingPlans;
   const isPlanWorkspace = ["plans", "templates"].includes(workspaceView);
@@ -7369,6 +7578,38 @@ function Routines({
         />
       ) : null}
 
+      {starterRoutineRequested && !starterRoutine ? (
+        <Modal
+          title="Rutina de inicio"
+          size="small"
+          onClose={() => setStarterRoutineRequested(false)}
+          footer={
+            <Button
+              variant="outline"
+              onClick={() => {
+                setStarterRoutineRequested(false);
+                openCreate();
+              }}
+            >
+              Crear desde cero
+            </Button>
+          }
+        >
+          <p
+            role="status"
+            className="flex items-center gap-2 text-sm text-[color:var(--text-muted)]"
+          >
+            {trainingDataLoading && (
+              <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+            )}
+            {trainingDataLoading
+              ? "Cargando los ejercicios de la rutina…"
+              : trainingDataError
+                ? "No pudimos cargar los ejercicios de la rutina."
+                : "Esta rutina necesita ejercicios que no están disponibles en tu catálogo."}
+          </p>
+        </Modal>
+      ) : null}
       {modalMode && !isManagedClient && (
         <RoutineModal
           mode={modalMode}
@@ -7539,11 +7780,40 @@ function Routines({
           }}
         />
       ) : null}
+      {firstSavedRoutine ? (
+        <Modal
+          title="Tu primera rutina está lista"
+          subtitle={firstSavedRoutine.name}
+          size="small"
+          onClose={() => setFirstSavedRoutine(null)}
+          footer={
+            <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" onClick={() => startSavedRoutine(firstSavedRoutine)}>
+                <Play className="h-4 w-4" aria-hidden="true" />
+                Entrenar ahora
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={planWithFirstRoutine}
+              >
+                <CalendarDays className="h-4 w-4" aria-hidden="true" />
+                Organizar mi semana
+              </Button>
+            </div>
+          }
+        >
+          <p className="text-sm leading-6 text-[color:var(--text-muted)]">
+            Entrena con esta rutina hoy o elige en qué días quieres repetirla.
+          </p>
+        </Modal>
+      ) : null}
       {quickPlanOpen && !isCoach && !isManagedClient ? (
         <QuickPlanSetup
           routines={quickPlanRoutines}
           storageKey={quickPlanStorageKey}
           addedRoutineId={quickPlanAddedRoutineId}
+          routineToScheduleId={quickPlanRoutineToSchedule}
           suspended={Boolean(modalMode)}
           activePlan={currentActivePlan}
           scheduledPlan={visibleTrainingPlans.find(
@@ -7554,10 +7824,12 @@ function Routines({
           onClose={() => {
             setQuickPlanOpen(false);
             setQuickPlanAddedRoutineId(null);
+            setQuickPlanRoutineToSchedule(null);
           }}
           onView={(plan) => {
             setQuickPlanOpen(false);
             setQuickPlanAddedRoutineId(null);
+            setQuickPlanRoutineToSchedule(null);
             openTrainingPlan(plan);
           }}
         />

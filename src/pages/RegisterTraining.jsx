@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -1382,7 +1389,12 @@ export default function RegisterTraining({
   const [trainingPhotoPreview, setTrainingPhotoPreview] = useState("");
   const [trainingPhotoError, setTrainingPhotoError] = useState("");
   const [trainingPhotoProcessing, setTrainingPhotoProcessing] = useState(false);
-  const [pendingPhotoTrainingId, setPendingPhotoTrainingId] = useState("");
+  const [pendingPhotoTraining, setPendingPhotoTraining] = useState(null);
+  const [trainingSaveError, setTrainingSaveError] = useState("");
+  const completionSaveButton = useRef(null);
+  useEffect(() => {
+    if (trainingSaveError) completionSaveButton.current?.focus();
+  }, [trainingSaveError]);
   const [finishWarningOpen, setFinishWarningOpen] = useState(false);
   const [finishWarningExercises, setFinishWarningExercises] = useState([]);
   const [bodyweightConfirmation, setBodyweightConfirmation] = useState(null);
@@ -1490,6 +1502,7 @@ export default function RegisterTraining({
   const notifyRestCompleteRef = useRef(null);
   const restAudioContextRef = useRef(null);
   const startSetupSessionRef = useRef(null);
+  const startPlanRoutineRef = useRef(null);
   const resetStateRef = useRef(null);
   const desktopSessionMenuRef = useRef(null);
   const finalizingRef = useRef(false);
@@ -3488,27 +3501,67 @@ export default function RegisterTraining({
     if (typeof localStorage === "undefined") return;
     const raw = localStorage.getItem(TRAINING_PLAN_ROUTINE_INTENT_KEY);
     if (!raw) return;
+    let intent;
     try {
-      const intent = JSON.parse(raw);
-      if (Date.now() - Number(intent.createdAt || 0) > 5 * 60 * 1000) return;
-      const routine = allRoutineOptions.find(
-        (item) => String(item.id) === String(intent.routineId),
-      );
-      if (!routine) return;
-      discardedTrainingRef.current = false;
-      setSelectedRoutineId(routine.id);
-      setSelectedRoutine(routine);
-      setSelectedBranch(normalizeBranch(routine.location));
-      setSelectedPlanContext({
-        planId: String(intent.planId || ""),
-        slotId: String(intent.slotId || ""),
-      });
+      intent = JSON.parse(raw);
     } catch {
       // Ignore stale or malformed navigation intents.
-    } finally {
-      localStorage.removeItem(TRAINING_PLAN_ROUTINE_INTENT_KEY);
     }
-  }, [allRoutineOptions, dataOwnerId, isEditing, selectedRoutineId]);
+    const routine = allRoutineOptions.find(
+      (item) => String(item.id) === String(intent?.routineId),
+    );
+    const isCurrent =
+      Date.now() - Number(intent?.createdAt || 0) <= 5 * 60 * 1000;
+    if (
+      isCurrent &&
+      routine &&
+      intent.startStandalone &&
+      (!branchReady || !remoteDraftLookupComplete || loadingTraining)
+    ) {
+      return;
+    }
+    localStorage.removeItem(TRAINING_PLAN_ROUTINE_INTENT_KEY);
+    if (!isCurrent || !routine) return;
+
+    if (intent.startStandalone) {
+      const snapshot = selectLatestTrainingSnapshot(
+        localStorage.getItem(SNAPSHOT_KEY),
+        remoteDraftSnapshot,
+      );
+      const hasResumableDraft =
+        canAccessActiveTraining(snapshot, authUser, coachAthlete) &&
+        (!snapshot.ownerId ||
+          !dataOwnerId ||
+          String(snapshot.ownerId) === String(dataOwnerId)) &&
+        allRoutineOptions.some(
+          (option) => option.id === snapshot.selectedRoutineId,
+        );
+      if (!hasResumableDraft) {
+        startPlanRoutineRef.current?.(routine.id, null, { standalone: true });
+      }
+      return;
+    }
+
+    discardedTrainingRef.current = false;
+    setSelectedRoutineId(routine.id);
+    setSelectedRoutine(routine);
+    setSelectedBranch(normalizeBranch(routine.location));
+    setSelectedPlanContext({
+      planId: String(intent.planId || ""),
+      slotId: String(intent.slotId || ""),
+    });
+  }, [
+    allRoutineOptions,
+    authUser,
+    branchReady,
+    coachAthlete,
+    dataOwnerId,
+    isEditing,
+    loadingTraining,
+    remoteDraftLookupComplete,
+    remoteDraftSnapshot,
+    selectedRoutineId,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -4519,6 +4572,9 @@ export default function RegisterTraining({
       trainingRequestIdRef.current = createTrainingRequestId();
     }
     discardedTrainingRef.current = false;
+    const firstExercise =
+      exercises.find((exercise) => !exercise.isExtra) || exercises[0];
+    setExpandedExerciseId(firstExercise.id);
     setSetupStarted(true);
     if (!isRunning) handleStart();
   };
@@ -4569,6 +4625,7 @@ export default function RegisterTraining({
 
   const handleDismissCompletionPage = () => {
     if (finalizingRef.current) return;
+    setTrainingSaveError("");
     setCompletionPageOpen(false);
     resumedAfterCompletionRef.current = true;
     handleStart();
@@ -4594,9 +4651,18 @@ export default function RegisterTraining({
     toast.message("Cronómetro reiniciado. Tus series se conservaron.");
   };
 
-  const resetState = () => {
+  const clearTrainingDraft = () => {
+    if (discardedTrainingRef.current) return;
     discardedTrainingRef.current = true;
     deleteRemoteTrainingDraft();
+    if (typeof localStorage !== "undefined") {
+      clearActiveTrainingSnapshot(getUserId(authUser));
+      window.dispatchEvent(new Event("active-training-updated"));
+    }
+  };
+
+  const resetState = () => {
+    clearTrainingDraft();
     setRemoteDraftLookupComplete(true);
     routineLoadRequestRef.current += 1;
     loadedHistoryRoutineRef.current = "";
@@ -4635,7 +4701,8 @@ export default function RegisterTraining({
     setTrainingPhotoPreview("");
     setTrainingPhotoError("");
     setTrainingPhotoProcessing(false);
-    setPendingPhotoTrainingId("");
+    setPendingPhotoTraining(null);
+    setTrainingSaveError("");
     setFinishWarningOpen(false);
     setFinishWarningExercises([]);
     setBodyweightConfirmation(null);
@@ -4651,13 +4718,11 @@ export default function RegisterTraining({
     setHasStarted(false);
     setSessionMenuOpen(false);
     if (typeof localStorage !== "undefined") {
-      clearActiveTrainingSnapshot(getUserId(authUser));
       localStorage.removeItem(TRAINING_ROUTINES_RETURN_KEY);
       localStorage.removeItem("edit_training_id");
       localStorage.removeItem("edit_training_date");
       localStorage.removeItem("view_training_id");
       localStorage.removeItem("view_training_date");
-      window.dispatchEvent(new Event("active-training-updated"));
     }
   };
   resetStateRef.current = resetState;
@@ -4817,6 +4882,9 @@ export default function RegisterTraining({
     setPendingPlanRoutineId("");
     startSetupSessionRef.current?.();
   };
+  useLayoutEffect(() => {
+    startPlanRoutineRef.current = handleStartPlanRoutine;
+  });
 
   useEffect(() => {
     if (
@@ -5782,35 +5850,36 @@ export default function RegisterTraining({
       return !sets.every((set) => isSetDone(set));
     });
 
+  const completeFinalization = (savedTrainingId, warnings = []) => {
+    const warningText = warnings
+      .map((warning) => warning?.message)
+      .filter(Boolean)
+      .join(" ");
+    if (warningText)
+      toast.warning("Entrenamiento guardado", {
+        description: warningText,
+        duration: 8000,
+      });
+    else toast.success("Entrenamiento guardado correctamente.");
+    setPendingScheduleChange(null);
+    resetState();
+    if (typeof onNavigate === "function") {
+      window.setTimeout(() => {
+        onNavigate("resumen_sesion", { trainingId: savedTrainingId });
+      }, 0);
+    }
+  };
+
   const confirmFinishTraining = async ({ scheduleOverride } = {}) => {
     if (finalizingRef.current) return;
     finalizingRef.current = true;
     setIsFinalizing(true);
+    setTrainingSaveError("");
     setSessionMenuOpen(false);
     setDesktopSessionMenuOpen(false);
     const releaseFinalization = () => {
       finalizingRef.current = false;
       setIsFinalizing(false);
-    };
-    const completeFinalization = (savedTrainingId, warnings = []) => {
-      const warningText = warnings
-        .map((warning) => warning?.message)
-        .filter(Boolean)
-        .join(" ");
-      if (warningText)
-        toast.warning("Entrenamiento guardado", {
-          description: warningText,
-          duration: 8000,
-        });
-      else toast.success("Entrenamiento guardado correctamente.");
-      setPendingScheduleChange(null);
-      setPendingPhotoTrainingId("");
-      resetState();
-      if (typeof onNavigate === "function") {
-        window.setTimeout(() => {
-          onNavigate("resumen_sesion", { trainingId: savedTrainingId });
-        }, 0);
-      }
     };
     const uploadTrainingPhoto = async (savedTrainingId) => {
       if (!trainingPhotoFile) return;
@@ -5829,14 +5898,17 @@ export default function RegisterTraining({
       });
     };
 
-    if (pendingPhotoTrainingId) {
+    if (pendingPhotoTraining) {
       try {
-        await uploadTrainingPhoto(pendingPhotoTrainingId);
-        completeFinalization(pendingPhotoTrainingId);
+        await uploadTrainingPhoto(pendingPhotoTraining.id);
+        completeFinalization(
+          pendingPhotoTraining.id,
+          pendingPhotoTraining.warnings,
+        );
       } catch (error) {
         console.error("No se pudo reintentar la foto", error);
         setTrainingPhotoError(
-          "El entrenamiento ya está guardado, pero la foto todavía no pudo subirse. Revisa tu conexión e intenta nuevamente.",
+          "La foto todavía no pudo subirse. Puedes reintentar o continuar sin ella.",
         );
         releaseFinalization();
       }
@@ -5861,7 +5933,7 @@ export default function RegisterTraining({
       ...(effectiveRestWasOpen
         ? [createTimeEvent("rest_end", null, effectiveFinishAt)]
         : []),
-      ...(timeEvents.length
+      ...(timeEvents.length && effectiveEvents.at(-1)?.type !== "session_end"
         ? [createTimeEvent("session_end", null, effectiveFinishAt)]
         : []),
     ]);
@@ -5875,14 +5947,17 @@ export default function RegisterTraining({
     setRestDeadlineMs(null);
     updateAutoFlowTarget(null);
     updateAutoFlowPrompt(null);
-    setTimeEvents(finalTimeEvents);
+    if (isRunning && timeEvents.length) {
+      setTimeEvents([
+        ...effectiveEvents,
+        createTimeEvent("session_pause", null, effectiveFinishAt),
+      ]);
+    }
     setNowMs(effectiveFinishAt);
     if (timerRef.current) clearInterval(timerRef.current);
     try {
       if (!selectedRoutineId || !selectedRoutine) {
-        toast.error("Selecciona una rutina antes de guardar.");
-        releaseFinalization();
-        return;
+        throw new Error("Selecciona una rutina antes de guardar.");
       }
       if (!editingId && !trainingRequestIdRef.current) {
         trainingRequestIdRef.current = createTrainingRequestId();
@@ -6049,15 +6124,18 @@ export default function RegisterTraining({
         localStorage.setItem("last_training_id", String(savedTrainingId));
       }
       if (trainingPhotoFile) {
+        clearTrainingDraft();
+        setPendingPhotoTraining({
+          id: savedTrainingId,
+          warnings: savedTraining?.registrationWarnings,
+        });
         try {
           await uploadTrainingPhoto(savedTrainingId);
         } catch (err) {
           console.error("No se pudo subir la foto", err);
-          setPendingPhotoTrainingId(String(savedTrainingId));
           setTrainingPhotoError(
-            "El entrenamiento se guardó, pero la foto no pudo subirse. Revisa tu conexión e intenta nuevamente.",
+            "La foto no pudo subirse. Puedes reintentar o continuar sin ella.",
           );
-          toast.error("La foto no pudo subirse. Puedes intentarlo nuevamente.");
           releaseFinalization();
           return;
         }
@@ -6089,10 +6167,14 @@ export default function RegisterTraining({
         return;
       }
       console.error("No se pudo guardar el entrenamiento", err);
-      toast.error(
-        `No se pudo guardar ${selectedRoutine?.name || "el entrenamiento"}`,
-        { description: getTrainingSaveErrorMessage(err), duration: 8000 },
-      );
+      const message = getTrainingSaveErrorMessage(err);
+      if (completionPageOpen) setTrainingSaveError(message);
+      else {
+        toast.error(
+          `No se pudo guardar ${selectedRoutine?.name || "el entrenamiento"}`,
+          { description: message, duration: 8000 },
+        );
+      }
     }
   };
 
@@ -6517,6 +6599,7 @@ export default function RegisterTraining({
     <TrainingScheduleConfirmation
       change={pendingScheduleChange}
       routineName={selectedRoutine?.name}
+      returnFocus={() => completionSaveButton.current}
       onCancel={() => setPendingScheduleChange(null)}
       onConfirm={() => {
         const scheduleOverride = {
@@ -6543,6 +6626,9 @@ export default function RegisterTraining({
           totalSets={totalSets}
           progressPercent={progressPct}
           isComplete={sessionComplete}
+          isSaved={Boolean(pendingPhotoTraining)}
+          saveError={trainingSaveError}
+          saveButtonRef={completionSaveButton}
           durationLabel={formatDuration(durationSeconds)}
           calorieEstimate={calorieEstimate}
           photoPreview={trainingPhotoPreview}
@@ -6552,14 +6638,25 @@ export default function RegisterTraining({
           onClearPhoto={clearTrainingPhoto}
           isFinalizing={isFinalizing}
           finishLabel={
-            pendingPhotoTrainingId
+            pendingPhotoTraining
               ? trainingPhotoFile
                 ? "Reintentar foto"
-                : "Continuar sin foto"
-              : "Finalizar entrenamiento"
+                : "Ver resumen"
+              : undefined
           }
           onFinish={confirmFinishTraining}
-          onDismiss={handleDismissCompletionPage}
+          onDismiss={
+            pendingPhotoTraining ? undefined : handleDismissCompletionPage
+          }
+          onSkipPhoto={
+            pendingPhotoTraining && trainingPhotoFile
+              ? () =>
+                  completeFinalization(
+                    pendingPhotoTraining.id,
+                    pendingPhotoTraining.warnings,
+                  )
+              : undefined
+          }
         />
         {scheduleConfirmation}
       </>
@@ -6745,7 +6842,7 @@ export default function RegisterTraining({
                   </div>
                   <div className="border-l border-[color:var(--border)] px-3 text-center">
                     <p className="font-condensed text-[9px] font-black uppercase text-[color:var(--text-muted)]">
-                      Completado
+                      Ejercicios listos
                     </p>
                     <p className="font-condensed text-base font-black leading-none text-[#181918] dark:text-[#e2ff00]">
                       {completedExercises}/{exercises.length}
@@ -7182,13 +7279,12 @@ export default function RegisterTraining({
                         </motion.span>
                         <div className="min-w-0">
                           <p className="font-condensed text-[10px] font-black uppercase text-[#181918] dark:text-[#e2ff00]">
-                            Rutina completada
+                            Series completas
                           </p>
                           <div className="mt-0.5 flex min-w-0 items-center gap-2">
                             <p className="truncate font-condensed text-xl font-black uppercase leading-none">
                               {selectorRoutine?.name || "Entrenamiento"}
                             </p>
-                            <Badge variant="completed">Completada</Badge>
                           </div>
                         </div>
                       </div>
@@ -7499,7 +7595,7 @@ export default function RegisterTraining({
                       {isHistoryReadOnly
                         ? "Sesión registrada"
                         : sessionComplete
-                          ? "Rutina completada"
+                          ? "Series completas"
                           : "Rutina activa"}
                     </span>
                   </div>

@@ -120,6 +120,31 @@ async function openDashboard(page, missions) {
   return snapshot;
 }
 
+test("el menú móvil contiene el foco y lo devuelve al cerrar", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile-chromium");
+  await openDashboard(page, [checkIn]);
+  const more = page.getByRole("button", { name: "Más", exact: true });
+  await more.focus();
+  await page.keyboard.press("Enter");
+
+  const menu = page.getByRole("dialog", { name: "Menu principal" });
+  await expect(
+    menu.getByRole("button", { name: "Cerrar menu principal" }),
+  ).toBeFocused();
+  await expect(more).toHaveCount(0);
+  await menu.getByRole("button", { name: "Cerrar sesion" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(menu.getByRole("button").first()).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(menu.getByRole("button", { name: "Cerrar sesion" })).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
+});
+
 test("el seguimiento refleja solo las tareas del coach y se actualiza al cambiar la asignación", async ({
   page,
 }, testInfo) => {

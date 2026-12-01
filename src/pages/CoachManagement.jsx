@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Crown,
@@ -16,6 +16,7 @@ import {
 import { toast } from "../utils/toast";
 import CoachApplicationReview from "../components/coach/CoachApplicationReview";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
+import ModalSurface from "../components/shared/ModalSurface";
 import Badge from "../components/ui/badge";
 import Button from "../components/ui/button";
 import OperationLoader from "../components/system/OperationLoader";
@@ -25,6 +26,11 @@ import { planLabel, subscriptionLabel } from "../utils/premium";
 
 const idOf = (item) => String(item?._id || item?.id || "");
 
+const managementOverlay =
+  "fixed inset-0 z-[90] flex items-end bg-black/60 sm:items-center sm:justify-center sm:p-4";
+const managementDialog =
+  "max-h-[96dvh] w-full overflow-y-auto rounded-t-xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-2xl sm:max-h-[90dvh] sm:max-w-md sm:rounded-[4px]";
+
 const roleLabel = (role) => {
   if (role === "Admin") return "Administrador";
   if (role === "Entrenador") return "Coach";
@@ -33,6 +39,8 @@ const roleLabel = (role) => {
 
 export default function CoachManagement({ onNavigate }) {
   const { user: currentUser } = useAuth();
+  const actionsTrigger = useRef(null);
+  const directory = useRef(null);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -211,12 +219,22 @@ export default function CoachManagement({ onNavigate }) {
     }
   };
 
-  const openActions = (targetId) => {
+  const openActions = (event, targetId) => {
+    actionsTrigger.current = event.currentTarget;
     setOpenUserMenuId((current) => (current === targetId ? "" : targetId));
   };
 
+  const returnToUserActions = () =>
+    actionsTrigger.current?.isConnected
+      ? actionsTrigger.current
+      : directory.current;
+
   return (
-    <main className="management-shell mx-auto w-full max-w-[1280px] pb-24 text-[color:var(--text)]">
+    <main
+      ref={directory}
+      tabIndex={-1}
+      className="management-shell mx-auto w-full max-w-[1280px] pb-24 text-[color:var(--text)]"
+    >
       <header className="grid gap-4 border-b border-[color:var(--border)] pb-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
         <div>
           <p className="text-[10px] font-black uppercase text-[#181918] dark:text-[#e2ff00]">
@@ -517,7 +535,7 @@ export default function CoachManagement({ onNavigate }) {
                         <div className="relative">
                           <button
                             type="button"
-                            onClick={() => openActions(itemId)}
+                            onClick={(event) => openActions(event, itemId)}
                             className="overflow-menu-trigger"
                             aria-label={`Acciones para ${item.name}`}
                             aria-expanded={openUserMenuId === itemId}
@@ -597,8 +615,18 @@ export default function CoachManagement({ onNavigate }) {
       )}
 
       {roleChangeTarget ? (
-        <div className="fixed inset-0 z-[90] flex items-end bg-black/60 sm:items-center sm:justify-center sm:p-4">
-          <div className="w-full rounded-t-xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-2xl sm:max-w-md sm:rounded-[4px]">
+        <ModalSurface
+          title={
+            roleChangeTarget.role === "Entrenador"
+              ? "Dar acceso de coach"
+              : "Convertir en atleta"
+          }
+          describedBy="role-change-description"
+          onClose={() => setRoleChangeTarget(null)}
+          returnFocus={returnToUserActions}
+          overlayClassName={managementOverlay}
+        >
+          <div className={managementDialog}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] font-black uppercase text-[#181918] dark:text-[#e2ff00]">
@@ -619,7 +647,10 @@ export default function CoachManagement({ onNavigate }) {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-4 text-[13px] font-semibold leading-5 text-[color:var(--text-muted)]">
+            <p
+              id="role-change-description"
+              className="mt-4 text-[13px] font-semibold leading-5 text-[color:var(--text-muted)]"
+            >
               {roleChangeTarget.role === "Entrenador"
                 ? `${roleChangeTarget.user.name} podra crear plantillas, invitar atletas y supervisar entrenamientos.`
                 : `${roleChangeTarget.user.name} perdera el acceso de coach. Sus atletas quedaran independientes y sus planes activos se pausaran.`}
@@ -627,6 +658,7 @@ export default function CoachManagement({ onNavigate }) {
             <div className="mt-5 grid grid-cols-2 gap-2">
               <Button
                 variant="outline"
+                data-dialog-autofocus
                 disabled={Boolean(savingId)}
                 onClick={() => setRoleChangeTarget(null)}
               >
@@ -642,12 +674,18 @@ export default function CoachManagement({ onNavigate }) {
               </button>
             </div>
           </div>
-        </div>
+        </ModalSurface>
       ) : null}
 
       {subscriptionTarget ? (
-        <div className="fixed inset-0 z-[90] flex items-end bg-black/60 sm:items-center sm:justify-center sm:p-4">
-          <div className="w-full rounded-t-xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-2xl sm:max-w-md sm:rounded-[4px]">
+        <ModalSurface
+          title="Gestionar Premium"
+          describedBy="manage-premium-account manage-premium-description"
+          onClose={() => setSubscriptionTarget(null)}
+          returnFocus={returnToUserActions}
+          overlayClassName={managementOverlay}
+        >
+          <div className={managementDialog}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] font-black uppercase text-[#181918] dark:text-[#e2ff00]">
@@ -660,13 +698,17 @@ export default function CoachManagement({ onNavigate }) {
               <button
                 type="button"
                 onClick={() => setSubscriptionTarget(null)}
+                data-dialog-autofocus
                 className="grid h-10 w-10 place-items-center border border-[color:var(--border)]"
                 aria-label="Cerrar"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-4 border border-[color:var(--border)] bg-[color:var(--bg)] p-3">
+            <div
+              id="manage-premium-account"
+              className="mt-4 border border-[color:var(--border)] bg-[color:var(--bg)] p-3"
+            >
               <p className="text-sm font-black">{subscriptionTarget.name}</p>
               <p className="mt-1 text-[11px] font-semibold text-[color:var(--text-muted)]">
                 Plan actual: {subscriptionLabel(subscriptionTarget)} · Siguiente
@@ -678,7 +720,10 @@ export default function CoachManagement({ onNavigate }) {
                 )}
               </p>
             </div>
-            <p className="mt-4 text-[12px] font-semibold leading-5 text-[color:var(--text-muted)]">
+            <p
+              id="manage-premium-description"
+              className="mt-4 text-[12px] font-semibold leading-5 text-[color:var(--text-muted)]"
+            >
               Esta activacion es interna. No genera ningun cobro y puede
               revocarse en cualquier momento.
             </p>
@@ -708,12 +753,18 @@ export default function CoachManagement({ onNavigate }) {
               </button>
             </div>
           </div>
-        </div>
+        </ModalSurface>
       ) : null}
 
       {userToDelete ? (
-        <div className="fixed inset-0 z-[90] flex items-end bg-black/60 sm:items-center sm:justify-center sm:p-4">
-          <div className="w-full rounded-t-xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-2xl sm:max-w-md sm:rounded-[4px]">
+        <ModalSurface
+          title="Eliminar usuario"
+          describedBy="delete-user-description"
+          onClose={() => setUserToDelete(null)}
+          returnFocus={returnToUserActions}
+          overlayClassName={managementOverlay}
+        >
+          <div className={managementDialog}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] font-black uppercase text-red-500">
@@ -732,7 +783,10 @@ export default function CoachManagement({ onNavigate }) {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-4 text-[13px] font-semibold leading-5 text-[color:var(--text-muted)]">
+            <p
+              id="delete-user-description"
+              className="mt-4 text-[13px] font-semibold leading-5 text-[color:var(--text-muted)]"
+            >
               Se eliminaran la cuenta, entrenamientos, rutinas, fotos y
               ejercicios personalizados de{" "}
               <strong className="text-[color:var(--text)]">
@@ -743,6 +797,7 @@ export default function CoachManagement({ onNavigate }) {
             <div className="mt-5 grid grid-cols-2 gap-2">
               <Button
                 variant="outline"
+                data-dialog-autofocus
                 disabled={Boolean(savingId)}
                 onClick={() => setUserToDelete(null)}
               >
@@ -758,7 +813,7 @@ export default function CoachManagement({ onNavigate }) {
               </button>
             </div>
           </div>
-        </div>
+        </ModalSurface>
       ) : null}
     </main>
   );

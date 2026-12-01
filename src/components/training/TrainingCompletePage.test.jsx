@@ -32,12 +32,17 @@ const renderModal = (overrides = {}) => {
 };
 
 describe("TrainingCompletePage", () => {
-  it("muestra el cierre de la rutina y permite finalizarla", () => {
+  it("distingue las series completas de una sesión pendiente de guardar", () => {
     const { props } = renderModal();
 
     expect(
-      screen.getByRole("heading", { name: "Rutina completada" }),
+      screen.getByRole("heading", { name: "Revisa tu sesión" }),
     ).toBeInTheDocument();
+    expect(screen.getByText("Series completas")).toBeInTheDocument();
+    expect(screen.getByText("Pendiente de guardar")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Entrenamiento guardado"),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("5/5")).toBeInTheDocument();
     expect(screen.getByText("16")).toBeInTheDocument();
     expect(screen.getByText("00:42:18")).toBeInTheDocument();
@@ -45,7 +50,7 @@ describe("TrainingCompletePage", () => {
     expect(screen.getByText(/280–402 kcal/i)).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Finalizar entrenamiento" }),
+      screen.getByRole("button", { name: "Guardar entrenamiento" }),
     );
     expect(props.onFinish).toHaveBeenCalledOnce();
   });
@@ -86,22 +91,46 @@ describe("TrainingCompletePage", () => {
     expect(props.onClearPhoto).toHaveBeenCalledOnce();
   });
 
-  it("explica cuando la foto debe volver a intentarse", () => {
-    renderModal({
+  it("distingue una sesión guardada de su foto pendiente", () => {
+    const { props } = renderModal({
+      isSaved: true,
       photoPreview: "workout.webp",
-      photoError:
-        "El entrenamiento se guardó, pero la foto no pudo subirse.",
+      photoError: "La foto no pudo subirse.",
       finishLabel: "Reintentar foto",
+      onDismiss: undefined,
+      onSkipPhoto: vi.fn(),
     });
 
     expect(
-      screen.getByText(
-        "El entrenamiento se guardó, pero la foto no pudo subirse.",
-      ),
+      screen.getByRole("heading", { name: "Entrenamiento guardado" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "La foto no pudo subirse.",
+    );
     expect(
       screen.getByRole("button", { name: "Reintentar foto" }),
     ).toBeInTheDocument();
+    expect(screen.queryByText("Pendiente de guardar")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Volver al entrenamiento" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar sin foto" }));
+    expect(props.onSkipPhoto).toHaveBeenCalledOnce();
+    expect(props.onFinish).not.toHaveBeenCalled();
+  });
+
+  it("mantiene las métricas y permite reintentar un guardado fallido", () => {
+    const { props } = renderModal({ saveError: "Se perdió la conexión." });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Se perdió la conexión.",
+    );
+    expect(screen.getByText("Pendiente de guardar")).toBeInTheDocument();
+    expect(screen.getByText("5/5")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reintentar guardado" }),
+    );
+    expect(props.onFinish).toHaveBeenCalledOnce();
   });
 
   it("presenta un resumen parcial cuando se finaliza anticipadamente", () => {
@@ -115,15 +144,14 @@ describe("TrainingCompletePage", () => {
     });
 
     expect(
-      screen.getByRole("heading", { name: "Resumen del entrenamiento" }),
+      screen.getByRole("heading", { name: "Revisa tu sesión" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Sesión parcial")).toBeInTheDocument();
     expect(screen.getByText("3/5")).toBeInTheDocument();
     expect(screen.getByText("9/16")).toBeInTheDocument();
     expect(screen.getByText("56%")).toBeInTheDocument();
-    expect(screen.getByText("Finalización anticipada")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Finalizar entrenamiento" }),
+      screen.getByRole("button", { name: "Guardar entrenamiento" }),
     ).toBeInTheDocument();
   });
 
@@ -139,7 +167,9 @@ describe("TrainingCompletePage", () => {
   it("bloquea las acciones mientras se guarda la sesion", () => {
     renderModal({ isFinalizing: true });
 
-    expect(screen.getByRole("button", { name: "Finalizando" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Guardando entrenamiento…" }),
+    ).toBeDisabled();
     screen
       .getAllByRole("button", { name: "Volver al entrenamiento" })
       .forEach((button) => expect(button).toBeDisabled());

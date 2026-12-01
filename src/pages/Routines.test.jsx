@@ -6,6 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getAssignableRoutines,
@@ -481,7 +482,7 @@ describe("RoutineModal drafts", () => {
     await waitFor(() => expect(api.getExercise).toHaveBeenCalledWith("press"));
   });
 
-  it("añade una alternativa con un solo toque desde un selector contextual", () => {
+  it("añade una alternativa con un solo toque desde un selector contextual", async () => {
     Object.defineProperty(HTMLElement.prototype, "scrollTo", {
       configurable: true,
       value: vi.fn(),
@@ -539,9 +540,7 @@ describe("RoutineModal drafts", () => {
     expect(screen.queryByPlaceholderText("Buscar reemplazo")).toBeNull();
     expect(screen.getByText("Ajustar ejercicio")).toBeVisible();
     expect(screen.getAllByText("Aperturas").length).toBeGreaterThan(0);
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Quitar Aperturas" }).at(-1),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Quitar Aperturas" }));
     expect(screen.queryAllByRole("button", { name: "Quitar Aperturas" })).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: /Elegir reemplazo/ }));
     fireEvent.click(
@@ -549,9 +548,86 @@ describe("RoutineModal drafts", () => {
         name: "Usar Aperturas como alternativa",
       }),
     );
-    expect(screen.getAllByRole("button", { name: "Quitar Aperturas" })).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: "Listo" }));
+    expect(screen.getByRole("button", { name: "Quitar Aperturas" })).toBeVisible();
+    const options = screen.getByRole("dialog", {
+      name: "Ajustar ejercicio: Press",
+    });
+    const done = within(options).getByRole("button", { name: "Listo" });
+    await waitFor(() => expect(done).toHaveFocus());
+    fireEvent.keyDown(done, { key: "Escape" });
+    expect(options).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Editar rutina" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Configurar Press")).toHaveFocus(),
+    );
     expect(screen.getByText("1 alternativa")).toBeVisible();
+  });
+
+  it("reordena con teclado y con clic, mantiene el foco y guarda el orden del bloque", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    const onClose = vi.fn();
+    const exerciseList = [
+      { exerciseId: "press", name: "Press", muscle: "Pecho", sets: 2 },
+      { exerciseId: "remo", name: "Remo", muscle: "Espalda", sets: 3 },
+      { exerciseId: "fly", name: "Aperturas", muscle: "Pecho", sets: 4 },
+    ];
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const editor = (initialData) => (
+      <QueryClientProvider client={client}>
+        <RoutineModal
+          mode="edit"
+          initialData={initialData}
+          availableExercises={[]}
+          onSave={onSave}
+          onClose={onClose}
+        />
+      </QueryClientProvider>
+    );
+    const { unmount } = render(
+      editor({
+        id: "routine-1",
+        name: "Torso A",
+        exerciseOrderMode: "muscle_blocks",
+        exercises: exerciseList,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Volver", exact: true }));
+    expect(onClose).toHaveBeenCalledOnce();
+    const up = screen.getByRole("button", { name: "Subir Aperturas" });
+    const down = screen.getByRole("button", { name: "Bajar Aperturas" });
+    expect(down).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.queryByRole("button", { name: "Subir Remo" }),
+    ).not.toBeInTheDocument();
+
+    up.focus();
+    await user.keyboard("{Enter}");
+    expect(up).toHaveFocus();
+    expect(up).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByText("Aperturas está en la posición 1 de 3."),
+    ).toBeInTheDocument();
+    await user.click(down);
+    expect(down).toHaveFocus();
+    expect(
+      screen.getByText("Aperturas está en la posición 2 de 3."),
+    ).toBeInTheDocument();
+    await user.click(up);
+    await user.click(screen.getByRole("button", { name: "Guardar rutina" }));
+    const [saved] = onSave.mock.calls[0];
+    expect(saved.exercises.map((exercise) => exercise.exerciseId)).toEqual([
+      "fly", "press", "remo",
+    ]);
+    expect(saved.exercises[0]).not.toHaveProperty("editorKey");
+
+    unmount();
+    render(editor(saved));
+    expect(
+      screen.getByRole("button", { name: "Subir Aperturas" }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   it("ofrece una sola acción global para añadir ejercicios opcionales", () => {
@@ -725,11 +801,7 @@ describe("RoutineModal drafts", () => {
     );
     expect(draft.origin).toBe("autosave");
     expect(draft.editor.routineType).toBe("push");
-    expect(draft.editor.selectedSetupMuscles).toEqual([
-      "Pecho",
-      "Hombros",
-      "Triceps",
-    ]);
+    expect(draft.editor.selectedSetupMuscles).toBeNull();
     expect(draft.routine.name).toBe("Pecho · Hombros · Triceps");
   });
 });

@@ -11,6 +11,7 @@ import MobileNav from "./MobileNav";
 import MobileMenuButton from "./MobileMenuButton";
 import ActiveTrainingTopbar from "./ActiveTrainingTopbar";
 import ThemeToggle from "../ThemeToggle";
+import ModalSurface from "../shared/ModalSurface";
 import { useAuth } from "../../context/AuthContext";
 import { useMessageNotifications } from "../../hooks/useMessageNotifications";
 import {
@@ -29,6 +30,8 @@ function MainLayout({
   const [activeTraining, setActiveTraining] = useState(null);
   const pollRef = useRef(null);
   const shellRef = useRef(null);
+  const drawerTrigger = useRef(null);
+  const pageStage = useRef(null);
   const [showDrawer, setShowDrawer] = useState(false);
   const { user } = useAuth();
   const messageUnread = useMessageNotifications(activePage, onNavigate);
@@ -150,24 +153,26 @@ function MainLayout({
     };
   }, [readSnapshot]);
 
-  useEffect(() => {
-    const openMainMenu = () => setShowDrawer(true);
-    window.addEventListener("open-main-menu", openMainMenu);
-    return () => window.removeEventListener("open-main-menu", openMainMenu);
+  const openDrawer = useCallback((trigger) => {
+    drawerTrigger.current = trigger;
+    setShowDrawer(true);
   }, []);
 
   useEffect(() => {
-    if (!showDrawer) return undefined;
-    const previousOverflow = document.body.style.overflow;
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setShowDrawer(false);
+    const openMainMenu = (event) => openDrawer(event.detail);
+    window.addEventListener("open-main-menu", openMainMenu);
+    return () => window.removeEventListener("open-main-menu", openMainMenu);
+  }, [openDrawer]);
+
+  useEffect(() => {
+    if (!showDrawer) return;
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) setShowDrawer(false);
     };
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", closeOnEscape);
-    };
+    closeOnDesktop();
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
   }, [showDrawer]);
 
   const handleReturnTraining = () => {
@@ -282,7 +287,7 @@ function MainLayout({
                   : "flex lg:hidden"
             }`}
           >
-            <MobileMenuButton onClick={() => setShowDrawer(true)} />
+            <MobileMenuButton onClick={openDrawer} />
 
             <div className="flex-1" />
             <ThemeToggle />
@@ -315,7 +320,11 @@ function MainLayout({
               </button>
             </div>
           ) : null}
-          <main className="desktop-page-stage mx-auto flex w-full max-w-[1440px] flex-col gap-6">
+          <main
+            ref={pageStage}
+            tabIndex={-1}
+            className="desktop-page-stage mx-auto flex w-full max-w-[1440px] flex-col gap-6"
+          >
             {children}
           </main>
         </div>
@@ -323,17 +332,17 @@ function MainLayout({
 
       {/* Off-canvas Drawer for mobile */}
       {showDrawer && (
-        <div
-          className="fixed inset-0 z-50 lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menu principal"
+        <ModalSurface
+          title="Menu principal"
+          onClose={() => setShowDrawer(false)}
+          returnFocus={() =>
+            drawerTrigger.current?.getClientRects().length
+              ? drawerTrigger.current
+              : pageStage.current
+          }
+          dismissOnOutside
+          overlayClassName="mobile-drawer-overlay fixed inset-0 z-50 bg-[color:var(--overlay)] backdrop-blur-[3px] lg:hidden"
         >
-          <div
-            className="mobile-drawer-overlay absolute inset-0 bg-[color:var(--overlay)] backdrop-blur-[3px]"
-            onClick={() => setShowDrawer(false)}
-            aria-hidden="true"
-          />
           <div className="premium-drawer mobile-drawer-panel absolute inset-y-0 left-0 h-dvh w-[min(86vw,320px)] border-r border-[color:var(--drawer-border)] shadow-drawer">
             <Sidebar
               forceVisible
@@ -341,12 +350,13 @@ function MainLayout({
               onClose={() => setShowDrawer(false)}
               activePage={activePage}
               onNavigate={(id) => {
+                drawerTrigger.current = pageStage.current;
                 setShowDrawer(false);
                 handleNavigate(id);
               }}
             />
           </div>
-        </div>
+        </ModalSurface>
       )}
 
       {!useOnboardingChrome && !hideMobileNav ? (
@@ -355,7 +365,7 @@ function MainLayout({
             activePage={activePage}
             messageUnread={messageUnread}
             onNavigate={handleNavigate}
-            onOpenMenu={() => setShowDrawer(true)}
+            onOpenMenu={openDrawer}
             menuOpen={showDrawer}
           />
         </div>

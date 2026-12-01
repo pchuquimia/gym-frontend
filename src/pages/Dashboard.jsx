@@ -40,6 +40,7 @@ import WorkoutSeriesDetail from "../components/dashboard/WorkoutSeriesDetail";
 import { buildWorkoutMuscleSeries } from "../utils/workoutMuscleSeries";
 import NutritionDiary from "../components/nutrition/NutritionDiary";
 import MobileDailyPlan from "../components/dashboard/MobileDailyPlan";
+import { CREATE_ROUTINE_INTENT_KEY } from "../utils/appNavigation";
 import AppChart from "../components/progress/AppChart";
 import CalorieEstimateModal from "../components/analytics/CalorieEstimateModal";
 import ExerciseThumbnail from "../components/analytics/ExerciseThumbnail";
@@ -3029,9 +3030,9 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
     onNavigate("registrar");
   };
 
-  const openFirstRoutineEditor = () => {
+  const openFirstRoutineEditor = (intent = "1") => {
     if (typeof sessionStorage !== "undefined") {
-      sessionStorage.setItem("rirfit_create_routine_intent", "1");
+      sessionStorage.setItem(CREATE_ROUTINE_INTENT_KEY, intent);
     }
     onNavigate("rutinas");
   };
@@ -3380,7 +3381,8 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
             progressPlanId: mobileActivePlanContext?.id,
           })
         }
-        onCreateRoutine={openFirstRoutineEditor}
+        onTryStarterRoutine={() => openFirstRoutineEditor("starter")}
+        onCreateRoutine={() => openFirstRoutineEditor()}
         onOpenLibrary={() => onNavigate("library")}
         onOpenWorkout={handleTodayPrimary}
         onOpenHydration={() => onNavigate("hidratacion")}

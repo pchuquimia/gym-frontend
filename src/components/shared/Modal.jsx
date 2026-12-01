@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, X } from "lucide-react";
+import ModalSurface from "./ModalSurface";
 
 function Modal({
   title,
@@ -26,67 +26,18 @@ function Modal({
     wide: "max-w-6xl",
   };
   const sizeClass = sizeClasses[size] || sizeClasses.default;
-  const scrollRef = useRef(null);
-  const dialogRef = useRef(null);
-  const onCloseRef = useRef(onClose);
-  const initialFocusRef = useRef(initialFocus);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    scrollRef.current?.scrollTo?.({ top: 0 });
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    const previousRootOverflow = document.documentElement.style.overflow;
-    document.body.style.overflow = "hidden";
-    document.documentElement.style.overflow = "hidden";
-    const focusTarget = initialFocusRef.current?.();
-    if (focusTarget?.isConnected) focusTarget.focus();
-    else dialogRef.current?.focus();
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") onCloseRef.current?.();
-      if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = Array.from(
-        dialogRef.current.querySelectorAll(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-        ),
-      );
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.documentElement.style.overflow = previousRootOverflow;
-      window.removeEventListener("keydown", handleKeyDown);
-      previouslyFocused?.focus?.();
-    };
-  }, []);
-
   const modal = (
-    <div
-      className={`fixed inset-0 z-[80] grid place-items-end p-0 sm:place-items-center sm:p-4 ${
+    <ModalSurface
+      title={title || subtitle || "Ventana de diálogo"}
+      onClose={onClose}
+      initialFocus={initialFocus}
+      overlayClassName={`fixed inset-0 z-[80] grid place-items-end p-0 sm:place-items-center sm:p-4 ${
         mobilePage
           ? "bg-[color:var(--bg)] sm:bg-[color:var(--overlay)] sm:backdrop-blur-[3px]"
           : "bg-[color:var(--overlay)] backdrop-blur-[3px]"
       } ${overlayClassName}`}
     >
       <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title || subtitle || "Ventana de diálogo"}
-        tabIndex={-1}
         className={`relative flex w-full ${sizeClass} flex-col overflow-hidden bg-[color:var(--surface-raised)] text-[color:var(--text)] sm:max-h-[90dvh] sm:rounded-modal sm:border sm:border-[color:var(--border)] sm:shadow-overlay ${
           mobilePage
             ? "h-dvh max-h-dvh rounded-none border-0 shadow-none sm:h-auto"
@@ -151,7 +102,6 @@ function Modal({
           </div>
         ) : null}
         <div
-          ref={scrollRef}
           className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 ${mobilePage ? "bg-[color:var(--bg)]" : ""} ${contentClassName}`}
         >
           {children}
@@ -163,13 +113,13 @@ function Modal({
             {footer}
           </div>
         )}
+        {floatingAction ? (
+          <div className="fixed bottom-24 right-5 z-[70] sm:bottom-8 sm:right-8">
+            {floatingAction}
+          </div>
+        ) : null}
       </div>
-      {floatingAction ? (
-        <div className="fixed bottom-24 right-5 z-[70] sm:bottom-8 sm:right-8">
-          {floatingAction}
-        </div>
-      ) : null}
-    </div>
+    </ModalSurface>
   );
 
   if (portal && typeof document !== "undefined") {

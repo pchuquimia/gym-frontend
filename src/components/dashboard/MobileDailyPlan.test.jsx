@@ -137,28 +137,32 @@ describe("MobileDailyPlan", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
   it("guía al usuario sin rutina hacia su primer entrenamiento", async () => {
+    const onTryStarterRoutine = vi.fn();
     const onCreateRoutine = vi.fn();
     const onOpenLibrary = vi.fn();
     renderPlan({
       coach: null,
       starterStage: "no_routine",
+      onTryStarterRoutine,
       onCreateRoutine,
       onOpenLibrary,
     });
 
     expect(
-      screen.getByRole("heading", { name: "Tu progreso empieza hoy." }),
+      screen.getByRole("heading", { name: "Tu primer entrenamiento" }),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Crear rutina" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Probar rutina de inicio" })).toBeVisible();
     expect(screen.queryByLabelText("Actividad semanal")).toBeNull();
     expect(screen.queryByText("Misión de hoy")).toBeNull();
     expect(screen.queryByText("Series por grupo muscular")).toBeNull();
     expect(screen.queryByText("Registrar progreso")).toBeNull();
 
-    await userEvent.click(screen.getByRole("button", { name: "Crear rutina" }));
+    await userEvent.click(screen.getByRole("button", { name: "Probar rutina de inicio" }));
+    expect(onTryStarterRoutine).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Crear desde cero" }));
     expect(onCreateRoutine).toHaveBeenCalledTimes(1);
     await userEvent.click(
-      screen.getByRole("button", { name: /Quieres explorar primero/i }),
+      screen.getByRole("button", { name: "Explorar biblioteca de ejercicios" }),
     );
     expect(onOpenLibrary).toHaveBeenCalledTimes(1);
   });
@@ -177,8 +181,7 @@ describe("MobileDailyPlan", () => {
     expect(
       hero.querySelector(".mobile-daily-plan__starter-hero-image"),
     ).toHaveAttribute("src", "/images/routine-upper.webp");
-    expect(hero.querySelector(".mobile-daily-plan__starter-icon")).toBeNull();
-    expect(screen.getByText("Rutina creada")).toBeVisible();
+    expect(within(hero).getByText("Elige tu rutina y registra tus primeras series.")).toBeVisible();
     expect(screen.queryByText("Misión de hoy")).toBeNull();
     await userEvent.click(
       screen.getByRole("button", { name: "Iniciar entrenamiento" }),

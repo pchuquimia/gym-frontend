@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 
 test.use({ timezoneId: "America/La_Paz" });
 
-test("Lower A recuperado permite confirmar otro día y guardar las series sin duplicarlas", async ({
+async function openRecoveredTraining(
   page,
-}, testInfo) => {
+  testInfo,
+  { plannedDay = 1, failOnce = false, failPhoto = false } = {},
+) {
   await page.clock.setFixedTime(new Date("2026-10-29T16:00:00Z"));
   if (testInfo.project.name.includes("mobile"))
     await page.setViewportSize({ width: 360, height: 800 });
@@ -53,7 +56,7 @@ test("Lower A recuperado permite confirmar otro día y guardar las series sin du
     name: "Lower A",
     ownerId: user.id,
     trainingPlanId: "plan",
-    trainingPlanSlotId: "monday",
+    trainingPlanSlotId: "lower-session",
     exercises: [
       { exerciseId: "squat", name: "Sentadilla", sets: 1, reps: "8" },
     ],
@@ -67,8 +70,8 @@ test("Lower A recuperado permite confirmar otro día y guardar las series sin du
     endDate: "2026-11-29",
     weeklySchedule: [
       {
-        slotId: "monday",
-        dayIndex: 1,
+        slotId: "lower-session",
+        dayIndex: plannedDay,
         type: "training",
         routineId: "lower-a",
         focus: "Lower A",
@@ -81,7 +84,7 @@ test("Lower A recuperado permite confirmar otro día y guardar las series sin du
     selectedRoutineId: "lower-a",
     selectedPlanContext: {
       planId: "plan",
-      slotId: "monday",
+      slotId: "lower-session",
       scheduleOverride: null,
     },
     trainingRequestId: "training-test-id",
@@ -90,6 +93,13 @@ test("Lower A recuperado permite confirmar otro día y guardar las series sin du
     isRunning: false,
     durationSeconds: 1800,
     lastUpdate: Date.parse("2026-10-29T16:00:00Z"),
+    timeEvents: [
+      { type: "session_start", at: "2026-10-29T15:30:00Z" },
+      { type: "session_pause", at: "2026-10-29T15:59:00Z" },
+      ...(failOnce
+        ? [{ type: "session_end", at: "2026-10-29T15:59:00Z" }]
+        : []),
+    ],
     exercises: [exercise],
   };
   await page.addInitScript(
@@ -108,6 +118,7 @@ test("Lower A recuperado permite confirmar otro día y guardar las series sin du
     { user, snapshot },
   );
   const attempts = [];
+  let failNextSave = failOnce;
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -132,22 +143,28 @@ test("Lower A recuperado permite confirmar otro día y guardar las series sin du
     if (path === "/api/trainings" && request.method() === "POST") {
       const payload = request.postDataJSON();
       attempts.push(payload);
-      if (!payload.scheduleOverride?.acknowledged)
+      if (plannedDay !== 4 && !payload.scheduleOverride?.acknowledged)
         return json(
           {
             error:
               "Confirma que deseas guardar este entrenamiento en un día distinto al planificado.",
             code: "TRAINING_SCHEDULE_CONFIRMATION_REQUIRED",
             details: {
-              selectedDayIndex: 1,
+              selectedDayIndex: plannedDay,
               scheduleMode: "fixed",
               actualDate: "2026-10-29",
             },
           },
           409,
         );
+      if (failNextSave) {
+        failNextSave = false;
+        return json({ error: "Servicio temporalmente no disponible." }, 503);
+      }
       return json({ ...payload, _id: "saved-training" }, 201);
     }
+    if (path === "/api/photos/upload" && failPhoto)
+      return json({ error: "No se pudo subir la foto." }, 503);
     if (path === "/api/trainings/saved-training")
       return json({ ...attempts.at(-1), _id: "saved-training" });
     if (path === "/api/exercises") return json({ items: [exercise], total: 1 });
@@ -168,9 +185,24 @@ test("Lower A recuperado permite confirmar otro día y guardar las series sin du
   await page.goto("/");
   const finish = page.locator("[data-training-complete-page]");
   await expect(finish).toBeVisible();
-  await finish
-    .getByRole("button", { name: "Finalizar entrenamiento", exact: true })
-    .click();
+  return { finish, attempts };
+}
+
+test("una sesión recuperada conserva las series y la fecha al reintentar el guardado", async ({
+  page,
+}, testInfo) => {
+  const { finish, attempts } = await openRecoveredTraining(page, testInfo, {
+    failOnce: true,
+  });
+  const save = finish.getByRole("button", {
+    name: "Guardar entrenamiento",
+    exact: true,
+  });
+  await expect(finish.getByText("Series completas")).toBeVisible();
+  await expect(finish.getByText("Pendiente de guardar")).toBeVisible();
+  await expect(save).toBeInViewport();
+  expect(attempts).toHaveLength(0);
+  await save.click();
   const confirmation = page.getByRole("dialog", {
     name: "Guardar en otro día",
   });
@@ -181,6 +213,7 @@ test("Lower A recuperado permite confirmar otro día y guardar las series sin du
   await confirmation
     .getByRole("button", { name: "Volver sin guardar" })
     .click();
+  await expect(save).toBeFocused();
   expect(attempts).toHaveLength(1);
   expect(
     await page.evaluate(
@@ -189,9 +222,7 @@ test("Lower A recuperado permite confirmar otro día y guardar las series sin du
           .exercises[0].sets[0].entries[0].done,
     ),
   ).toBe(true);
-  await finish
-    .getByRole("button", { name: "Finalizar entrenamiento", exact: true })
-    .click();
+  await save.click();
   await expect(confirmation).toBeVisible();
   for (const theme of ["light", "dark"]) {
     await page.evaluate(
@@ -206,23 +237,93 @@ test("Lower A recuperado permite confirmar otro día y guardar las series sin du
   await confirmation
     .getByRole("button", { name: "Confirmar y guardar entrenamiento" })
     .click();
+  await expect(finish.getByRole("alert")).toContainText(
+    "Servicio temporalmente no disponible.",
+  );
+  await expect(finish.getByText("Pendiente de guardar")).toBeVisible();
+  const retry = finish.getByRole("button", { name: "Reintentar guardado" });
+  await expect(retry).toBeFocused();
+  await retry.click();
   await expect(
     page.getByText("Entrenamiento guardado correctamente.", { exact: true }),
   ).toBeVisible();
   await expect(page.locator('[data-page-view="resumen_sesion"]')).toBeVisible();
-  expect(attempts).toHaveLength(3);
-  expect(attempts[2]._id).toBe("training-test-id");
-  expect(attempts[2]._id).toBe(attempts[0]._id);
-  expect(attempts[2].date).toBe("2026-10-29");
-  expect(attempts[2].scheduleOverride).toMatchObject({
+  expect(attempts).toHaveLength(4);
+  expect(attempts.map((attempt) => attempt._id)).toEqual(
+    Array(4).fill("training-test-id"),
+  );
+  const saved = attempts.at(-1);
+  expect(saved.date).toBe("2026-10-29");
+  expect(saved.scheduleOverride).toMatchObject({
     acknowledged: true,
     selectedDayIndex: 1,
     actualDate: "2026-10-29",
     scheduleMode: "fixed",
   });
-  expect(attempts[2].exercises[0].sets[0].entries[0]).toMatchObject({
+  expect(saved.exercises[0].sets[0].entries[0]).toMatchObject({
     weightKg: 60,
     reps: 8,
     done: true,
   });
+  expect(
+    saved.timeEvents.filter(({ type }) => type === "session_end"),
+  ).toHaveLength(1);
+  expect(saved.exercises).toEqual(attempts[2].exercises);
+});
+
+test("guarda una sesión en su día y abre el resumen", async ({
+  page,
+}, testInfo) => {
+  const { finish, attempts } = await openRecoveredTraining(page, testInfo, {
+    plannedDay: 4,
+  });
+
+  await finish.getByRole("button", { name: "Guardar entrenamiento" }).click();
+  await expect(
+    page.getByText("Entrenamiento guardado correctamente."),
+  ).toBeVisible();
+  await expect(page.locator('[data-page-view="resumen_sesion"]')).toBeVisible();
+  expect(attempts).toHaveLength(1);
+  expect(attempts[0].scheduleOverride).toBeUndefined();
+});
+
+test("puede abrir la sesión guardada si falla la foto opcional", async ({
+  page,
+}, testInfo) => {
+  const { finish, attempts } = await openRecoveredTraining(page, testInfo, {
+    plannedDay: 4,
+    failPhoto: true,
+  });
+  await finish
+    .getByLabel("Elegir foto desde la galería")
+    .setInputFiles(
+      fileURLToPath(
+        new URL("../../public/images/workout-hero-model.webp", import.meta.url),
+      ),
+    );
+  await expect(
+    finish.getByRole("img", { name: "Vista previa de la foto final" }),
+  ).toBeVisible();
+  await finish.getByRole("button", { name: "Guardar entrenamiento" }).click();
+
+  await expect(
+    finish.getByRole("heading", { name: "Entrenamiento guardado" }),
+  ).toBeVisible();
+  await expect(finish.getByRole("alert")).toContainText(
+    "La foto no pudo subirse",
+  );
+  await expect(
+    finish.getByRole("button", { name: "Reintentar foto" }),
+  ).toBeEnabled();
+  await finish.getByRole("button", { name: "Reintentar foto" }).click();
+  await expect(finish.getByRole("alert")).toContainText(
+    "La foto todavía no pudo subirse",
+  );
+  expect(attempts).toHaveLength(1);
+  expect(
+    await page.evaluate(() => localStorage.getItem("active_training_snapshot")),
+  ).toBeNull();
+  await finish.getByRole("button", { name: "Continuar sin foto" }).click();
+  await expect(page.locator('[data-page-view="resumen_sesion"]')).toBeVisible();
+  expect(attempts).toHaveLength(1);
 });

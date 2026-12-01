@@ -32,6 +32,7 @@ export function BrandWordmark({
 }) {
   return (
     <span
+      role="img"
       aria-label="RIRFIT"
       className={`inline-flex font-black uppercase tracking-[-0.055em] ${className}`}
     >

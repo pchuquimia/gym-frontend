@@ -191,12 +191,15 @@ describe("Onboarding account type", () => {
     mocks.getCoachIntakeForm.mockResolvedValue({ questions: [] });
   });
 
-  it("inicia directamente con el objetivo sin elegir rol", () => {
+  it("reúne objetivo, experiencia y frecuencia en una pantalla", () => {
     render(<Onboarding />);
     expect(screen.queryByRole("radiogroup", { name: /tipo de cuenta/i })).toBeNull();
     expect(screen.queryByText(/cómo quieres usar rirfit/i)).toBeNull();
     expect(screen.getByRole("button", { name: /continuar/i })).toBeEnabled();
-    expect(screen.getByRole("button", { name: /anterior/i })).toBeDisabled();
+    expect(screen.getByRole("group", { name: "Objetivo principal" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Experiencia" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Días por semana" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /anterior/i })).toBeNull();
     expect(auth.selectOnboardingAccountType).not.toHaveBeenCalled();
   });
 
@@ -220,7 +223,8 @@ describe("Onboarding account type", () => {
     );
 
     render(<Onboarding />);
-    fireEvent.click(screen.getByRole("button", { name: /enviar evaluación/i }));
+    expect(screen.getByRole("heading", { name: "Tu perfil" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Ir a Inicio" }));
 
     await waitFor(() => expect(auth.completeOnboarding).toHaveBeenCalled());
     const payload = auth.completeOnboarding.mock.calls[0][0];
@@ -234,5 +238,34 @@ describe("Onboarding account type", () => {
     );
     expect(payload).not.toHaveProperty("intakeSettingsVersion");
     expect(payload).not.toHaveProperty("intakeAnswers");
+  });
+
+  it("conserva las selecciones de un borrador que estaba en el paso anterior de experiencia", () => {
+    window.localStorage.setItem(
+      "rirfit_onboarding_draft",
+      JSON.stringify({ step: 1, goal: "definicion", experienceLevel: "advanced", weeklyFrequency: 5 }),
+    );
+
+    render(<Onboarding />);
+    expect(screen.getByRole("heading", { name: "Tu punto de partida" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "Definición" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Avanzado" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "5" })).toBeChecked();
+  });
+
+  it("muestra y enfoca una medida incorrecta aunque el grupo estuviera cerrado", () => {
+    auth.user = { ...auth.user, name: "Lucía", username: "lucia" };
+    window.localStorage.setItem(
+      "rirfit_onboarding_draft",
+      JSON.stringify({ step: 1, independentFlowVersion: 2, weight: "10" }),
+    );
+
+    render(<Onboarding />);
+    const optional = screen.getByRole("button", { name: /añadir datos opcionales/i });
+    expect(optional).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Ver rutina de inicio" }));
+    expect(optional).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("spinbutton", { name: "Peso (kg)" })).toHaveFocus();
+    expect(auth.completeOnboarding).not.toHaveBeenCalled();
   });
 });
