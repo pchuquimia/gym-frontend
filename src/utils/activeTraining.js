@@ -1,3 +1,5 @@
+import { hasRecordedTrainingData } from "./trainingSubmission";
+
 export const ACTIVE_TRAINING_SNAPSHOT_KEY = "active_training_snapshot";
 export const LEGACY_ACTIVE_TRAINING_KEY = "active_training";
 
@@ -30,7 +32,11 @@ export const isActiveTrainingSnapshot = (snapshot) => {
     Number(snapshot?.elapsed ?? snapshot?.durationSeconds ?? 0) || 0;
   return Boolean(
     snapshot?.selectedRoutineId &&
-      (snapshot?.hasStarted || snapshot?.isRunning || elapsed > 0),
+    (snapshot.setupStarted ||
+      snapshot.hasStarted ||
+      snapshot.isRunning ||
+      elapsed > 0 ||
+      hasRecordedTrainingData(snapshot.exercises)),
   );
 };
 
@@ -54,7 +60,7 @@ export const canAccessActiveTraining = (
   // athlete currently selected in the coach context.
   return Boolean(
     ["Admin", "Entrenador"].includes(user?.role) &&
-      coachAthlete?.id &&
-      ownerId === String(coachAthlete.id),
+    coachAthlete?.id &&
+    ownerId === String(coachAthlete.id),
   );
 };

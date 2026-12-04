@@ -1,5 +1,6 @@
 import { estimateSetWorkSeconds } from "./trainingTiming";
 import { getRecentRoutineTrainings } from "./sessionDurationEstimate";
+import { isCompletedSet } from "./trainingLoad";
 
 const DEFAULT_REFERENCE_WEIGHT_KG = 75;
 const REST_SECONDS_PER_INTERVAL = 2 * 60;
@@ -39,35 +40,12 @@ const fitSegmentsToDuration = (workSeconds, restSeconds, durationSeconds) => {
 const getActiveSegmentCalories = (met, seconds, weightKg) =>
   (Math.max(0, met - BASELINE_MET) * 3.5 * weightKg * (seconds / 60)) / 200;
 
-const setLooksCompleted = (set = {}) => {
-  const entries = Array.isArray(set.entries) ? set.entries : [];
-  if (entries.length) {
-    const hasCompletionState = entries.some(
-      (entry) => entry?.done !== undefined || entry?.completedAt,
-    );
-    return hasCompletionState
-      ? entries.every((entry) => entry?.done === true || entry?.completedAt)
-      : entries.some(
-          (entry) =>
-            toPositiveNumber(entry?.reps) ||
-            toPositiveNumber(entry?.weightKg ?? entry?.weight ?? entry?.kg),
-        );
-  }
-  if (set.done !== undefined || set.completedAt) {
-    return set.done === true || Boolean(set.completedAt);
-  }
-  return Boolean(
-    toPositiveNumber(set.reps) ||
-    toPositiveNumber(set.weightKg ?? set.weight ?? set.kg),
-  );
-};
-
 export const countCompletedTrainingSets = (training = {}) =>
   (Array.isArray(training.exercises) ? training.exercises : []).reduce(
     (total, exercise) =>
       total +
       (Array.isArray(exercise?.sets) ? exercise.sets : []).filter(
-        setLooksCompleted,
+        (set) => isCompletedSet(set, exercise),
       ).length,
     0,
   );
@@ -78,7 +56,7 @@ const estimateCompletedWorkSeconds = (training = {}) =>
       total +
       (Array.isArray(exercise?.sets) ? exercise.sets : []).reduce(
         (exerciseTotal, set) =>
-          setLooksCompleted(set)
+          isCompletedSet(set, exercise)
             ? exerciseTotal + estimateSetWorkSeconds(set)
             : exerciseTotal,
         0,

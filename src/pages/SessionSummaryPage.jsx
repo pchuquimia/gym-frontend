@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { useQuery } from "@tanstack/react-query";
 import PropTypes from "prop-types";
 import {
   ArrowLeft,
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronRight,
+  Flag,
   Flame,
   LoaderCircle,
   Minus,
@@ -18,14 +21,35 @@ import {
   formatExerciseProgress,
   formatMuscleGroup,
   summarizeSession,
+  getRoutineSetReference,
 } from "../utils/sessionAnalytics";
 import { useTrainingData } from "../context/TrainingContext";
+import { useAuth } from "../context/AuthContext";
 import { useRoutines } from "../context/RoutineContext";
 import { getExerciseImageUrl } from "../utils/cloudinary";
 import ExerciseThumbnail from "../components/analytics/ExerciseThumbnail";
 import CalorieEstimateModal from "../components/analytics/CalorieEstimateModal";
 import MobilePageHeader from "../components/layout/MobilePageHeader";
 import { useUserProfile } from "../context/UserContext";
+import { api } from "../services/api";
+import {
+  classifyExerciseLoad,
+  getExerciseLoadMetrics,
+  getTrainingLoadMetrics,
+  hasRecordedSetData,
+  isCompletedSet,
+} from "../utils/trainingLoad";
+import { restoreRecordedSetSlots } from "../utils/trainingExerciseRows";
+import {
+  getEntryReps,
+  getEntryWeight,
+  getTrainingEntryIssue,
+  getTrainingSetEntries,
+  isEntryMarkedDone,
+  parseTrainingNumber,
+} from "../utils/trainingSetData";
+import { getWeightBasisLabel } from "../utils/weightConfig";
+import { formatRecordedValue } from "../utils/trainingMetrics";
 import {
   estimateTrainingCalories,
   summarizeCalorieEstimates,
@@ -47,13 +71,45 @@ const duration = (seconds) => {
   return hours ? `${hours}h ${rest}m` : `${minutes} min`;
 };
 
-const safeArray = (value) => (Array.isArray(value) ? value : []);
+const EMPTY_LIST = [];
+const safeArray = (value) => (Array.isArray(value) ? value : EMPTY_LIST);
 
 const countLabel = (count, singular, plural) =>
   `${Number(count) || 0} ${Number(count) === 1 ? singular : plural}`;
 
 const exerciseCountLabel = (count) =>
   countLabel(count, "ejercicio", "ejercicios");
+
+const normalizeSession = (training, exerciseMeta, routineBranches) => ({
+  ...training,
+  id: String(
+    training.id ||
+      training._id ||
+      `${training.date}-${training.routineId || ""}`,
+  ),
+  routineBranch:
+    training.branch ||
+    routineBranches.get(String(training.routineId || "")) ||
+    "general",
+  exercises: Array.isArray(training.exercises)
+    ? training.exercises.map((exercise) => {
+        const catalog = exerciseMeta.find(
+          (item) => item.id === exercise.exerciseId,
+        );
+        return {
+          ...exercise,
+          exerciseName: exercise.exerciseName || catalog?.name || "Ejercicio",
+          muscleGroup: exercise.muscleGroup || catalog?.muscle || "Sin grupo",
+          weightBasis: exercise.weightBasis || catalog?.weightBasis,
+          barWeightKg: exercise.barWeightKg ?? catalog?.barWeightKg,
+          implementCount: exercise.implementCount ?? catalog?.implementCount,
+          loadType: exercise.loadType || catalog?.loadType,
+          equipment: exercise.equipment || catalog?.equipment,
+          sets: safeArray(exercise.sets),
+        };
+      })
+    : undefined,
+});
 
 const SESSION_HERO_IMAGES = Object.freeze({
   "lower a": "/images/routine-lower-a.webp",
@@ -84,6 +140,91 @@ const getSessionHeroImage = (session, routine) => {
     session?.routineName || routine?.name || routine?.raw?.name,
   );
   return SESSION_HERO_IMAGES[routineName] || "/images/workout-hero-model.webp";
+};
+
+function recordedMovementLabel(exercise, catalog, routine) {
+  const mode = exercise.movementMode;
+  if (mode !== "bilateral" && mode !== "unilateral") return "";
+  let selectable = exercise.supportsUnilateral;
+  if (selectable == null) {
+    // Older records only stored the selected mode.
+    selectable = mode === "unilateral" || catalog?.supportsUnilateral ||
+      safeArray(routine?.exercises).some((slot) =>
+        [slot, ...safeArray(slot.alternatives)].some((item) =>
+          (item.exerciseId || item.id) === exercise.exerciseId &&
+          (item.supportsUnilateral || item.movementMode === "unilateral"),
+        ),
+      );
+  }
+  return selectable ? (mode === "unilateral" ? "Unilateral" : "Bilateral") : "";
+}
+
+function SavedSeries({ exercise, sets, loadType }) {
+  return (
+    <ol className="session-summary-series">
+      {sets.map((set, index) => {
+        const recorded = set && hasRecordedSetData(set);
+        const complete = recorded && isCompletedSet(set, exercise);
+        const entries = recorded ? getTrainingSetEntries(set) : [];
+        return (
+          <li key={index} className="session-summary-series__row">
+            <div className="session-summary-series__heading">
+              <strong>Serie {index + 1}</strong>
+              <span className={complete ? "is-complete" : ""}>
+                {complete ? "Completa" : recorded ? "Pendiente" : "Sin datos"}
+              </span>
+            </div>
+            {entries.map((entry, entryIndex) => {
+              const weight = parseTrainingNumber(getEntryWeight(entry));
+              const reps = parseTrainingNumber(getEntryReps(entry));
+              const entryComplete =
+                complete ||
+                (isEntryMarkedDone(entry, set) &&
+                  !getTrainingEntryIssue(entry, {
+                    requiresWeight: loadType !== "cardio",
+                    completed: true,
+                  }));
+              return (
+                <div
+                  className="session-summary-series__values"
+                  key={entryIndex}
+                >
+                  {entries.length > 1 && (
+                    <span className="session-summary-series__entry">
+                      Entrada {entryIndex + 1}
+                    </span>
+                  )}
+                  {(weight !== null || loadType !== "cardio") && (
+                    <span>
+                      {weight === null
+                        ? "— kg"
+                        : `${formatRecordedValue(weight)} kg`}
+                    </span>
+                  )}
+                  <span>
+                    {reps === null
+                      ? "— reps"
+                      : `${formatRecordedValue(reps)} reps`}
+                  </span>
+                  {entries.length > 1 && !complete && (
+                    <span className="session-summary-series__entry">
+                      {entryComplete ? "Completa" : "Pendiente"}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+SavedSeries.propTypes = {
+  exercise: PropTypes.object.isRequired,
+  sets: PropTypes.array.isRequired,
+  loadType: PropTypes.string.isRequired,
 };
 
 function MobileSessionPicker({ currentId, onClose, onSelect, sessions }) {
@@ -180,26 +321,34 @@ MobileSessionPicker.propTypes = {
 };
 
 export default function SessionSummaryPage({
-  sessions: propSessions = [],
+  sessions: propSessions = EMPTY_LIST,
+  dataOwnerId,
   currentSession: propCurrentSession,
   onViewExerciseAnalytics = null,
   onNavigate = null,
   onBack = null,
 }) {
   const {
-    trainings: ctxTrainings = [],
+    trainings: ctxTrainings = EMPTY_LIST,
     trainingsLoading = false,
     trainingsFetching = false,
-    exercises: exerciseMeta = [],
+    exercises: exerciseMeta = EMPTY_LIST,
   } = useTrainingData();
-  const { routines = [] } = useRoutines();
+  const { routines = EMPTY_LIST } = useRoutines();
   const { profile } = useUserProfile();
+  const { user } = useAuth();
+  const ownerScope = String(dataOwnerId || user?.id || user?._id || "self");
   const [isSessionPickerOpen, setIsSessionPickerOpen] = useState(false);
   const [isCaloriesOpen, setIsCaloriesOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(() =>
-    typeof localStorage === "undefined"
-      ? ""
-      : localStorage.getItem("last_training_id") || "",
+    String(
+      propCurrentSession?.id ||
+        propCurrentSession?._id ||
+        (typeof localStorage === "undefined"
+          ? ""
+          : localStorage.getItem("last_training_id")) ||
+        "",
+    ),
   );
 
   const routineBranches = useMemo(() => {
@@ -210,89 +359,69 @@ export default function SessionSummaryPage({
     return map;
   }, [routines]);
 
-  const normalizedContextSessions = useMemo(
-    () =>
-      safeArray(ctxTrainings)
-        .map((training) => ({
-          id: String(
-            training.id ||
-              training._id ||
-              `${training.date}-${training.routineId || ""}`,
-          ),
-          date: training.date,
-          routineId: training.routineId,
-          routineName: training.routineName || "Entrenamiento",
-          routineBranch:
-            training.branch ||
-            routineBranches.get(String(training.routineId || "")) ||
-            "general",
-          durationSeconds: Number(training.durationSeconds) || 0,
-          durationOverrideSeconds:
-            Number(training.durationOverrideSeconds) || 0,
-          workSeconds: Number(training.workSeconds) || 0,
-          restSeconds: Number(training.restSeconds) || 0,
-          preparationSeconds: Number(training.preparationSeconds) || 0,
-          timeEvents: Array.isArray(training.timeEvents)
-            ? training.timeEvents
-            : [],
-          exercises: Array.isArray(training.exercises)
-            ? training.exercises.map((exercise) => {
-                const catalogExercise = exerciseMeta.find(
-                  (item) => item.id === exercise.exerciseId,
-                );
-                return {
-                  exerciseId: exercise.exerciseId,
-                  exerciseName: exercise.exerciseName || "Ejercicio",
-                  muscleGroup:
-                    exercise.muscleGroup ||
-                    catalogExercise?.muscle ||
-                    "Sin grupo",
-                  movementMode: exercise.movementMode,
-                  weightBasis:
-                    exercise.weightBasis || catalogExercise?.weightBasis,
-                  barWeightKg:
-                    exercise.barWeightKg ?? catalogExercise?.barWeightKg,
-                  implementCount:
-                    exercise.implementCount ??
-                    catalogExercise?.implementCount,
-                  loadType: exercise.loadType || catalogExercise?.loadType,
-                  equipment:
-                    exercise.equipment || catalogExercise?.equipment,
-                  sets: Array.isArray(exercise.sets) ? exercise.sets : [],
-                };
-              })
-            : undefined,
-        }))
-        .sort((left, right) =>
-          String(right.date).localeCompare(String(left.date)),
-        ),
-    [ctxTrainings, exerciseMeta, routineBranches],
-  );
-
-  const baseSessions = safeArray(propSessions).length
-    ? safeArray(propSessions)
-    : normalizedContextSessions;
-  const sortedSessions = useMemo(
-    () =>
-      [...baseSessions].sort((left, right) =>
-        String(right.date).localeCompare(String(left.date)),
-      ),
-    [baseSessions],
-  );
-  const currentRaw =
-    propCurrentSession ||
+  const sortedSessions = useMemo(() => {
+    const sessions = safeArray(propSessions).length
+      ? propSessions
+      : ctxTrainings;
+    const normalized = sessions.map((training) =>
+      normalizeSession(training, exerciseMeta, routineBranches),
+    );
+    if (propCurrentSession) {
+      const initial = normalizeSession(
+        propCurrentSession,
+        exerciseMeta,
+        routineBranches,
+      );
+      if (!normalized.some((session) => session.id === initial.id))
+        normalized.unshift(initial);
+    }
+    return normalized.sort((left, right) =>
+      String(right.date).localeCompare(String(left.date)),
+    );
+  }, [
+    ctxTrainings,
+    propSessions,
+    propCurrentSession,
+    exerciseMeta,
+    routineBranches,
+  ]);
+  const initialSessionId = propCurrentSession?.id || propCurrentSession?._id;
+  const selection =
     sortedSessions.find(
-      (session) => String(session.id) === String(selectedId),
-    ) ||
-    sortedSessions[0] ||
-    null;
+      ({ id }) => id === String(selectedId || initialSessionId || ""),
+    ) || sortedSessions[0];
+  const needsDetail = Boolean(selection && !Array.isArray(selection.exercises));
+  const detailQuery = useQuery({
+    queryKey: ["training-detail", ownerScope, selection?.id],
+    queryFn: async ({ signal }) => {
+      const training = await api.getTraining(selection.id, { signal });
+      if (!Array.isArray(training?.exercises)) {
+        throw new Error("El detalle recibido no incluye ejercicios.");
+      }
+      return training;
+    },
+    enabled: needsDetail,
+    retry: false,
+    staleTime: 30_000,
+  });
+  const currentRaw = useMemo(() => {
+    if (!needsDetail || !detailQuery.data) return selection || null;
+    return normalizeSession(
+      { ...selection, ...detailQuery.data },
+      exerciseMeta,
+      routineBranches,
+    );
+  }, [needsDetail, detailQuery.data, selection, exerciseMeta, routineBranches]);
+  const isSessionDetailLoading = needsDetail && detailQuery.isPending;
+  const hasSessionDetailError =
+    needsDetail && detailQuery.isError && !detailQuery.data;
   const currentRoutine = useMemo(() => {
     const routineId = String(currentRaw?.routineId || "");
     const routineName = normalizeRoutineName(currentRaw?.routineName);
     return (
       routines.find((routine) => {
         const candidateId = String(routine?.id || routine?._id || "");
-        if (routineId && candidateId === routineId) return true;
+        if (routineId && candidateId) return candidateId === routineId;
         return (
           routineName && normalizeRoutineName(routine?.name) === routineName
         );
@@ -307,14 +436,10 @@ export default function SessionSummaryPage({
     () => summarizeSession(currentRaw || {}),
     [currentRaw],
   );
-  const isSessionDetailLoading = Boolean(
-    currentRaw &&
-    !Array.isArray(currentRaw.exercises) &&
-    (trainingsLoading || trainingsFetching),
-  );
   const historySummaries = useMemo(
     () =>
       sortedSessions
+        .filter((session) => Array.isArray(session.exercises))
         .map((session) => summarizeSession(session))
         .filter((item) => item.date),
     [sortedSessions],
@@ -328,16 +453,8 @@ export default function SessionSummaryPage({
   const selectSession = (id) => {
     setSelectedId(String(id || ""));
     setIsSessionPickerOpen(false);
+    setIsCaloriesOpen(false);
   };
-
-  const totals = useMemo(() => {
-    const exercises = currentSummary.exercises || [];
-    return {
-      sets: exercises.reduce((sum, item) => sum + item.setsCount, 0),
-      reps: exercises.reduce((sum, item) => sum + item.repsTotal, 0),
-      exercises: exercises.length,
-    };
-  }, [currentSummary.exercises]);
 
   const calorieEstimate = useMemo(
     () =>
@@ -360,39 +477,10 @@ export default function SessionSummaryPage({
     [calorieEstimate],
   );
 
-  const sessionReference = useMemo(() => {
-    if (!currentRaw?.date)
-      return {
-        count: 0,
-        sets: 0,
-        setsDelta: null,
-      };
-    const references = historySummaries
-      .filter(
-        (item) =>
-          item.date < currentRaw.date &&
-          (!currentRaw.routineName ||
-            item.routineName === currentRaw.routineName),
-      )
-      .slice(0, 7);
-    const referenceTotals = references.map((summary) => ({
-      sets: (summary.exercises || []).reduce(
-        (sum, item) => sum + item.setsCount,
-        0,
-      ),
-    }));
-    const average = (field) =>
-      referenceTotals.length
-        ? referenceTotals.reduce((sum, item) => sum + item[field], 0) /
-          referenceTotals.length
-        : 0;
-    const sets = average("sets");
-    return {
-      count: references.length,
-      sets,
-      setsDelta: sets ? ((totals.sets - sets) / sets) * 100 : null,
-    };
-  }, [currentRaw, historySummaries, totals]);
+  const sessionReference = useMemo(
+    () => getRoutineSetReference(currentSummary, historySummaries),
+    [currentSummary, historySummaries],
+  );
 
   const muscleRows = useMemo(() => {
     const entries = Object.entries(currentSummary.groups || {}).map(
@@ -419,24 +507,71 @@ export default function SessionSummaryPage({
 
   const exerciseRows = useMemo(
     () =>
-      (currentSummary.exercises || []).map((exercise, index) => ({
-        today: exercise,
-        order: index + 1,
+      safeArray(currentRaw?.exercises).map((exercise, index) => ({
+        exercise,
+        order: Number(exercise.actualOrder || exercise.order) || index + 1,
+        sets: restoreRecordedSetSlots(
+          exercise.sets,
+          exercise.plannedSetCount || 0,
+        ),
+        metrics: getExerciseLoadMetrics(exercise),
         comparison: compareExercise(
           currentSummary,
           historySummaries,
           exercise.exerciseId,
         ),
       })),
-    [currentSummary, historySummaries],
+    [currentRaw?.exercises, currentSummary, historySummaries],
   );
 
-  const handleViewExercise = (exerciseId) => {
-    if (typeof localStorage !== "undefined" && exerciseId) {
-      localStorage.setItem("last_exercise_id", exerciseId);
-    }
-    if (onViewExerciseAnalytics) onViewExerciseAnalytics(exerciseId);
-    else onNavigate?.("ejercicio_analitica");
+  const sessionCounts = useMemo(() => {
+    if (!currentRaw) return {};
+    const counts = Array.isArray(currentRaw.exercises)
+      ? getTrainingLoadMetrics(currentRaw)
+      : currentRaw.volumeBreakdown || {};
+    const recorded = counts.recordedSets;
+    const completed = counts.completedSets;
+    const planned = Math.max(
+      Number(currentRaw.plannedSetCount) || 0,
+      recorded || 0,
+      exerciseRows.reduce((total, row) => total + row.sets.length, 0),
+    );
+    const isPartial = completed != null && completed < planned;
+    const isComplete = currentRaw.plannedSetCount > 0 && completed === planned;
+    return {
+      completed,
+      planned,
+      unrecorded: Math.max(0, planned - (recorded || 0)),
+      isPartial,
+      label: isPartial
+        ? "Sesión parcial guardada"
+        : isComplete
+          ? "Entrenamiento completado"
+          : "Sesión guardada",
+    };
+  }, [currentRaw, exerciseRows]);
+  const unlistedSetCount = Math.max(
+    0,
+    (sessionCounts.unrecorded || 0) -
+      exerciseRows.reduce(
+        (total, row) =>
+          total +
+          row.sets.filter((set) => !set || !hasRecordedSetData(set)).length,
+        0,
+      ),
+  );
+
+  const handleViewExercise = (exercise) => {
+    const target = {
+      id: exercise.exerciseId,
+      name: exercise.exerciseName,
+      muscle: exercise.muscleGroup,
+      loadType: classifyExerciseLoad(exercise),
+      movementMode: exercise.movementMode || "bilateral",
+    };
+    if (typeof localStorage !== "undefined") localStorage.setItem("last_exercise_id", target.id);
+    if (onViewExerciseAnalytics) onViewExerciseAnalytics(target.id, target);
+    else onNavigate?.("ejercicio_analitica", { analyticsExercise: target });
   };
 
   const sessionInsight = !currentRaw
@@ -469,8 +604,7 @@ export default function SessionSummaryPage({
             Resumen diario
           </h1>
           <p className="mt-2 text-[13px] font-semibold text-[color:var(--text-muted)]">
-            Revisa la sesión que acabas de completar y compárala con tu
-            historial.
+            Revisa tus series y compáralas con tu historial.
           </p>
         </div>
         <button
@@ -488,7 +622,7 @@ export default function SessionSummaryPage({
       {sortedSessions.length ? (
         <section
           className="session-summary-hero"
-          aria-label="Sesión completada"
+          aria-label="Resumen de la sesión"
         >
           <img
             key={sessionHeroImage}
@@ -500,7 +634,12 @@ export default function SessionSummaryPage({
           <div className="session-summary-hero__content">
             <div className="session-summary-hero__topbar">
               <span className="session-summary-hero__status">
-                <Check aria-hidden="true" /> Entrenamiento completado
+                {sessionCounts.isPartial ? (
+                  <Flag aria-hidden="true" />
+                ) : (
+                  <Check aria-hidden="true" />
+                )}
+                {sessionCounts.label}
               </span>
               <button
                 type="button"
@@ -521,7 +660,7 @@ export default function SessionSummaryPage({
                   {sortedSessions.map((session) => (
                     <option key={session.id} value={session.id}>
                       {String(session.date).slice(0, 10)} ·{" "}
-                      {session.routineName}
+                      {session.routineName || "Entrenamiento"}
                     </option>
                   ))}
                 </select>
@@ -540,11 +679,21 @@ export default function SessionSummaryPage({
               </div>
               <div>
                 <span>Ejercicios</span>
-                <strong>{totals.exercises || "--"}</strong>
+                <strong>
+                  {Array.isArray(currentRaw?.exercises)
+                    ? exerciseRows.length
+                    : "—"}
+                </strong>
               </div>
               <div>
-                <span>Series</span>
-                <strong>{totals.sets || "--"}</strong>
+                <span className="session-summary-hero__sets-label">
+                  Series completas
+                </span>
+                <strong>
+                  {sessionCounts.completed == null
+                    ? "—"
+                    : `${sessionCounts.completed} de ${sessionCounts.planned}`}
+                </strong>
               </div>
               <button
                 type="button"
@@ -557,7 +706,7 @@ export default function SessionSummaryPage({
                 </span>
                 <strong>
                   {calorieEstimate.available
-                    ? `${calorieEstimate.calories} cal`
+                    ? `${calorieEstimate.calories} kcal`
                     : "--"}
                 </strong>
               </button>
@@ -618,6 +767,20 @@ export default function SessionSummaryPage({
             Estamos preparando las series y comparaciones de esta sesión.
           </p>
         </section>
+      ) : hasSessionDetailError ? (
+        <section className="session-summary-loading flex min-h-[220px] flex-col items-center justify-center rounded-2xl bg-[color:var(--card)] px-6 text-center">
+          <h2 className="text-lg font-semibold" role="alert">
+            No pudimos cargar el detalle de la sesión
+          </h2>
+          <button
+            type="button"
+            disabled={detailQuery.isFetching}
+            className="mt-4 h-11 rounded-control border border-[color:var(--border-strong)] px-4 text-sm font-semibold"
+            onClick={() => detailQuery.refetch()}
+          >
+            {detailQuery.isFetching ? "Cargando…" : "Reintentar"}
+          </button>
+        </section>
       ) : (
         <>
           <CalorieEstimateModal
@@ -627,7 +790,7 @@ export default function SessionSummaryPage({
             estimates={
               calorieEstimate.available ? [calorieEstimateWithSession] : []
             }
-            periodLabel="Entrenamiento completado"
+            periodLabel={sessionCounts.label}
           />
 
           <div className="session-summary-details">
@@ -655,10 +818,9 @@ export default function SessionSummaryPage({
                         <p className="mt-1 text-sm font-normal text-[color:var(--text-muted)]">
                           {countLabel(
                             muscleRows[0].today?.setsCount,
-                            "serie",
-                            "series",
-                          )}{" "}
-                          de {totals.sets}
+                            "serie completa",
+                            "series completas",
+                          )}
                         </p>
                       </div>
                       <strong
@@ -708,7 +870,7 @@ export default function SessionSummaryPage({
                     Detalle
                   </p>
                   <h2 className="mt-1 text-xl font-black uppercase">
-                    Ejercicios realizados
+                    Series de la sesión
                   </h2>
                 </div>
                 <span className="text-[11px] font-bold text-[color:var(--text-muted)]">
@@ -717,88 +879,118 @@ export default function SessionSummaryPage({
               </div>
               <div className="session-summary-list session-summary-exercise-list divide-y divide-[color:var(--border)] border border-[color:var(--border)] bg-[color:var(--card)]">
                 {exerciseRows.length ? (
-                  exerciseRows.map((entry) => {
-                    const exercise = entry.today || {};
-                    const progress = formatExerciseProgress(entry.comparison);
-                    const ProgressIcon =
-                      progress.direction === "up"
-                        ? TrendingUp
-                        : progress.direction === "down"
-                          ? TrendingDown
-                          : Minus;
-                    const meta = exerciseMeta.find(
-                      (item) => item.id === exercise.exerciseId,
-                    );
-                    const image = meta
-                      ? getExerciseImageUrl(meta, { width: 240, height: 240 })
-                      : "";
-                    return (
-                      <button
-                        key={`${entry.order}-${exercise.exerciseId}`}
-                        type="button"
-                        onClick={() => handleViewExercise(exercise.exerciseId)}
-                        className="group grid w-full grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 text-left transition hover:bg-[color:var(--accent)] hover:text-[color:var(--accent-contrast)] sm:grid-cols-[92px_minmax(180px,1fr)_auto]"
-                      >
-                        <span className="relative h-20 w-[76px] border border-[color:var(--border)] sm:h-24 sm:w-[92px]">
-                          <ExerciseThumbnail
-                            src={image}
-                            className="h-full w-full"
-                          />
-                          <span className="session-summary-exercise-order absolute left-0 top-0 grid h-5 min-w-5 place-items-center bg-[#1a1a1a] px-1 text-[9px] font-black text-white dark:bg-[#e2ff00] dark:text-black">
-                            {entry.order}
-                          </span>
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-black uppercase">
-                            {exercise.exerciseName}
-                          </span>
-                          <span className="mt-0.5 block truncate text-[10px] font-semibold text-[color:var(--text-muted)] group-hover:text-current/80">
-                            {formatMuscleGroup(
-                              exercise.muscleGroup || "Sin grupo",
-                            )}{" "}
-                            ·{" "}
-                            {countLabel(exercise.setsCount, "serie", "series")}{" "}
-                            ·{" "}
-                            {countLabel(
-                              exercise.repsTotal,
-                              "repetición",
-                              "repeticiones",
+                  exerciseRows.map(
+                    ({ exercise, order, metrics, sets, comparison }, index) => {
+                      const progress = formatExerciseProgress(comparison);
+                      const ProgressIcon =
+                        progress.direction === "up"
+                          ? TrendingUp
+                          : progress.direction === "down"
+                            ? TrendingDown
+                            : Minus;
+                      const meta = exerciseMeta.find(
+                        (item) => item.id === exercise.exerciseId,
+                      );
+                      const movementLabel = recordedMovementLabel(exercise, meta, currentRoutine);
+                      const image = meta
+                        ? getExerciseImageUrl(meta, { width: 240, height: 240 })
+                        : "";
+                      return (
+                        <details
+                          key={`${currentRaw.id}-${index}`}
+                          open={exerciseRows.length === 1 || undefined}
+                          className="session-summary-exercise"
+                        >
+                          <summary className="session-summary-exercise-toggle group grid w-full cursor-pointer grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 text-left sm:grid-cols-[92px_minmax(0,1fr)_auto]">
+                            <span className="relative h-20 w-[76px] border border-[color:var(--border)] sm:h-24 sm:w-[92px]">
+                              <ExerciseThumbnail
+                                src={image}
+                                className="h-full w-full"
+                              />
+                              <span className="session-summary-exercise-order absolute left-0 top-0 grid h-5 min-w-5 place-items-center bg-[#1a1a1a] px-1 text-[9px] font-black text-white dark:bg-[#e2ff00] dark:text-black">
+                                {order}
+                              </span>
+                            </span>
+                            <span className="min-w-0">
+                              <strong className="block text-sm font-semibold">
+                                {exercise.exerciseName}
+                                {movementLabel && (
+                                  <span className="font-normal text-[color:var(--text-muted)]"> · {movementLabel}</span>
+                                )}
+                              </strong>
+                              <span className="mt-1 block text-xs text-[color:var(--text-muted)]">
+                                {formatMuscleGroup(
+                                  exercise.muscleGroup || "Sin grupo",
+                                )}
+                                {" · "}
+                                {metrics.completedSets} de {sets.length} series
+                                completas
+                              </span>
+                            </span>
+                            <ChevronDown
+                              size={18}
+                              className="session-summary-exercise-toggle__arrow"
+                              aria-hidden="true"
+                            />
+                          </summary>
+                          <div className="session-summary-exercise__detail">
+                            {exercise.weightBasis &&
+                              exercise.weightBasis !== "legacy" && (
+                                <p className="session-summary-series__basis">
+                                  {getWeightBasisLabel(exercise)}
+                                </p>
+                              )}
+                            <SavedSeries
+                              exercise={exercise}
+                              sets={sets}
+                              loadType={metrics.loadType}
+                            />
+                            {exercise.exerciseId && (
+                              <button
+                                className="session-summary-exercise__analytics"
+                                type="button"
+                                onClick={() =>
+                                  handleViewExercise(exercise)
+                                }
+                              >
+                                {comparison?.delta != null && (
+                                  <span className="inline-flex items-center gap-1 text-[color:var(--text-muted)]">
+                                    <ProgressIcon
+                                      size={15}
+                                      aria-hidden="true"
+                                    />
+                                    {progress.label} {progress.detail}
+                                  </span>
+                                )}
+                                <span className="ml-auto inline-flex items-center gap-1">
+                                  Ver analítica{" "}
+                                  <ChevronRight size={16} aria-hidden="true" />
+                                </span>
+                              </button>
                             )}
-                          </span>
-                        </span>
-                        <span className="flex items-center gap-2 justify-self-end">
-                          <span
-                            className={`min-w-[3.75rem] text-right ${
-                              progress.direction === "up"
-                                ? "text-emerald-600 dark:text-emerald-300"
-                                : progress.direction === "down"
-                                  ? "text-red-600 dark:text-red-300"
-                                  : "text-[color:var(--text-muted)]"
-                            }`}
-                            aria-label={`${progress.detail}: ${progress.label}`}
-                          >
-                            <span className="flex items-center justify-end gap-1 text-sm font-black tabular-nums">
-                              <ProgressIcon className="h-3.5 w-3.5" />
-                              {progress.label}
-                            </span>
-                            <span className="mt-0.5 block text-[9px] font-semibold">
-                              {progress.detail}
-                            </span>
-                          </span>
-                          <ChevronRight className="h-4 w-4 text-[color:var(--text-muted)]" />
-                        </span>
-                      </button>
-                    );
-                  })
+                          </div>
+                        </details>
+                      );
+                    },
+                  )
                 ) : (
                   <div className="px-4 py-10 text-center">
                     <CalendarDays className="mx-auto h-7 w-7 text-[color:var(--text-muted)]" />
                     <p className="mt-3 text-sm font-semibold text-[color:var(--text-muted)]">
-                      Esta sesión no contiene ejercicios completados.
+                      Esta sesión no contiene series registradas.
                     </p>
                   </div>
                 )}
               </div>
+              {unlistedSetCount > 0 && (
+                <p className="mt-2 px-1 text-xs text-[color:var(--text-muted)]">
+                  {countLabel(
+                    unlistedSetCount,
+                    "serie adicional sin datos",
+                    "series adicionales sin datos",
+                  )}
+                </p>
+              )}
             </section>
           </div>
         </>
@@ -809,6 +1001,7 @@ export default function SessionSummaryPage({
 
 SessionSummaryPage.propTypes = {
   sessions: PropTypes.arrayOf(PropTypes.object),
+  dataOwnerId: PropTypes.string,
   currentSession: PropTypes.object,
   onViewExerciseAnalytics: PropTypes.func,
   onNavigate: PropTypes.func,

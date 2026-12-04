@@ -23,6 +23,65 @@ const targetExercise = {
 };
 
 describe("exerciseTracking", () => {
+  const session = (id, config, sets) => ({
+    _id: id, routineId: "a", trainingPlanId: "plan",
+    exercises: [{ exerciseId: "lift", ...config, sets }],
+  });
+
+  it("compara carga efectiva y conserva el peso ingresado por lado o por implemento", () => {
+    const rows = buildExerciseTrackingRows({ id: "lift" }, [
+      session("total", { weightBasis: "total" }, [{ weightKg: 65, reps: 8 }]),
+      session("barra", { weightBasis: "per_side", barWeightKg: 20 }, [{ weightKg: 30, reps: 8 }]),
+      session("mancuernas", { weightBasis: "per_implement", implementCount: 2 }, [{ weightKg: 40, reps: 7 }]),
+    ], { compatibleOnly: false });
+    expect(getExerciseTrackingBestEntryKeysBySet(rows)).toEqual(["barra:0:0"]);
+    expect(getExerciseTrackingBestWeightsBySet(rows)).toEqual([30]);
+    expect(getExerciseTrackingBestEntryKeysBySet(rows.filter((row) => row.id !== "barra")))
+      .toEqual(["mancuernas:0:0"]);
+  });
+
+  it("acepta cero asistencia solo si la biserie está completa", () => {
+    const config = { weightBasis: "assistance", seriesType: "biserie" };
+    const rows = buildExerciseTrackingRows({ id: "lift" }, [
+      session("completa", config, [{ entries: [{ weightKg: 20, reps: 8 }, { weightKg: 40, reps: 8 }] }]),
+      session("parcial", config, [{ entries: [{ weightKg: 0, reps: 8, done: true }] }]),
+    ], { compatibleOnly: false });
+    expect(rows[1].sets[0][0]).toMatchObject({ weightKg: 0, reps: 8 });
+    expect(rows[1].partialSets[0]).toBe(true);
+    expect(getExerciseTrackingBestWeightsBySet(rows)).toEqual([20]);
+    const completed = buildExerciseTrackingRows({ id: "lift" }, [
+      session("sin-ayuda", config, [{ entries: [{ weightKg: 0, reps: 8 }, { weightKg: 20, reps: 10 }] }]),
+    ], { compatibleOnly: false });
+    expect(getExerciseTrackingBestWeightsBySet([...rows, ...completed])).toEqual([0]);
+  });
+
+  it("mantiene la columna original de cada serie y los huecos del plan", () => {
+    const first = { order: 1, weightKg: 40, reps: 10, done: true };
+    const thirdEntries = [
+      { weightKg: 50, reps: 8, done: true },
+      { weightKg: 35, reps: 12, done: true },
+    ];
+    const rows = buildExerciseTrackingRows(targetExercise, [{
+      _id: "partial",
+      date: "2026-08-10",
+      exercises: [{
+        ...targetExercise,
+        exerciseId: targetExercise.id,
+        plannedSetCount: 4,
+        sets: [{ order: 3, entries: thirdEntries }, first],
+      }],
+    }]);
+    expect(rows[0].sets).toEqual([[first], [], thirdEntries, []]);
+    const bestWeights = getExerciseTrackingBestWeightsBySet(rows);
+    expect(bestWeights[0]).toBe(40);
+    expect(bestWeights[1]).toBeUndefined();
+    expect(bestWeights[2]).toBe(50);
+    const bestEntries = getExerciseTrackingBestEntryKeysBySet(rows);
+    expect(bestEntries[0]).toBe(getExerciseTrackingEntryKey(rows[0], 0, 0));
+    expect(bestEntries[1]).toBeUndefined();
+    expect(bestEntries[2]).toBe(getExerciseTrackingEntryKey(rows[0], 2, 0));
+  });
+
   it("reúne todas las series compatibles del ejercicio entre rutinas", () => {
     const rows = buildExerciseTrackingRows(targetExercise, [
       {
@@ -139,6 +198,35 @@ describe("exerciseTracking", () => {
     );
 
     expect(rows).toHaveLength(1);
+  });
+
+  it("separa unilateral y bilateral y mantiene los registros antiguos como bilaterales", () => {
+    const trainings = [
+      { _id: "bilateral", movementMode: "bilateral", weightKg: 60 },
+      { _id: "unilateral", movementMode: "unilateral", weightKg: 25 },
+      { _id: "legacy", movementMode: undefined, weightKg: 40 },
+    ].map(({ _id, movementMode, weightKg }) => ({
+      _id,
+      date: "2026-08-12",
+      exercises: [{
+        exerciseId: targetExercise.id,
+        movementMode,
+        sets: [{ weightKg, reps: 10, done: true }],
+      }],
+    }));
+    const bilateral = buildExerciseTrackingRows(targetExercise, trainings, {
+      compatibleOnly: false,
+      movementMode: "bilateral",
+    });
+    const unilateral = buildExerciseTrackingRows(targetExercise, trainings, {
+      compatibleOnly: false,
+      movementMode: "unilateral",
+    });
+    expect(bilateral.map((row) => row.id)).toEqual(["bilateral", "legacy"]);
+    expect(unilateral.map((row) => row.id)).toEqual(["unilateral"]);
+    expect(getExerciseTrackingBestWeightsBySet(bilateral)).toEqual([60]);
+    expect(getExerciseTrackingBestWeightsBySet(unilateral)).toEqual([25]);
+    expect(getInitialExerciseTrackingScope(targetExercise, [trainings[1]], [])).toBe("general");
   });
 
   it("muestra la rutina de origen al consultar el plan o el historial general", () => {

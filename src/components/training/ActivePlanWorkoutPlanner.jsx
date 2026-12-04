@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowRight,
   BedDouble,
@@ -10,9 +10,9 @@ import {
   Play,
   RotateCcw,
 } from "lucide-react";
-import Modal from "../shared/Modal";
 import OperationLoader from "../system/OperationLoader";
 import RestTimingControl from "./RestTimingControl";
+import TrainingScheduleConfirmation from "./TrainingScheduleConfirmation";
 import {
   estimateRoutineCaloriesFromHistory,
   estimateTrainingCalories,
@@ -21,6 +21,7 @@ import {
   estimateFullSessionDuration,
   formatSessionDuration,
 } from "../../utils/sessionDurationEstimate";
+import { getTrainingLoadMetrics } from "../../utils/trainingLoad";
 import restDayRecoveryImage from "../../assets/rest-day-recovery.webp";
 import completedPlanImage from "../../assets/plan-completed-v2.webp";
 import "./free-training.css";
@@ -51,6 +52,19 @@ const getPlanDayDate = (plan, weekIndex, dayIndex) => {
   return date;
 };
 
+const getMondayBasedDay = (date) => (date.getUTCDay() + 6) % 7;
+
+const getFixedSlotDate = (plan, weekIndex, day, fallbackIndex) => {
+  const dayIndex = Number(day.dayIndex);
+  if (!Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > 7) {
+    return getPlanDayDate(plan, weekIndex, fallbackIndex);
+  }
+  const date = getPlanDayDate(plan, weekIndex, 0);
+  const offset = (dayIndex - 1 - getMondayBasedDay(date) + 7) % 7;
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date;
+};
+
 const isoDate = (date) => date.toISOString().slice(0, 10);
 const shortDate = (date) =>
   date.toLocaleDateString("es-BO", {
@@ -75,6 +89,21 @@ const getRoutineExerciseCount = (routine) =>
       routine?.exercises?.length ??
       0,
   );
+
+const isPartialTraining = (training, routine) => {
+  const counts =
+    training.volumeBreakdown || getTrainingLoadMetrics(training);
+  const exercises = routine?.raw?.exercises || routine?.exercises || [];
+  const plannedSets = training.plannedSetCount ?? exercises.reduce(
+    (total, exercise) =>
+      total + (exercise.isExtra ? 0 : Number(exercise.sets) || 0),
+    0,
+  );
+  return (
+    counts.incompleteSets > 0 ||
+    (counts.recordedSets > 0 && counts.completedSets < plannedSets)
+  );
+};
 
 function ProgressRing({ value }) {
   const progress = Math.min(100, Math.max(0, Math.round(value || 0)));
@@ -141,6 +170,7 @@ export default function ActivePlanWorkoutPlanner({
 }) {
   const [overrideCandidate, setOverrideCandidate] = useState(null);
   const [selectedScheduleDay, setSelectedScheduleDay] = useState(null);
+  const startButtonRef = useRef(null);
 
   if (loading) {
     return (
@@ -437,7 +467,9 @@ export default function ActivePlanWorkoutPlanner({
   });
   const trainingDays = schedule.filter((day) => day.type === "training");
   const matchesCompletedSlot = (day, index, training) => {
-    const plannedDate = isoDate(getPlanDayDate(plan, selectedWeek, index));
+    const plannedDate = isoDate(
+      getFixedSlotDate(plan, selectedWeek, day, index),
+    );
     const samePlanSlot =
       training.trainingPlanId &&
       String(training.trainingPlanId) === String(plan._id || plan.id) &&
@@ -452,8 +484,10 @@ export default function ActivePlanWorkoutPlanner({
     ? 0
     : schedule.filter((day, index) => {
         if (day.type !== "training" || !day.routineId) return false;
-        return weekTrainings.some((training) =>
-          matchesCompletedSlot(day, index, training),
+        return weekTrainings.some(
+          (training) =>
+            matchesCompletedSlot(day, index, training) &&
+            !isPartialTraining(training, routineById.get(String(day.routineId))),
         );
       }).length;
   const targetCount = sequential
@@ -463,7 +497,10 @@ export default function ActivePlanWorkoutPlanner({
   const progress = (completedCount / targetCount) * 100;
   const planKey = String(plan._id || plan.id || "active-plan");
   const getDayView = (day, index) => {
-    const date = sequential ? null : getPlanDayDate(plan, selectedWeek, index);
+    const date = sequential
+      ? null
+      : getFixedSlotDate(plan, selectedWeek, day, index);
+    const weekdayIndex = date ? getMondayBasedDay(date) : index;
     const dateValue = date ? isoDate(date) : "";
     const current = sequential
       ? index === currentCycleIndex
@@ -477,8 +514,11 @@ export default function ActivePlanWorkoutPlanner({
         )
       : null;
     const rest = day.type !== "training";
+    const partial = completedTraining && isPartialTraining(completedTraining, routine);
+    const continuable =
+      partial && current && String(completedTraining.date).slice(0, 10) === today;
     const completed =
-      Boolean(completedTraining) ||
+      Boolean(completedTraining && !continuable) ||
       (sequential && index < currentCycleIndex && !rest);
     const sessionDuration = routine
       ? estimateFullSessionDuration(routine, trainings)
@@ -496,12 +536,14 @@ export default function ActivePlanWorkoutPlanner({
     return {
       day,
       index,
+      weekdayIndex,
       date,
       dateValue,
       current,
       routine,
       rest,
       completed,
+      continuable,
       preparing: preparingRoutineId === String(day.routineId),
       exerciseCount: getRoutineExerciseCount(routine),
       durationSeconds,
@@ -604,7 +646,7 @@ export default function ActivePlanWorkoutPlanner({
                       aria-label={`Ver ${
                         sequential
                           ? `día ${dayView.index + 1}`
-                          : DAY_SHORT_NAMES[dayView.index]
+                          : DAY_SHORT_NAMES[dayView.weekdayIndex]
                       }: ${dayView.title}`}
                       className={`training-schedule__day relative flex h-[62px] min-w-0 flex-col items-center justify-center border text-center transition-colors ${
                         dayView.completed
@@ -619,7 +661,7 @@ export default function ActivePlanWorkoutPlanner({
                       }`}
                     >
                       <span className="text-[10px] font-bold uppercase">
-                        {sequential ? "Día" : DAY_SHORT_NAMES[dayView.index]}
+                        {sequential ? "Día" : DAY_SHORT_NAMES[dayView.weekdayIndex]}
                       </span>
                       <strong className="mt-1 text-xl font-bold leading-none tabular-nums">
                         {sequential
@@ -698,7 +740,7 @@ export default function ActivePlanWorkoutPlanner({
                           ? "Entrenamiento de hoy"
                           : sequential
                             ? `Día ${selectedDay.index + 1}`
-                            : DAY_SHORT_NAMES[selectedDay.index]}
+                            : DAY_SHORT_NAMES[selectedDay.weekdayIndex]}
                   </span>
                 </div>
               ) : null}
@@ -710,7 +752,7 @@ export default function ActivePlanWorkoutPlanner({
                       <span className="block text-sm font-bold uppercase leading-none">
                         {sequential
                           ? "Día"
-                          : DAY_SHORT_NAMES[selectedDay.index]}
+                          : DAY_SHORT_NAMES[selectedDay.weekdayIndex]}
                       </span>
                       <strong className="mt-1 block text-3xl font-bold leading-none tabular-nums">
                         {sequential
@@ -835,6 +877,7 @@ export default function ActivePlanWorkoutPlanner({
                   <div className="training-schedule__start-controls">
                     <div className="training-schedule__action-row flex">
                       <button
+                        ref={startButtonRef}
                         type="button"
                         onClick={() => {
                           if (!selectedDay.current) {
@@ -847,7 +890,7 @@ export default function ActivePlanWorkoutPlanner({
                             {
                               isScheduleOverride: false,
                               scheduledDate: selectedDay.dateValue,
-                              dayIndex: selectedDay.index,
+                              dayIndex: selectedDay.weekdayIndex,
                             },
                           );
                         }}
@@ -864,11 +907,13 @@ export default function ActivePlanWorkoutPlanner({
                             <Play className="h-3.5 w-3.5 fill-current" />
                           )}
                         </span>
-                        {!selectedDay.current
-                          ? "Entrenar esta rutina"
-                          : selectedDay.preparing
-                            ? "Preparando entrenamiento"
-                            : "Iniciar entrenamiento"}
+                        {selectedDay.preparing
+                          ? "Preparando entrenamiento"
+                          : selectedDay.continuable
+                            ? "Continuar sesión"
+                            : selectedDay.current
+                              ? "Iniciar entrenamiento"
+                              : "Entrenar esta rutina"}
                       </button>
                     </div>
                     <RestTimingControl
@@ -910,78 +955,27 @@ export default function ActivePlanWorkoutPlanner({
         )}
       </section>
       {overrideCandidate ? (
-        <Modal
-          title="Entrenar otro día del plan"
-          subtitle={overrideCandidate.title}
-          size="small"
-          portal
-          dialogClassName="training-plan-override-modal sm:max-w-md"
-          contentClassName="training-plan-override-modal__content"
-          footerClassName="training-plan-override-modal__footer"
-          onClose={() => setOverrideCandidate(null)}
-          footer={
-            <div className="grid w-full grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setOverrideCandidate(null)}
-                className="h-12 rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 text-sm font-semibold text-[color:var(--text)] transition-colors hover:border-[color:var(--border-strong)] hover:bg-[color:var(--surface-subtle)]"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const candidate = overrideCandidate;
-                  setOverrideCandidate(null);
-                  onStart(
-                    candidate.routine.id || candidate.routine._id,
-                    candidate.day.slotId,
-                    {
-                      isScheduleOverride: true,
-                      scheduledDate:
-                        candidate.scheduledDate || candidate.dateValue,
-                      dayIndex: candidate.index,
-                      scheduleMode: plan.scheduleMode,
-                    },
-                  );
-                }}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#181918] px-4 text-sm font-semibold text-white shadow-sm transition-[opacity,transform] hover:opacity-90 active:scale-[0.98] dark:bg-[#e2ff00] dark:text-black"
-              >
-                <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                Confirmar cambio
-              </button>
-            </div>
-          }
-        >
-          <div className="training-plan-override-modal__notice">
-            <span
-              className="training-plan-override-modal__icon"
-              aria-hidden="true"
-            >
-              <CalendarDays className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="training-plan-override-modal__eyebrow">
-                Cambio de agenda
-              </p>
-              <p className="training-plan-override-modal__message">
-                Esta sesión se registrará como una excepción del plan.
-              </p>
-              <p className="training-plan-override-modal__description">
-                {sequential
-                  ? "El ciclo continuará desde el bloque posterior al que elegiste."
-                  : "La rutina contará para esta semana, aunque se realice en una fecha distinta a la programada."}
-              </p>
-            </div>
-          </div>
-          <div className="training-plan-override-modal__reassurance">
-            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <p>
-              Tu plan original no se modificará; solo registraremos este
-              entrenamiento en la fecha de hoy.
-            </p>
-          </div>
-        </Modal>
+        <TrainingScheduleConfirmation
+          actualDate={today}
+          advancesCycle={sequential}
+          confirmLabel="Entrenar"
+          returnFocus={() => startButtonRef.current}
+          onCancel={() => setOverrideCandidate(null)}
+          onConfirm={() => {
+            const candidate = overrideCandidate;
+            setOverrideCandidate(null);
+            onStart(
+              candidate.routine.id || candidate.routine._id,
+              candidate.day.slotId,
+              {
+                isScheduleOverride: true,
+                scheduledDate: candidate.scheduledDate || candidate.dateValue,
+                dayIndex: candidate.weekdayIndex,
+                scheduleMode: plan.scheduleMode,
+              },
+            );
+          }}
+        />
       ) : null}
     </>
   );

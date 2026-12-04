@@ -8,7 +8,7 @@ import {
   buildExerciseAnalyticsPoints,
   selectExerciseAnalyticsRange,
 } from "../../utils/exerciseAnalyticsData";
-import { toIsoWeek } from "../../utils/trainingMetrics";
+import { formatEstimatedWeight, formatRecordedValue, toIsoWeek } from "../../utils/trainingMetrics";
 
 const strengthTabs = [
   { key: "fuerza", label: "Fuerza" },
@@ -21,11 +21,6 @@ const currentWeek = toIsoWeek(new Date().toISOString().slice(0, 10));
 
 const formatNumber = (value) =>
   Math.round(Number(value) || 0).toLocaleString("es-BO");
-
-const formatWeight = (value) =>
-  (Number(value) || 0).toLocaleString("es-BO", {
-    maximumFractionDigits: 2,
-  });
 
 const ExerciseAnalytics = ({
   exerciseId = "",
@@ -84,7 +79,7 @@ const ExerciseAnalytics = ({
     });
     const formatValue = (value) => {
       if (!value) return "--";
-      if (activeTab === "fuerza") return `${formatNumber(value)} kg`;
+      if (activeTab === "fuerza") return `${formatEstimatedWeight(value)} kg`;
       if (activeTab === "volumen") {
         return usesRepetitions
           ? `${formatNumber(value)} reps`
@@ -97,7 +92,7 @@ const ExerciseAnalytics = ({
       if (!currentPoint) return "Sin registros en este periodo";
       if (activeTab === "fuerza") {
         return currentPoint.topSet
-          ? `Serie base: ${formatWeight(currentPoint.topSet.weight)} kg × ${currentPoint.topSet.reps}`
+          ? `Serie base: ${formatRecordedValue(currentPoint.topSet.weight)} kg × ${formatRecordedValue(currentPoint.topSet.reps)}`
           : "Sin serie válida";
       }
       if (activeTab === "volumen") {

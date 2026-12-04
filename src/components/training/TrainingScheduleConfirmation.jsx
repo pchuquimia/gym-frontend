@@ -1,33 +1,30 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import Button from "../ui/button";
 
-const DAYS = [
-  "lunes",
-  "martes",
-  "miércoles",
-  "jueves",
-  "viernes",
-  "sábado",
-  "domingo",
-];
+const dateFormatter = new Intl.DateTimeFormat("es-BO", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+});
+
+const formatDate = (value) => {
+  if (!value) return "";
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return "";
+  return dateFormatter.format(date).replace(",", "");
+};
 
 export default function TrainingScheduleConfirmation({
-  change,
-  routineName,
+  actualDate,
+  advancesCycle = false,
+  confirmLabel,
   onConfirm,
   onCancel,
   returnFocus,
 }) {
-  if (!change) return null;
-  const date = new Date(`${change.actualDate}T12:00:00`);
-  const dateLabel = Number.isNaN(date.getTime())
-    ? "la fecha de esta sesión"
-    : date.toLocaleDateString("es-BO", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-      });
-  const plannedDay = DAYS[Number(change.selectedDayIndex) - 1];
+  const actual = formatDate(actualDate);
+
   return (
     <Dialog.Root
       open
@@ -36,9 +33,9 @@ export default function TrainingScheduleConfirmation({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[150] bg-black/50 backdrop-blur-sm" />
+        <Dialog.Overlay className="fixed inset-0 z-[150] bg-[color:var(--overlay)]" />
         <Dialog.Content
-          className="fixed left-1/2 top-1/2 z-[151] max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-5 text-[color:var(--text)] shadow-xl"
+          className="fixed inset-x-0 bottom-0 z-[151] mx-auto max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-modal border border-[color:var(--border)] bg-[color:var(--card)] px-5 pt-5 pb-[calc(1rem+env(safe-area-inset-bottom))] text-[color:var(--text)] shadow-overlay sm:top-1/2 sm:bottom-auto sm:w-[calc(100%-2rem)] sm:max-w-[22rem] sm:-translate-y-1/2 sm:rounded-modal sm:p-5"
           onCloseAutoFocus={(event) => {
             const target = returnFocus?.();
             if (!target?.isConnected) return;
@@ -46,29 +43,37 @@ export default function TrainingScheduleConfirmation({
             target.focus({ preventScroll: true });
           }}
         >
-          <Dialog.Title className="text-lg font-semibold">
-            Guardar en otro día
+          <Dialog.Title className="text-xl font-semibold leading-snug tracking-tight">
+            Cambiar día de entrenamiento
           </Dialog.Title>
-          <Dialog.Description className="mt-3 text-sm leading-6 text-[color:var(--text-muted)]">
-            {change.scheduleMode === "fixed" && plannedDay
-              ? `${routineName || "Este entrenamiento"} está programado para el ${plannedDay}. Vas a guardarlo con fecha del ${dateLabel}.`
-              : `${routineName || "Este entrenamiento"} corresponde a otro día del ciclo. Vas a guardarlo con fecha del ${dateLabel} y el ciclo continuará desde esta sesión.`}{" "}
-            Tus series se conservarán y la planificación semanal no se
-            modificará.
+          <Dialog.Description className="mt-2 text-sm leading-5 text-[color:var(--text-muted)]">
+            {actual ? (
+              <>
+                Se registrará el{" "}
+                <time
+                  dateTime={actualDate}
+                  className="font-semibold text-[color:var(--text)]"
+                >
+                  {actual}
+                </time>
+                .
+              </>
+            ) : (
+              "Se usará la fecha de la sesión."
+            )}
+            {advancesCycle &&
+              " Al guardar, el ciclo avanzará al siguiente bloque."}
           </Dialog.Description>
-          <Button
-            className="mt-5 min-h-12 w-full rounded-xl"
-            onClick={onConfirm}
-          >
-            Confirmar y guardar entrenamiento
-          </Button>
-          <button
-            type="button"
-            className="mt-2 min-h-11 w-full text-sm"
-            onClick={onCancel}
-          >
-            Volver sin guardar
-          </button>
+          <div className="mt-5 grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-2">
+            <Dialog.Close asChild>
+              <Button type="button" variant="ghost">
+                Volver
+              </Button>
+            </Dialog.Close>
+            <Button type="button" className="shadow-none" onClick={onConfirm}>
+              {confirmLabel}
+            </Button>
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

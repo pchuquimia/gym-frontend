@@ -90,6 +90,7 @@ export const summarizeSession = (session) => {
   return {
     id: session?.id,
     date: session?.date,
+    routineId: session?.routineId,
     routineName: session?.routineName,
     exercises,
     groups,
@@ -101,6 +102,34 @@ export const lastComparableSessions = (summaries, comparator, limit = 7, beforeD
     .filter((s) => (!beforeDate ? true : new Date(s.date) < new Date(beforeDate)) && comparator(s))
     .sort((a, b) => new Date(b.date) - new Date(a.date))
     .slice(0, limit)
+
+const routineNameKey = (name) =>
+  String(name || '').trim().toLocaleLowerCase('es').replace(/\s+/g, ' ')
+
+export const getRoutineSetReference = (current, history) => {
+  const name = routineNameKey(current.routineName)
+  const knownIds = new Set(
+    [current, ...history]
+      .filter((session) => session.routineId && routineNameKey(session.routineName) === name)
+      .map((session) => String(session.routineId)),
+  )
+  const references = current.date ? lastComparableSessions(history, (previous) => {
+    if (current.routineId && previous.routineId) {
+      return String(current.routineId) === String(previous.routineId)
+    }
+    return Boolean(name && knownIds.size <= 1 && routineNameKey(previous.routineName) === name)
+  }, 7, current.date) : []
+
+  const countSets = (session) =>
+    session.exercises.reduce((total, exercise) => total + exercise.setsCount, 0)
+  const total = references.reduce((sum, session) => sum + countSets(session), 0)
+  const sets = references.length ? total / references.length : 0
+  return {
+    count: references.length,
+    sets,
+    setsDelta: sets ? ((countSets(current) - sets) / sets) * 100 : null,
+  }
+}
 
 export const compareExercise = (currentSummary, historySummaries, exerciseId) => {
   const todayEx = currentSummary.exercises.find((e) => e.exerciseId === exerciseId)

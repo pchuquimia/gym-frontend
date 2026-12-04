@@ -115,3 +115,13 @@ export const findAutoFlowDestination = (
     ? { type: "exercise", exerciseId: nextExercise.id }
     : { type: "complete" };
 };
+
+export const getAutoFlowActionLabel = (destination, exercises) => {
+  if (!destination || destination.type === "complete") return "Volver al entrenamiento";
+  const exercise = exercises.find((item) => item.id === destination.exerciseId);
+  if (destination.type === "exercise") {
+    return exercise?.name ? `Empezar ${exercise.name}` : "Empezar siguiente ejercicio";
+  }
+  const index = exercise?.sets?.findIndex((set) => set.id === destination.setId) ?? -1;
+  return index >= 0 ? `Empezar serie ${index + 1}` : "Empezar siguiente serie";
+};

@@ -1,3 +1,5 @@
+import { parseTrainingNumber } from "./trainingSetData";
+
 const WEIGHT_BASES = new Set([
   "legacy",
   "total",
@@ -84,8 +86,8 @@ export function inferWeightConfig(exercise = {}) {
 }
 
 export function getEffectiveWeightKg(weight, config = {}) {
-  const input = Number(weight || 0);
-  if (!Number.isFinite(input) || input <= 0) return 0;
+  const input = parseTrainingNumber(weight);
+  if (input === null) return 0;
   const basis = normalizeWeightBasis(config.weightBasis);
   if (basis === "per_side") {
     const bar = Math.max(0, Number(config.barWeightKg || 0));
@@ -122,4 +124,38 @@ export function getWeightUnitLabel(config = {}) {
   if (basis === "per_implement") return "kg/u";
   if (basis === "additional") return "kg+";
   return "kg";
+}
+
+export function getTrainingWeightField(config = {}) {
+  const basis = normalizeWeightBasis(config.weightBasis);
+  if (basis === "per_side") {
+    const barWeight = Number(config.barWeightKg) || 0;
+    const barLabel = barWeight
+      ? ` · Barra de ${barWeight.toLocaleString("es-BO")} kg`
+      : "";
+    return {
+      label: "Peso por lado",
+      hint: `Solo discos de un lado${barLabel}`,
+    };
+  }
+  if (basis === "per_implement") {
+    const equipment = normalizeText(
+      [config.name, config.exerciseName, ...asArray(config.equipment)].join(
+        " ",
+      ),
+    );
+    const label = /mancuerna|dumbbell/.test(equipment)
+      ? "Peso por mancuerna"
+      : "Peso por implemento";
+    return { label, hint: "Ingresa el peso de una unidad" };
+  }
+  if (basis === "additional")
+    return { label: "Lastre", hint: "Ingresa 0 si entrenas sin lastre" };
+  if (basis === "assistance")
+    return {
+      label: "Asistencia",
+      hint: "Usa el valor de asistencia de la máquina",
+    };
+  if (basis === "machine") return { label: "Peso de máquina" };
+  return { label: basis === "total" ? "Peso total" : "Peso" };
 }

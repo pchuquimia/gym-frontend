@@ -4,50 +4,44 @@ import { describe, expect, it, vi } from "vitest";
 import TrainingScheduleConfirmation from "./TrainingScheduleConfirmation";
 
 describe("TrainingScheduleConfirmation", () => {
-  it("explica el lunes planificado y la fecha de Lower A antes de confirmar", async () => {
+  it("muestra la fecha de guardado y confirma con una acción breve", async () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
     render(
       <TrainingScheduleConfirmation
-        routineName="Lower A"
-        change={{
-          actualDate: "2026-10-29",
-          selectedDayIndex: 1,
-          scheduleMode: "fixed",
-        }}
+        actualDate="2026-10-29"
+        confirmLabel="Guardar"
         onConfirm={onConfirm}
         onCancel={onCancel}
       />,
     );
-    expect(screen.getByRole("dialog")).toHaveTextContent(
-      "Lower A está programado para el lunes",
-    );
-    expect(screen.getByRole("dialog")).toHaveTextContent(
-      "jueves, 29 de octubre",
+    expect(
+      screen.getByRole("dialog", { name: "Cambiar día de entrenamiento" }),
+    ).toHaveAccessibleDescription(
+      /^Se registrará el jueves 29 de octubre\s*\.$/,
     );
     expect(onConfirm).not.toHaveBeenCalled();
     await userEvent.click(
-      screen.getByRole("button", { name: "Confirmar y guardar entrenamiento" }),
+      screen.getByRole("button", { name: "Guardar" }),
     );
     expect(onConfirm).toHaveBeenCalledOnce();
   });
-  it("permite volver sin confirmar y explica cómo continúa un ciclo", async () => {
+  it("cancela el cambio sin iniciar la sesión", async () => {
     const onCancel = vi.fn();
     const onConfirm = vi.fn();
     render(
       <TrainingScheduleConfirmation
-        routineName="Lower A"
-        change={{ actualDate: "2026-10-29", scheduleMode: "sequential_cycle" }}
+        actualDate="2026-10-29"
+        advancesCycle
+        confirmLabel="Entrenar"
         onConfirm={onConfirm}
         onCancel={onCancel}
       />,
     );
-    expect(screen.getByRole("dialog")).toHaveTextContent(
-      "el ciclo continuará desde esta sesión",
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      /Se registrará el jueves 29 de octubre.*Al guardar, el ciclo avanzará/,
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Volver sin guardar" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Volver" }));
     expect(onCancel).toHaveBeenCalledOnce();
     expect(onConfirm).not.toHaveBeenCalled();
   });

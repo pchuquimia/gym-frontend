@@ -1,4 +1,12 @@
-import { getCompatibleExerciseHistoryKeys } from "./historyCompatibility";
+import {
+  getCompatibleExerciseHistoryKeys,
+  getCompletedHistorySetEntries,
+  getHistoryLiftValues,
+  getHistoryWeightConfig,
+  isBetterHistoryLift,
+} from "./historyCompatibility";
+import { restoreRecordedSetSlots } from "./trainingExerciseRows";
+import { getEntryWeight, getTrainingSetEntries, hasRecordedTrainingSet, parseTrainingNumber } from "./trainingSetData";
 
 const getDateTimestamp = (value) => {
   if (!value) return 0;
@@ -27,7 +35,7 @@ const getExerciseIdentityKeys = (exercise = {}) =>
 export const buildExerciseTrackingRows = (
   exercise,
   trainings = [],
-  { compatibleOnly = true } = {},
+  { compatibleOnly = true, movementMode } = {},
 ) => {
   if (!exercise) return [];
   const keySet = compatibleOnly
@@ -39,16 +47,35 @@ export const buildExerciseTrackingRows = (
   (trainings || []).forEach((training) => {
     const date = training.date || training.createdAt;
     const exerciseMatch = (training.exercises || []).find((candidate) => {
+      if (
+        movementMode &&
+        (candidate.movementMode === "unilateral" ? "unilateral" : "bilateral") !==
+          movementMode
+      ) {
+        return false;
+      }
       const candidateKeys = compatibleOnly
         ? getCompatibleExerciseHistoryKeys(candidate)
         : Array.from(getExerciseIdentityKeys(candidate));
       return candidateKeys.some((key) => keySet.has(key));
     });
     if (!exerciseMatch) return;
-    const sets = (exerciseMatch.sets || []).map((set) =>
-      (Array.isArray(set.entries) && set.entries.length ? set.entries : [set])
-        .filter((entry) => entry.done !== false),
+    const slots = restoreRecordedSetSlots(
+      exerciseMatch.sets || [],
+      Number(exerciseMatch.plannedSetCount) || 0,
     );
+    const partialSets = [];
+    const sets = slots.map((set, index) => {
+      if (!set) return [];
+      const completed = getCompletedHistorySetEntries(set, exerciseMatch);
+      if (completed.length) return completed;
+      const visible = getTrainingSetEntries(set).flatMap((entry, entryIndex) => {
+        if ((entry.done ?? set.done) === false || !hasRecordedTrainingSet(entry)) return [];
+        return [{ ...entry, order: set.entries?.length ? entry.order || entryIndex + 1 : 1 }];
+      });
+      partialSets[index] = visible.length > 0;
+      return visible;
+    });
     if (!sets.some((entries) => entries.length)) return;
 
     rows.push({
@@ -64,6 +91,10 @@ export const buildExerciseTrackingRows = (
       trainingPlanId: training.trainingPlanId || "",
       progressScopeId: training.progressScopeId || "",
       branch: training.branch || "",
+      movementMode:
+        exerciseMatch.movementMode === "unilateral" ? "unilateral" : "bilateral",
+      weightConfig: getHistoryWeightConfig(exerciseMatch),
+      partialSets,
       sets,
     });
   });
@@ -71,31 +102,34 @@ export const buildExerciseTrackingRows = (
   return rows.sort((left, right) => right.ts - left.ts);
 };
 
-export const getExerciseTrackingEntryWeight = (entry = {}) => {
-  const value = entry.weightKg ?? entry.weight ?? entry.kg ?? null;
-  if (value === "" || value === null || value === undefined) return null;
-  const parsed = Number(String(value).replace(",", "."));
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-};
+export const getExerciseTrackingEntryWeight = (entry = {}) =>
+  parseTrainingNumber(getEntryWeight(entry));
 
-const isCompletedEntry = (entry = {}) => entry.done !== false;
+export const getExerciseTrackingEntryKey = (row, setIndex, entryIndex) =>
+  `${String(row?.id || row?.date || "row")}:${setIndex}:${entryIndex}`;
 
-export const getExerciseTrackingBestWeightsBySet = (rows = []) => {
+const getBestTrackingEntriesBySet = (rows = []) => {
   const bestBySet = [];
   (rows || []).forEach((row) => {
+    const ts = Number(row.ts) || getDateTimestamp(row.date) || Number.POSITIVE_INFINITY;
     (row.sets || []).forEach((entries, setIndex) => {
-      (entries || []).forEach((entry) => {
-        if (!isCompletedEntry(entry)) return;
-        const weight = getExerciseTrackingEntryWeight(entry);
-        if (weight === null) return;
-        if (bestBySet[setIndex] == null || weight > bestBySet[setIndex]) {
-          bestBySet[setIndex] = weight;
+      if (row.partialSets?.[setIndex]) return;
+      (entries || []).forEach((entry, entryIndex) => {
+        if (entry.done === false) return;
+        const lift = getHistoryLiftValues(entry, row.weightConfig || {});
+        if (lift.weight === null && !row.weightConfig?.isCardio) return;
+        const candidate = { ...lift, ts, key: getExerciseTrackingEntryKey(row, setIndex, entryIndex) };
+        if (isBetterHistoryLift(candidate, bestBySet[setIndex])) {
+          bestBySet[setIndex] = candidate;
         }
       });
     });
   });
   return bestBySet;
 };
+
+export const getExerciseTrackingBestWeightsBySet = (rows = []) =>
+  getBestTrackingEntriesBySet(rows).map((entry) => entry.weight);
 
 export const getExerciseTrackingBestWeightsByPlan = (rows = []) => {
   const rowsByPlan = new Map();
@@ -117,43 +151,8 @@ export const getExerciseTrackingBestWeightsByPlan = (rows = []) => {
   };
 };
 
-export const getExerciseTrackingEntryKey = (row, setIndex, entryIndex) =>
-  `${String(row?.id || row?.date || "row")}:${setIndex}:${entryIndex}`;
-
-export const getExerciseTrackingBestEntryKeysBySet = (rows = []) => {
-  const bestBySet = [];
-  (rows || []).forEach((row) => {
-    (row.sets || []).forEach((entries, setIndex) => {
-      (entries || []).forEach((entry, entryIndex) => {
-        if (!isCompletedEntry(entry)) return;
-        const weight = getExerciseTrackingEntryWeight(entry);
-        if (weight === null) return;
-        const candidate = {
-          key: getExerciseTrackingEntryKey(row, setIndex, entryIndex),
-          weight,
-          reps: Number(entry.reps) || 0,
-          timestamp:
-            Number(row.ts) ||
-            getDateTimestamp(row.date) ||
-            Number.POSITIVE_INFINITY,
-        };
-        const current = bestBySet[setIndex];
-        if (
-          !current ||
-          candidate.weight > current.weight ||
-          (candidate.weight === current.weight &&
-            candidate.reps > current.reps) ||
-          (candidate.weight === current.weight &&
-            candidate.reps === current.reps &&
-            candidate.timestamp < current.timestamp)
-        ) {
-          bestBySet[setIndex] = candidate;
-        }
-      });
-    });
-  });
-  return bestBySet.map((entry) => entry?.key || "");
-};
+export const getExerciseTrackingBestEntryKeysBySet = (rows = []) =>
+  getBestTrackingEntriesBySet(rows).map((entry) => entry.key);
 
 export const getExerciseTrackingBestEntryKeysByPlan = (rows = []) => {
   const rowsByPlan = new Map();
@@ -324,6 +323,8 @@ export const getInitialExerciseTrackingScope = (
   if (
     buildExerciseTrackingRows(exercise, routineTrainings, {
       compatibleOnly: false,
+      movementMode:
+        exercise?.movementMode === "unilateral" ? "unilateral" : "bilateral",
     }).length
   ) {
     return "routine";
@@ -331,6 +332,8 @@ export const getInitialExerciseTrackingScope = (
   if (
     buildExerciseTrackingRows(exercise, planTrainings, {
       compatibleOnly: false,
+      movementMode:
+        exercise?.movementMode === "unilateral" ? "unilateral" : "bilateral",
     }).length
   ) {
     return "plan";

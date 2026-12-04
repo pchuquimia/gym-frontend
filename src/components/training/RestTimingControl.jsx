@@ -1,11 +1,12 @@
 import { Timer } from "lucide-react";
+import { useId } from "react";
+import ExerciseOptionSwitch from "./ExerciseOptionSwitch";
+import { AUTO_REST_DURATIONS } from "../../utils/trainingTiming";
 
-const REST_DURATION_OPTIONS = [
-  { seconds: 120, label: "2 min" },
-  { seconds: 180, label: "3 min" },
-  { seconds: 240, label: "4 min" },
-  { seconds: 300, label: "5 min" },
-];
+const REST_DURATION_OPTIONS = AUTO_REST_DURATIONS.map((seconds) => ({
+  seconds,
+  label: `${seconds / 60} min`,
+}));
 
 export default function RestTimingControl({
   enabled,
@@ -15,7 +16,30 @@ export default function RestTimingControl({
   compact = false,
   animateExpansion = false,
   className = "",
+  variant = "default",
 }) {
+  const descriptionId = useId();
+  if (variant === "options") {
+    return (
+      <section className="training-options-rest" aria-label="Configuración de los tiempos de descanso">
+        <p className="training-options__label">Descanso entre series</p>
+        <ExerciseOptionSwitch label="Inicio del descanso" value={enabled ? "automatic" : "manual"}
+          options={[["manual", "Manual"], ["automatic", "Automático"]]}
+          onChange={(mode) => onToggle(mode === "automatic")} />
+        <p id={descriptionId} className="training-options__hint">
+          {enabled ? "Se inicia al completar cada serie." : "Inícialo cuando lo necesites."}
+        </p>
+        {enabled && (
+          <div className="training-options-rest__duration">
+            <p className="training-options__label">Duración</p>
+            <ExerciseOptionSwitch label="Duración del descanso" value={String(durationSeconds)}
+              options={REST_DURATION_OPTIONS.map(({ seconds, label }) => [String(seconds), label])}
+              onChange={(seconds) => onDurationChange(Number(seconds))} />
+          </div>
+        )}
+      </section>
+    );
+  }
   return (
     <section
       className={`${

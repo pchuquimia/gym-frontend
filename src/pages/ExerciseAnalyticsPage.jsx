@@ -15,11 +15,14 @@ import MobilePageHeader from "../components/layout/MobilePageHeader";
 import { useTrainingData } from "../context/TrainingContext";
 import { api } from "../services/api";
 import { getExerciseImageUrl } from "../utils/cloudinary";
-import { summarizeExerciseSets } from "../utils/exerciseAnalyticsData";
-import { classifyExerciseLoad } from "../utils/trainingLoad";
-import { getEffectiveWeightKg } from "../utils/weightConfig";
+import { getMostRepsSet, summarizeExerciseSets } from "../utils/exerciseAnalyticsData";
+import { formatEstimatedWeight, formatRecordedValue } from "../utils/trainingMetrics";
+import { classifyExerciseLoad, getCompletedTrainingEntries } from "../utils/trainingLoad";
 
 const ANALYTICS_VIEW_KEY = "exercise_analytics_view";
+
+const getMovementMode = (exercise = {}) =>
+  exercise.movementMode === "unilateral" ? "unilateral" : "bilateral";
 
 const readAnalyticsView = () => {
   if (typeof sessionStorage === "undefined") return {};
@@ -50,6 +53,11 @@ const percent = (value) => {
   return `${value > 0 ? "+" : ""}${Math.round(value)}%`;
 };
 
+const formatRepetitionSet = (set, loadType) => {
+  const reps = `${formatRecordedValue(set.reps)} reps`;
+  return loadType === "assisted" ? `${reps} · ${formatRecordedValue(set.weight)} kg de asistencia` : reps;
+};
+
 const formatDate = (value) =>
   value
     ? new Date(`${String(value).slice(0, 10)}T12:00:00`).toLocaleDateString(
@@ -57,28 +65,6 @@ const formatDate = (value) =>
         { day: "2-digit", month: "short", year: "2-digit" },
       )
     : "--";
-
-const flattenSets = (sets = [], weightConfig = {}) =>
-  (sets || []).flatMap((set) => {
-    const entries =
-      Array.isArray(set?.entries) && set.entries.length ? set.entries : [set];
-    return entries
-      .map((entry) => ({
-        weight: getEffectiveWeightKg(
-          entry?.weightKg ?? entry?.weight ?? entry?.kg,
-          weightConfig,
-        ),
-        reps: Number(entry?.reps ?? 0) || 0,
-        done: entry?.done ?? set?.done,
-      }))
-      .filter(
-        (entry) =>
-          entry.done !== false &&
-          Number.isFinite(entry.weight) &&
-          entry.weight >= 0 &&
-          entry.reps > 0,
-      );
-  });
 
 function MetricCard({ icon: Icon, label, value, detail, accent = false }) {
   return (
@@ -110,7 +96,9 @@ export default function ExerciseAnalyticsPage({
   onNavigate = null,
   onMobileNavVisibilityChange = () => {},
 }) {
-  const [initialView] = useState(readAnalyticsView);
+  const [target] = useState(() => typeof window !== "undefined"
+    ? window.history.state?.analyticsExercise || null : null);
+  const [initialView] = useState(() => target ? {} : readAnalyticsView());
   const {
     sessions = [],
     trainings = [],
@@ -118,9 +106,7 @@ export default function ExerciseAnalyticsPage({
     dataOwnerId = "",
   } = useTrainingData();
   const [selectedExerciseId, setSelectedExerciseId] = useState(() =>
-    typeof localStorage === "undefined"
-      ? ""
-      : localStorage.getItem("last_exercise_id") || "",
+    target?.id || (typeof localStorage !== "undefined" && localStorage.getItem("last_exercise_id")) || "",
   );
   const [selectedMuscle, setSelectedMuscle] = useState(
     initialView.selectedMuscle || "",
@@ -133,6 +119,7 @@ export default function ExerciseAnalyticsPage({
   const [exerciseView, setExerciseView] = useState("progress");
   const [showAllSessions, setShowAllSessions] = useState(false);
   const [visibleHistorySessions, setVisibleHistorySessions] = useState(10);
+  const [movementSelection, setMovementSelection] = useState(() => target ? { exerciseId: target.id, mode: target.movementMode } : null);
 
   useEffect(() => {
     onMobileNavVisibilityChange(true);
@@ -153,20 +140,22 @@ export default function ExerciseAnalyticsPage({
         .filter((session) => session.exerciseId)
         .map((session, index) => ({
           exerciseId: session.exerciseId || slugify(session.exerciseName),
+          movementMode: getMovementMode(session),
           date: session.date,
           routineName: session.routineName || "",
           sessionKey: `session:${session.id || `${session.date}:${index}`}`,
-          sets: flattenSets(session.sets, session),
+          sets: getCompletedTrainingEntries(session),
         })),
       ...trainings.flatMap((training) =>
         (training.exercises || [])
           .filter((exercise) => exercise.exerciseId || exercise.exerciseName)
           .map((exercise, index) => ({
             exerciseId: exercise.exerciseId || slugify(exercise.exerciseName),
+            movementMode: getMovementMode(exercise),
             date: training.date,
             routineName: training.routineName || "",
             sessionKey: `training:${training.id || `${training.date}:${index}`}`,
-            sets: flattenSets(exercise.sets, exercise),
+            sets: getCompletedTrainingEntries(exercise),
           })),
       ),
     ],
@@ -222,7 +211,11 @@ export default function ExerciseAnalyticsPage({
     const trained = exercises.filter((exercise) =>
       trainedExerciseIds.has(String(exercise.id)),
     );
-    return [...(trained.length ? trained : exercises)].sort((left, right) => {
+    const options = [...(trained.length ? trained : exercises)];
+    if (target && !options.some((exercise) => exercise.id === target.id)) {
+      options.push(exercises.find((exercise) => exercise.id === target.id) || target);
+    }
+    return options.sort((left, right) => {
       const sessionDifference =
         (exerciseSessionCountById.get(String(right.id)) || 0) -
         (exerciseSessionCountById.get(String(left.id)) || 0);
@@ -231,7 +224,7 @@ export default function ExerciseAnalyticsPage({
         String(left.name || "").localeCompare(String(right.name || ""), "es")
       );
     });
-  }, [exerciseSessionCountById, exercises, trainedExerciseIds]);
+  }, [exerciseSessionCountById, exercises, trainedExerciseIds, target]);
   const muscleOptions = useMemo(
     () =>
       Array.from(
@@ -271,6 +264,7 @@ export default function ExerciseAnalyticsPage({
     exerciseOptions.find((exercise) => exercise.id === effectiveExerciseId) ||
     null;
   const selectedLoadType = classifyExerciseLoad(selectedExercise || {});
+  const isAssisted = selectedLoadType === "assisted";
   const usesRepetitions = ["bodyweight", "assisted", "cardio"].includes(
     selectedLoadType,
   );
@@ -302,16 +296,17 @@ export default function ExerciseAnalyticsPage({
           .filter((exercise) => exercise.exerciseId === effectiveExerciseId)
           .map((exercise, index) => ({
             exerciseId: effectiveExerciseId,
+            movementMode: getMovementMode(exercise),
             date: training.date,
             routineName: training.routineName || "",
             sessionKey: `training:${training._id || training.id || `${training.date}:${index}`}`,
-            sets: flattenSets(exercise.sets, exercise),
+            sets: getCompletedTrainingEntries(exercise),
           })),
       ),
     [effectiveExerciseId, exerciseHistoryQuery.data?.items],
   );
 
-  const selectedWorkouts = useMemo(() => {
+  const exerciseWorkouts = useMemo(() => {
     if (exerciseHistoryQuery.isSuccess) return completeExerciseWorkouts;
     return workouts.filter(
       (workout) => workout.exerciseId === effectiveExerciseId,
@@ -323,20 +318,32 @@ export default function ExerciseAnalyticsPage({
     workouts,
   ]);
 
-  const analyticsWorkouts = useMemo(() => {
-    if (!exerciseHistoryQuery.isSuccess) return workouts;
-    return [
-      ...workouts.filter(
-        (workout) => workout.exerciseId !== effectiveExerciseId,
+  const availableMovementModes = useMemo(
+    () =>
+      ["bilateral", "unilateral"].filter((mode) =>
+        (target?.id === effectiveExerciseId && target.movementMode === mode) ||
+        exerciseWorkouts.some(
+          (workout) => workout.movementMode === mode && workout.sets.length > 0,
+        ),
       ),
-      ...completeExerciseWorkouts,
-    ];
-  }, [
-    completeExerciseWorkouts,
-    effectiveExerciseId,
-    exerciseHistoryQuery.isSuccess,
-    workouts,
-  ]);
+    [exerciseWorkouts, effectiveExerciseId, target],
+  );
+  const requestedMovementMode =
+    movementSelection?.exerciseId === effectiveExerciseId
+      ? movementSelection.mode
+      : getMovementMode(selectedExercise || {});
+  const selectedMovementMode = getMovementMode({
+    movementMode: availableMovementModes.includes(requestedMovementMode)
+      ? requestedMovementMode
+      : availableMovementModes[0] || requestedMovementMode,
+  });
+  const selectedWorkouts = useMemo(
+    () =>
+      exerciseWorkouts.filter(
+        (workout) => workout.movementMode === selectedMovementMode,
+      ),
+    [exerciseWorkouts, selectedMovementMode],
+  );
 
   const stats = useMemo(() => {
     const summaries = selectedWorkouts
@@ -348,7 +355,7 @@ export default function ExerciseAnalyticsPage({
           date: workout.date,
           routineName: workout.routineName || "",
           timestamp: toTimestamp(workout.date),
-          topSet: summary.topSet,
+          topSet: usesRepetitions ? getMostRepsSet(sets, isAssisted) : summary.topSet,
           oneRM: summary.strength,
           volume: summary.volume,
           reps: summary.reps,
@@ -386,19 +393,12 @@ export default function ExerciseAnalyticsPage({
           ? ((latestReps - previousReps) / previousReps) * 100
           : null,
     };
-  }, [selectedWorkouts]);
+  }, [selectedWorkouts, usesRepetitions, isAssisted]);
 
   const historySeries = useMemo(
-    () =>
-      Array.from(
-        {
-          length: Math.max(
-            0,
-            ...stats.summaries.map((item) => item.setDetails.length),
-          ),
-        },
-        (_, index) => index,
-      ),
+    () => [...new Set(stats.summaries.flatMap((item) =>
+      item.setDetails.map((set) => set.setOrder),
+    ))].sort((left, right) => left - right),
     [stats.summaries],
   );
 
@@ -567,6 +567,8 @@ export default function ExerciseAnalyticsPage({
                   <span className="mt-0.5 block text-[11px] text-[color:var(--text-muted)]">
                     {stats.sessions}{" "}
                     {stats.sessions === 1 ? "sesión" : "sesiones"}
+                    {availableMovementModes.length > 0 &&
+                      ` · ${selectedMovementMode === "unilateral" ? "Unilateral" : "Bilateral"}`}
                   </span>
                 </span>
                 <ChevronDown
@@ -639,6 +641,33 @@ export default function ExerciseAnalyticsPage({
             </div>
           ) : null}
         </div>
+        {analyticsScope === "exercise" && availableMovementModes.length > 1 && (
+          <div
+            role="group"
+            aria-label="Modalidad de la analítica"
+            className="mt-4 grid max-w-sm grid-cols-2 gap-1 rounded-full bg-[color:var(--segmented-surface)] p-1"
+          >
+            {availableMovementModes.map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={selectedMovementMode === mode}
+                onClick={() => {
+                  setMovementSelection({ exerciseId: effectiveExerciseId, mode });
+                  setShowAllSessions(false);
+                  setVisibleHistorySessions(10);
+                }}
+                className={`min-h-11 rounded-full px-3 text-sm font-semibold transition-colors ${
+                  selectedMovementMode === mode
+                    ? "bg-[color:var(--card)] text-[color:var(--text)] shadow-sm"
+                    : "text-[color:var(--text-muted)]"
+                }`}
+              >
+                {mode === "unilateral" ? "Unilateral" : "Bilateral"}
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       {analyticsScope === "exercise" ? (
@@ -653,7 +682,7 @@ export default function ExerciseAnalyticsPage({
                     ? `${Math.round(stats.latestReps)} reps`
                     : "--"
                   : stats.latestOneRM
-                    ? `${Math.round(stats.latestOneRM)} kg`
+                    ? `${formatEstimatedWeight(stats.latestOneRM)} kg`
                     : "--"
               }
               detail={
@@ -688,7 +717,7 @@ export default function ExerciseAnalyticsPage({
                     ? `${Math.round(stats.bestReps.reps)} reps`
                     : "--"
                   : stats.best
-                    ? `${Math.round(stats.best.oneRM)} kg`
+                    ? `${formatEstimatedWeight(stats.best.oneRM)} kg`
                     : "--"
               }
               detail={
@@ -705,7 +734,7 @@ export default function ExerciseAnalyticsPage({
 
           <ExerciseAnalytics
             exerciseId={effectiveExerciseId}
-            workouts={analyticsWorkouts}
+            workouts={selectedWorkouts}
             loadType={selectedLoadType}
           />
 
@@ -761,18 +790,18 @@ export default function ExerciseAnalyticsPage({
                         <p className="text-xs font-black">
                           {formatDate(item.date)}
                         </p>
-                        <p className="truncate text-xs font-semibold text-[color:var(--text-muted)]">
+                        <p className="min-w-0 text-xs font-semibold text-[color:var(--text-muted)]">
                           {item.topSet
                             ? usesRepetitions
-                              ? `${item.topSet.reps} repeticiones`
-                              : `${item.topSet.weight} kg × ${item.topSet.reps}`
+                              ? formatRepetitionSet(item.topSet, selectedLoadType)
+                              : `${formatRecordedValue(item.topSet.weight)} kg × ${formatRecordedValue(item.topSet.reps)}`
                             : "Sin top set"}
                         </p>
                         <p className="text-right text-sm font-semibold text-[#181918] dark:text-[#e2ff00]">
                           {usesRepetitions
                             ? `${item.reps} reps`
                             : item.oneRM
-                              ? `${item.oneRM.toFixed(1)} kg`
+                              ? `${formatEstimatedWeight(item.oneRM)} kg`
                               : "--"}
                         </p>
                       </div>
@@ -822,7 +851,7 @@ export default function ExerciseAnalyticsPage({
                           key={`history-series-heading:${seriesIndex}`}
                           className="border-l border-[color:var(--detail-row-divider)] px-2"
                         >
-                          Serie {seriesIndex + 1}
+                          Serie {seriesIndex}
                         </span>
                       ))}
                     </div>
@@ -846,17 +875,19 @@ export default function ExerciseAnalyticsPage({
                               {formatDate(item.date)}
                             </p>
                             {historySeries.map((seriesIndex) => {
-                              const set = item.setDetails[seriesIndex];
+                              const entries = item.setDetails.filter((set) => set.setOrder === seriesIndex);
                               return (
                                 <p
                                   key={`${item.sessionKey}:set:${seriesIndex}`}
                                   className="h-full content-center border-l border-[color:var(--detail-row-divider)] px-2 text-xs font-semibold"
                                 >
-                                  {set
-                                    ? usesRepetitions
-                                      ? `${set.reps} reps`
-                                      : `${set.weight} × ${set.reps}`
-                                    : "--"}
+                                  {entries.length ? entries.map((entry, index) => (
+                                    <span className="block" key={index}>
+                                      {usesRepetitions
+                                        ? formatRepetitionSet(entry, selectedLoadType)
+                                        : `${formatRecordedValue(entry.weight)} × ${formatRecordedValue(entry.reps)}`}
+                                    </span>
+                                  )) : "--"}
                                 </p>
                               );
                             })}

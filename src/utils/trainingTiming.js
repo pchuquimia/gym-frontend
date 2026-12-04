@@ -6,6 +6,32 @@ const ENTRY_TRANSITION_SECONDS = 8;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+export const AUTO_REST_DURATIONS = [120, 180, 240, 300];
+
+export const normalizeAutoRestDuration = (seconds) =>
+  AUTO_REST_DURATIONS.includes(Number(seconds)) ? Number(seconds) : AUTO_REST_DURATIONS[0];
+
+export function restoreRestTimer(snapshot, now) {
+  const duration = Number(snapshot.restDurationSeconds);
+  const durationSeconds = Number.isFinite(duration) && duration > 0 ? duration : 120;
+  const remaining = Number(snapshot.restRemainingSeconds ?? NaN);
+  const savedRemaining = Number.isFinite(remaining) ? Math.max(0, remaining) : durationSeconds;
+  const started = Boolean(snapshot.restTimerStarted || snapshot.restTimerRunning);
+  const deadline = Number(snapshot.restDeadlineMs);
+  const hasDeadline = started && Number.isFinite(deadline) && deadline > 0;
+  const expired = hasDeadline && deadline <= now;
+  const running = Boolean(snapshot.restTimerRunning && hasDeadline && !expired);
+  return {
+    durationSeconds,
+    started,
+    running,
+    remainingSeconds: hasDeadline && (running || expired)
+      ? Math.max(0, Math.ceil((deadline - now) / 1000))
+      : savedRemaining,
+    deadlineMs: hasDeadline ? deadline : null,
+  };
+}
+
 export const createTimeEvent = (
   type,
   exerciseId = null,
@@ -77,23 +103,6 @@ export const estimateSetWorkSeconds = (set = {}) => {
   );
 };
 
-const getLatestOpenSetStart = (events, exerciseId, setId) => {
-  const normalizedExerciseId = String(exerciseId || "");
-  const normalizedSetId = String(setId || "");
-  let startedAt = null;
-  normalizeTimeEvents(events).forEach((event) => {
-    if (
-      String(event.exerciseId || "") !== normalizedExerciseId ||
-      String(event.setId || "") !== normalizedSetId
-    ) {
-      return;
-    }
-    if (event.type === "set_start") startedAt = getEventTime(event);
-    if (event.type === "set_complete") startedAt = null;
-  });
-  return startedAt;
-};
-
 export const resolveSetWorkEstimate = ({
   events = [],
   exerciseId,
@@ -101,24 +110,48 @@ export const resolveSetWorkEstimate = ({
   set,
   completedAtMs = Date.now(),
 }) => {
-  const estimatedSeconds = estimateSetWorkSeconds(set);
-  const startedAt = getLatestOpenSetStart(events, exerciseId, setId);
-  if (!Number.isFinite(startedAt) || completedAtMs <= startedAt) {
-    return { workSeconds: estimatedSeconds, source: "estimated" };
+  let activeMs = 0;
+  let lastAt = null;
+  let activeMsAtStart = null;
+  let paused = false;
+  let resting = false;
+  for (const event of normalizeTimeEvents(events)) {
+    const at = getEventTime(event);
+    if (at > completedAtMs) break;
+    if (lastAt !== null && !paused && !resting) activeMs += at - lastAt;
+    lastAt = at;
+    switch (event.type) {
+      case "session_pause":
+      case "session_end":
+        paused = true;
+        resting = false;
+        break;
+      case "session_start":
+      case "session_resume":
+        paused = false;
+        resting = false;
+        break;
+      case "rest_start":
+        resting = true;
+        break;
+      case "rest_end":
+        resting = false;
+        break;
+      default:
+        if (String(event.exerciseId) === String(exerciseId) && String(event.setId) === String(setId)) {
+          if (event.type === "set_start") activeMsAtStart = activeMs;
+          if (event.type === "set_complete") activeMsAtStart = null;
+        }
+    }
   }
-
-  const elapsedSeconds = Math.max(
-    1,
-    Math.round((completedAtMs - startedAt) / 1000),
-  );
+  if (activeMsAtStart === null) {
+    return { workSeconds: estimateSetWorkSeconds(set), source: "estimated" };
+  }
+  if (!paused && !resting) activeMs += completedAtMs - lastAt;
+  const seconds = Math.round((activeMs - activeMsAtStart) / 1000);
   return {
-    workSeconds: clamp(
-      elapsedSeconds,
-      Math.min(MIN_SET_WORK_SECONDS, estimatedSeconds),
-      MAX_SET_WORK_SECONDS,
-    ),
-    source:
-      elapsedSeconds > MAX_SET_WORK_SECONDS ? "measured_capped" : "measured",
+    workSeconds: Math.min(seconds, MAX_SET_WORK_SECONDS),
+    source: seconds > MAX_SET_WORK_SECONDS ? "measured_capped" : "measured",
   };
 };
 
@@ -148,6 +181,7 @@ export const calculateTimingSummary = (events = [], nowMs = Date.now()) => {
   let restSeconds = 0;
   let pauseSeconds = 0;
   let recordedWorkSeconds = 0;
+  let unassignedActiveSeconds = 0;
   const exerciseDurations = new Map();
   const exerciseRestDurations = new Map();
   const exerciseWorkDurations = new Map();
@@ -176,6 +210,8 @@ export const calculateTimingSummary = (events = [], nowMs = Date.now()) => {
           (exerciseRestDurations.get(activeExerciseId) || 0) + delta,
         );
       }
+    } else if (!resting) {
+      unassignedActiveSeconds += delta;
     }
   };
 
@@ -240,57 +276,46 @@ export const calculateTimingSummary = (events = [], nowMs = Date.now()) => {
     pauseSeconds += Math.floor((nowMs - pauseStartedAt) / 1000);
   }
 
-  const workSeconds = hasSetCompletionEvents
-    ? Math.min(durationSeconds, recordedWorkSeconds)
-    : hasRestEvents
-      ? Math.max(0, durationSeconds - restSeconds)
-      : null;
-  const preparationSeconds = hasSetCompletionEvents
-    ? Math.max(0, durationSeconds - restSeconds - workSeconds)
-    : null;
   const exerciseIds = new Set([
     ...exerciseDurations.keys(),
     ...exerciseWorkDurations.keys(),
-    ...exerciseRestDurations.keys(),
   ]);
+  let assignedWorkSeconds = 0;
+  const breakdown = Array.from(exerciseIds, (exerciseId) => {
+    const recorded = exerciseWorkDurations.get(exerciseId) || 0;
+    const rest = exerciseRestDurations.get(exerciseId) || 0;
+    const tracked = exerciseDurations.get(exerciseId) || 0;
+    // Older sessions can have completed sets without an exercise selection.
+    const inferred = tracked === 0 ? Math.min(recorded, unassignedActiveSeconds) : 0;
+    unassignedActiveSeconds -= inferred;
+    const duration = tracked + inferred;
+    const available = duration - rest;
+    const work = hasSetCompletionEvents ? Math.min(available, recorded) : available;
+    assignedWorkSeconds += work;
+    return {
+      exerciseId,
+      durationSeconds: duration,
+      workSeconds: hasSetCompletionEvents || hasRestEvents ? work : null,
+      restSeconds: hasRestEvents ? rest : null,
+      preparationSeconds: hasSetCompletionEvents ? available - work : null,
+    };
+  });
+  const availableSeconds = durationSeconds - restSeconds;
+  const workSeconds = hasSetCompletionEvents
+    ? Math.min(recordedWorkSeconds, assignedWorkSeconds + unassignedActiveSeconds)
+    : hasRestEvents ? availableSeconds : null;
 
   return {
     durationSeconds,
     workSeconds,
     restSeconds: hasRestEvents ? restSeconds : null,
-    preparationSeconds,
+    preparationSeconds: hasSetCompletionEvents ? availableSeconds - workSeconds : null,
     pauseSeconds,
     hasRestEvents,
     hasSetCompletionEvents,
     activeExerciseId: running ? activeExerciseId : "",
     exerciseDurations,
-    exerciseDurationsPayload: Array.from(exerciseIds).map((exerciseId) => {
-      const trackedSeconds = exerciseDurations.get(exerciseId) || 0;
-      const exerciseRestSeconds = exerciseRestDurations.get(exerciseId) || 0;
-      const recordedExerciseWork = exerciseWorkDurations.get(exerciseId) || 0;
-      const exerciseWorkSeconds = hasSetCompletionEvents
-        ? Math.min(trackedSeconds || recordedExerciseWork, recordedExerciseWork)
-        : hasRestEvents
-          ? Math.max(0, trackedSeconds - exerciseRestSeconds)
-          : null;
-      const durationSeconds = Math.max(
-        trackedSeconds,
-        (exerciseWorkSeconds || 0) + exerciseRestSeconds,
-      );
-      return {
-        exerciseId,
-        durationSeconds,
-        workSeconds: exerciseWorkSeconds,
-        restSeconds: hasRestEvents ? exerciseRestSeconds : null,
-        preparationSeconds:
-          hasSetCompletionEvents && Number.isFinite(exerciseWorkSeconds)
-            ? Math.max(
-                0,
-                durationSeconds - exerciseRestSeconds - exerciseWorkSeconds,
-              )
-            : null,
-      };
-    }),
+    exerciseDurationsPayload: breakdown,
   };
 };
 

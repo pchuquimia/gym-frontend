@@ -1,20 +1,86 @@
+import ExerciseOptionSwitch from "./ExerciseOptionSwitch";
 import PropTypes from "prop-types";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Check, ChevronDown, Repeat2, Settings2, Trash2 } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Ellipsis,
+  Repeat2,
+  Settings2,
+  Trash2,
+} from "lucide-react";
 import Card from "../ui/card";
 import Button from "../ui/button";
 import SetRow from "./SetRow";
+import TrainingRemovalConfirmation from "./TrainingRemovalConfirmation";
 import DetailModal from "../library/DetailModal";
 import ExerciseThumbnail from "../analytics/ExerciseThumbnail";
 import { api } from "../../services/api";
 import { getExerciseImageUrl } from "../../utils/cloudinary";
 import { parseLocalCalendarDate } from "../../utils/localCalendarDate";
-import { getWeightUnitLabel } from "../../utils/weightConfig";
+import { formatRecordedValue } from "../../utils/trainingMetrics";
+import {
+  getEntryReps,
+  getEntryWeight,
+  getDraftSetEntries,
+  hasTrainingValue,
+  isEntryMarkedDone,
+  parseTrainingNumber,
+} from "../../utils/trainingSetData";
+import {
+  getTrainingWeightField,
+  getWeightUnitLabel,
+} from "../../utils/weightConfig";
 
-const LONG_PRESS_MS = 650;
-const MOVE_TOLERANCE_PX = 10;
+const REMOVAL_WEIGHT_UNITS = {
+  per_side: "kg por lado",
+  per_implement: "kg por implemento",
+  additional: "kg de lastre",
+  assistance: "kg de asistencia",
+};
+
+const isEnteredSetEntry = (entry, set) =>
+  !set.entries?.length ||
+  entry.userEdited ||
+  entry.completedAt ||
+  isEntryMarkedDone(entry, set);
+
+const setHasData = (set) =>
+  getDraftSetEntries(set).some(
+    (entry) =>
+      isEnteredSetEntry(entry, set) &&
+      (hasTrainingValue(getEntryWeight(entry)) ||
+        hasTrainingValue(getEntryReps(entry)) ||
+        isEntryMarkedDone(entry, set)),
+  );
+
+const formatInput = (value) => {
+  const number = parseTrainingNumber(value);
+  return number == null ? String(value).trim() : formatRecordedValue(number);
+};
+
+const describeSet = (set, weightUnit) => {
+  const entries = getDraftSetEntries(set);
+  const details = entries.flatMap((entry, index) => {
+    if (!isEnteredSetEntry(entry, set)) return [];
+    const weight = getEntryWeight(entry);
+    const reps = getEntryReps(entry);
+    const values = [
+      hasTrainingValue(weight) && `${formatInput(weight)} ${weightUnit}`,
+      hasTrainingValue(reps) && `${formatInput(reps)} reps`,
+    ].filter(Boolean);
+    if (!values.length) return [];
+    const valuesLabel = values.join(" × ");
+    return [
+      entries.length > 1 ? `Entrada ${index + 1} · ${valuesLabel}` : valuesLabel,
+    ];
+  });
+  return details.length
+    ? details.join("\n")
+    : "Se quitará la marca de completada.";
+};
 
 const formatShortDate = (value) => {
   const parsed = parseLocalCalendarDate(value);
@@ -50,124 +116,11 @@ const getReferenceDateLabel = (exercise = {}) => {
   );
 };
 
-function ExerciseOptionSwitch({ label, value, options, onChange }) {
-  const switchId = useId();
-  const reduceMotion = useReducedMotion();
-  return (
-    <div className="training-exercise-card__switch-setting">
-      <div
-        className="training-exercise-card__switch"
-        role="group"
-        aria-label={label}
-      >
-        {options.map(([key, text, accessibleName]) => (
-          <button
-            key={key}
-            type="button"
-            aria-label={accessibleName || text}
-            title={accessibleName || text}
-            aria-pressed={value === key}
-            onClick={() => onChange(key)}
-          >
-            {value === key && (
-              <motion.span
-                className="training-exercise-card__switch-selection"
-                layoutId={switchId}
-                initial={false}
-                transition={{ duration: reduceMotion ? 0 : 0.18 }}
-                aria-hidden="true"
-              />
-            )}
-            <span>{text}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-ExerciseOptionSwitch.propTypes = {
-  label: PropTypes.string.isRequired,
-  value: PropTypes.string.isRequired,
-  options: PropTypes.arrayOf(PropTypes.arrayOf(PropTypes.string)).isRequired,
-  onChange: PropTypes.func.isRequired,
-};
-
-function DeleteExerciseSheet({ exerciseName, onConfirm, onClose }) {
-  const reduceMotion = useReducedMotion();
-  return (
-    <motion.div
-      className="fixed inset-0 z-[95] flex items-end bg-black/55 backdrop-blur-sm sm:items-center sm:justify-center sm:p-4"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-    >
-      <button
-        type="button"
-        className="absolute inset-0"
-        onClick={onClose}
-        aria-label="Cancelar eliminacion de ejercicio"
-      />
-      <motion.section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="delete-exercise-title"
-        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 28 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{
-          duration: reduceMotion ? 0 : 0.22,
-          ease: [0.16, 1, 0.3, 1],
-        }}
-        className="relative w-full rounded-t-3xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-[color:var(--text)] shadow-2xl sm:max-w-sm sm:rounded-2xl sm:pb-4"
-      >
-        <div className="mx-auto mb-4 h-1 w-12 rounded-full bg-[color:var(--border)] sm:hidden" />
-        <div className="flex items-start gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-red-500/10 text-red-600">
-            <Trash2 className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-black uppercase text-red-600">
-              Eliminar ejercicio
-            </p>
-            <h3
-              id="delete-exercise-title"
-              className="mt-1 truncate text-xl font-black"
-            >
-              {exerciseName}
-            </h3>
-            <p className="mt-1 text-sm font-semibold text-[color:var(--text-muted)]">
-              Se eliminarán sus series, pesos y repeticiones de esta sesión.
-            </p>
-          </div>
-        </div>
-        <div className="mt-5 grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            className="h-12 rounded-xl border border-[color:var(--border)] font-black text-[color:var(--text)]"
-            onClick={onClose}
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            className="h-12 rounded-xl bg-red-600 font-black text-white hover:bg-red-700"
-            onClick={onConfirm}
-          >
-            Eliminar
-          </button>
-        </div>
-      </motion.section>
-    </motion.div>
-  );
-}
-
-DeleteExerciseSheet.propTypes = {
-  exerciseName: PropTypes.string.isRequired,
-  onConfirm: PropTypes.func.isRequired,
-  onClose: PropTypes.func.isRequired,
-};
 
 export default function ExerciseCard({
   exercise,
   readOnly = false,
+  showSeriesRemoval = false,
   open = false,
   onToggleOpen,
   onAddSet,
@@ -185,11 +138,9 @@ export default function ExerciseCard({
   const reduceMotion = useReducedMotion();
   const [showOptions, setShowOptions] = useState(false);
   const optionsPanelId = useId();
-  const [deleteSheetOpen, setDeleteSheetOpen] = useState(false);
-  const [isHoldingExercise, setIsHoldingExercise] = useState(false);
-  const exerciseHoldTimerRef = useRef(null);
-  const exerciseHoldStartRef = useRef({ x: 0, y: 0 });
-  const exerciseHoldTriggeredRef = useRef(false);
+  const [removal, setRemoval] = useState(null);
+  const optionsButtonRef = useRef(null);
+  const removalTriggerRef = useRef(null);
   const [detailExercise, setDetailExercise] = useState(null);
   const currentImageSrc = getExerciseImageUrl(exercise, {
     preset: "thumbnail",
@@ -207,6 +158,8 @@ export default function ExerciseCard({
       : exercise.seriesType === "biserie"
         ? "biserie"
         : "serie";
+  const setFormats = new Set(exercise.sets.map((set) => set.seriesType || seriesValue));
+  const selectedFormat = setFormats.size === 1 ? [...setFormats][0] : "";
   const supportsUnilateral = Boolean(exercise.supportsUnilateral);
   const movementMode =
     exercise.movementMode === "unilateral" ? "unilateral" : "bilateral";
@@ -231,6 +184,8 @@ export default function ExerciseCard({
   );
   const setupNote = String(exercise.setupNote || "").trim();
   const weightUnitLabel = getWeightUnitLabel(exercise);
+  const weightField = getTrainingWeightField(exercise);
+  const weightHintId = useId();
   const isComplete =
     Array.isArray(exercise.sets) &&
     exercise.sets.length > 0 &&
@@ -247,63 +202,70 @@ export default function ExerciseCard({
     if (offsetX < -70 || velocityX < -700) onSwapVariant(-1);
   };
 
-  const clearExerciseLongPress = () => {
-    if (exerciseHoldTimerRef.current) {
-      window.clearTimeout(exerciseHoldTimerRef.current);
-      exerciseHoldTimerRef.current = null;
-    }
-    setIsHoldingExercise(false);
-  };
-
-  const handleExercisePointerDown = (event) => {
-    if (readOnly || !onRemoveExercise || event.button !== 0) return;
-    clearExerciseLongPress();
-    exerciseHoldTriggeredRef.current = false;
-    exerciseHoldStartRef.current = {
-      x: event.clientX,
-      y: event.clientY,
-    };
-    setIsHoldingExercise(true);
-    exerciseHoldTimerRef.current = window.setTimeout(() => {
-      exerciseHoldTimerRef.current = null;
-      exerciseHoldTriggeredRef.current = true;
-      setIsHoldingExercise(false);
-      if (typeof navigator.vibrate === "function") navigator.vibrate(35);
-      setDeleteSheetOpen(true);
-    }, LONG_PRESS_MS);
-  };
-
-  const handleExercisePointerMove = (event) => {
-    if (!exerciseHoldTimerRef.current) return;
-    const deltaX = Math.abs(event.clientX - exerciseHoldStartRef.current.x);
-    const deltaY = Math.abs(event.clientY - exerciseHoldStartRef.current.y);
-    if (deltaX > MOVE_TOLERANCE_PX || deltaY > MOVE_TOLERANCE_PX) {
-      clearExerciseLongPress();
-    }
-  };
-
-  const handleToggleOpen = (event) => {
-    if (exerciseHoldTriggeredRef.current) {
-      event?.preventDefault();
-      exerciseHoldTriggeredRef.current = false;
-      return;
-    }
-    if (open) {
-      setShowOptions(false);
-    } else if (!readOnly && !isComplete) {
-      onActivate?.();
-    }
+  const handleToggleOpen = () => {
+    setShowOptions(false);
+    if (!open && !readOnly && !isComplete) onActivate?.();
     onToggleOpen?.();
   };
 
-  useEffect(
-    () => () => {
-      if (exerciseHoldTimerRef.current) {
-        window.clearTimeout(exerciseHoldTimerRef.current);
-      }
-    },
-    [],
-  );
+  const handleOptions = () => {
+    if (!open) {
+      onToggleOpen?.();
+    }
+    setShowOptions(!open || !showOptions);
+  };
+
+  const requestSetRemoval = (set, index, trigger) => {
+    if (!setHasData(set)) {
+      optionsButtonRef.current?.focus({ preventScroll: true });
+      onRemoveSet(set.id);
+      return;
+    }
+    removalTriggerRef.current = trigger;
+    setRemoval({
+      setId: set.id,
+      title: `¿Eliminar serie ${index}?`,
+      description: describeSet(
+        set,
+        REMOVAL_WEIGHT_UNITS[exercise.weightBasis] || weightUnitLabel,
+      ),
+      confirmLabel: "Eliminar",
+    });
+  };
+
+  const requestExerciseRemoval = () => {
+    setShowOptions(false);
+    const recordedCount = exercise.sets.filter(setHasData).length;
+    const hasSetupNote = exercise.setupNoteEdited && setupNote;
+    if (!recordedCount && !hasSetupNote) {
+      onRemoveExercise();
+      return;
+    }
+    const description = [
+      recordedCount === 1 && "Se eliminará 1 serie con datos.",
+      recordedCount > 1 && `Se eliminarán ${recordedCount} series con datos.`,
+      hasSetupNote && "Se perderá el ajuste del equipo.",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    removalTriggerRef.current = optionsButtonRef.current;
+    setRemoval({
+      title: `¿Quitar ${exercise.name} de esta sesión?`,
+      description,
+      confirmLabel: "Quitar ejercicio",
+    });
+  };
+
+  const confirmRemoval = () => {
+    const { setId } = removal;
+    removalTriggerRef.current = null;
+    setRemoval(null);
+    if (setId != null) {
+      onRemoveSet(setId);
+    } else {
+      onRemoveExercise();
+    }
+  };
 
   const handleOpenDetails = async () => {
     setDetailExercise(exercise);
@@ -343,35 +305,11 @@ export default function ExerciseCard({
     };
   }, [currentImageSrc, exercise.id]);
 
-  const optionsButton =
-    open && !readOnly ? (
-      <button
-        type="button"
-        onClick={() => setShowOptions((value) => !value)}
-        className="training-exercise-card__options"
-        aria-label={`Opciones de ${exercise.name}`}
-        aria-expanded={showOptions}
-        aria-controls={optionsPanelId}
-        title="Opciones"
-      >
-        Opciones
-        <ChevronDown
-          size={12}
-          className={showOptions ? "rotate-180" : ""}
-          aria-hidden="true"
-        />
-      </button>
-    ) : null;
-
   return (
     <motion.div
       data-exercise-id={exercise.id}
       aria-current={exercise.isActive && !isComplete ? "step" : undefined}
-      className={`training-exercise-card relative w-full max-w-full overflow-hidden transition-shadow ${
-        isHoldingExercise
-          ? "ring-2 ring-[#181918]/45 dark:ring-[#e2ff00]/45"
-          : ""
-      }`}
+      className="training-exercise-card relative w-full max-w-full overflow-hidden"
       layout="position"
       initial={false}
       whileHover={reduceMotion ? undefined : { y: -2 }}
@@ -387,17 +325,6 @@ export default function ExerciseCard({
           : undefined
       }
     >
-      <AnimatePresence>
-        {isHoldingExercise ? (
-          <motion.span
-            className="pointer-events-none absolute inset-x-1 top-0 z-30 h-0.5 origin-left bg-[#181918] dark:bg-[#e2ff00]"
-            initial={{ scaleX: 0 }}
-            animate={{ scaleX: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: LONG_PRESS_MS / 1000, ease: "linear" }}
-          />
-        ) : null}
-      </AnimatePresence>
       <AnimatePresence initial={false}>
         {isComplete && !reduceMotion ? (
           <motion.span
@@ -439,14 +366,6 @@ export default function ExerciseCard({
             <button
               type="button"
               onClick={handleToggleOpen}
-              onPointerDown={handleExercisePointerDown}
-              onPointerMove={handleExercisePointerMove}
-              onPointerUp={clearExerciseLongPress}
-              onPointerCancel={clearExerciseLongPress}
-              onPointerLeave={clearExerciseLongPress}
-              onContextMenu={(event) => {
-                if (!readOnly && onRemoveExercise) event.preventDefault();
-              }}
               className="training-exercise-card__heading min-w-0 w-full text-left"
               aria-label={`${open ? "Contraer" : "Expandir"} ${exercise.name}`}
               aria-expanded={open}
@@ -461,8 +380,7 @@ export default function ExerciseCard({
               (open && hasStoredHistory) ||
               setupNote ||
               isComplete ||
-              exercise.isActive ||
-              optionsButton) && (
+              exercise.isActive) && (
               <div className="training-exercise-card__info min-w-0">
                 <div className="training-exercise-card__metadata-row">
                   {showHistory &&
@@ -511,7 +429,6 @@ export default function ExerciseCard({
                     </div>
                   )}
                 </div>
-                {optionsButton}
                 {setupNote && (
                   <div
                     className="training-exercise-card__setup flex min-w-0 items-start gap-1.5 text-xs text-[color:var(--text-muted)]"
@@ -545,6 +462,21 @@ export default function ExerciseCard({
                 className={`h-5 w-5 transition-transform ${open ? "rotate-180" : ""}`}
               />
             </button>
+            {!readOnly && (
+              <button
+                ref={optionsButtonRef}
+                type="button"
+                data-exercise-options
+                className="training-exercise-card__options grid h-11 w-11 place-items-center rounded-xl text-[color:var(--text-muted)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--text)]"
+                aria-label={`Opciones de ${exercise.name}`}
+                aria-expanded={open && showOptions}
+                aria-controls={open && showOptions ? optionsPanelId : undefined}
+                title="Opciones"
+                onClick={handleOptions}
+              >
+                <Ellipsis size={20} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -557,7 +489,10 @@ export default function ExerciseCard({
               transition={{ duration: reduceMotion ? 0 : 0.18 }}
               className="training-exercise-card__expanded relative flex flex-col border-t border-[color:var(--border)] bg-[color:var(--bg)]/70"
             >
-              <div className="training-exercise-card__sets order-1 space-y-2 px-2 py-3 sm:px-3">
+              <div
+                className="training-exercise-card__sets order-1 space-y-2 px-2 py-3 sm:px-3"
+                data-removing-series={showSeriesRemoval && !readOnly}
+              >
                 <AnimatePresence initial={false}>
                   {showOptions && !readOnly && (
                     <motion.div
@@ -568,10 +503,20 @@ export default function ExerciseCard({
                       id={optionsPanelId}
                     >
                       <div className="training-exercise-card__settings">
+                        <div className="training-exercise-card__menu">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={requestExerciseRemoval}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                            Quitar de la sesión
+                          </Button>
+                        </div>
                         <div className="training-exercise-card__switches">
                           <ExerciseOptionSwitch
                             label="Formato"
-                            value={seriesValue}
+                            value={selectedFormat}
                             options={[
                               ["serie", "Normal"],
                               ["biserie", "Bi", "Biserie"],
@@ -614,16 +559,33 @@ export default function ExerciseCard({
                   )}
                 </AnimatePresence>
 
-                <div
-                  className="training-exercise-card__set-table-header"
-                  aria-hidden="true"
-                >
-                  <span>Serie</span>
-                  <span>Anterior</span>
-                  <span>Kg</span>
-                  <span>Reps</span>
-                  <span>Listo</span>
-                </div>
+                {weightField.hint && (
+                  <p className="sr-only" id={weightHintId}>
+                    {weightField.hint}
+                  </p>
+                )}
+                {exercise.sets.length > 0 && (
+                  <div
+                    className="training-exercise-card__set-table-header"
+                    style={{
+                      "--training-set-actions-width":
+                        showSeriesRemoval && !readOnly ? "4.75rem" : "2.75rem",
+                    }}
+                    aria-hidden="true"
+                  >
+                    <span>Serie</span>
+                    <span>Anterior</span>
+                    <span>Kg</span>
+                    <span>Reps</span>
+                    <span
+                      className={showSeriesRemoval && !readOnly
+                        ? "training-exercise-card__done-label"
+                        : undefined}
+                    >
+                      Listo
+                    </span>
+                  </div>
+                )}
 
                 <div className="training-exercise-card__set-list space-y-2">
                   <AnimatePresence initial={false}>
@@ -634,11 +596,14 @@ export default function ExerciseCard({
                         readOnly={readOnly}
                         index={idx + 1}
                         exerciseName={exercise.name}
-                        seriesType={seriesValue}
+                        seriesType={set.seriesType || seriesValue}
                         entries={set.entries}
                         prSummary={set.prSummary}
                         prBranchLabel={set.prBranchLabel}
+                        assisted={exercise.weightBasis === "assistance" || exercise.loadType === "assisted"}
                         weightUnitLabel={weightUnitLabel}
+                        weightLabel={weightField.label}
+                        weightHintId={weightField.hint ? weightHintId : undefined}
                         onChangeEntry={(entryId, field, value) =>
                           onUpdateEntry(set.id, entryId, field, value)
                         }
@@ -646,7 +611,9 @@ export default function ExerciseCard({
                           onToggleEntry(set.id, entryId)
                         }
                         onRemove={
-                          readOnly ? undefined : () => onRemoveSet(set.id)
+                          showSeriesRemoval && !readOnly
+                            ? (trigger) => requestSetRemoval(set, idx + 1, trigger)
+                            : undefined
                         }
                       />
                     ))}
@@ -668,19 +635,18 @@ export default function ExerciseCard({
           )}
         </AnimatePresence>
       </Card>
-      {deleteSheetOpen && typeof document !== "undefined"
-        ? createPortal(
-            <DeleteExerciseSheet
-              exerciseName={exercise.name}
-              onClose={() => setDeleteSheetOpen(false)}
-              onConfirm={() => {
-                setDeleteSheetOpen(false);
-                onRemoveExercise?.();
-              }}
-            />,
-            document.body,
-          )
-        : null}
+      {removal && !readOnly && (
+        <TrainingRemovalConfirmation
+          title={removal.title}
+          description={removal.description}
+          confirmLabel={removal.confirmLabel}
+          onCancel={() => setRemoval(null)}
+          onConfirm={confirmRemoval}
+          returnFocus={() =>
+            removalTriggerRef.current || optionsButtonRef.current
+          }
+        />
+      )}
       {detailExercise && typeof document !== "undefined"
         ? createPortal(
             <DetailModal
@@ -697,6 +663,7 @@ export default function ExerciseCard({
 
 ExerciseCard.propTypes = {
   readOnly: PropTypes.bool,
+  showSeriesRemoval: PropTypes.bool,
   exercise: PropTypes.shape({
     id: PropTypes.string.isRequired,
     name: PropTypes.string.isRequired,
@@ -708,6 +675,7 @@ ExerciseCard.propTypes = {
     supportsUnilateral: PropTypes.bool,
     movementMode: PropTypes.oneOf(["bilateral", "unilateral"]),
     setupNote: PropTypes.string,
+    setupNoteEdited: PropTypes.bool,
     weightBasis: PropTypes.oneOf([
       "legacy",
       "total",
@@ -748,6 +716,7 @@ ExerciseCard.propTypes = {
     sets: PropTypes.arrayOf(
       PropTypes.shape({
         id: PropTypes.string.isRequired,
+        seriesType: PropTypes.oneOf(["serie", "biserie", "triserie"]),
         prSummary: PropTypes.string,
         prBranchLabel: PropTypes.string,
         entries: PropTypes.arrayOf(

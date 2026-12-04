@@ -4,12 +4,22 @@ import {
   buildExerciseAnalyticsPoints,
   buildMuscleConclusion,
   buildMuscleAnalytics,
+  getMostRepsSet,
   selectExerciseAnalyticsRange,
   summarizeExerciseSets,
   withMovingAverage,
 } from "./exerciseAnalyticsData";
 
 describe("exerciseAnalyticsData", () => {
+  it("desempata por menor asistencia entre series completas con las mismas reps", () => {
+    const sets = [
+      { weight: 40, reps: 12 },
+      { weight: 20, reps: 12 },
+      { weight: 10, reps: 15, done: false },
+    ];
+    expect(getMostRepsSet(sets, true)).toMatchObject({ weight: 20, reps: 12 });
+  });
+
   it("no interpreta la tendencia de un ejercicio con un solo registro", () => {
     const conclusion = buildExerciseConclusion({
       points: [{ strength: 80 }],
@@ -342,6 +352,20 @@ describe("exerciseAnalyticsData", () => {
     expect(result.observedPoints).toBe(2);
     expect(result.points.filter((point) => point.isGap)).toHaveLength(10);
     expect(result.points.at(-1).index).toBeCloseTo(110, 5);
+  });
+
+  it("compara semanas del mismo modo al calcular el progreso muscular", () => {
+    const workouts = [
+      { date: "2026-08-03", weight: 60 },
+      { date: "2026-08-10", weight: 30, movementMode: "unilateral" },
+    ].map(({ date, weight, movementMode }) => ({
+      exerciseId: "remo", date, movementMode, sets: [{ weight, reps: 10 }],
+    }));
+    const run = () => buildMuscleAnalytics({ workouts, exerciseIds: ["remo"] });
+    expect(run().comparableExercises).toBe(0);
+    workouts.push({ ...workouts[1], date: "2026-08-17", sets: [{ weight: 33, reps: 10 }] });
+    expect(run().contributions[0].movementMode).toBe("unilateral");
+    expect(run().delta).toBeCloseTo(10);
   });
 
   it("incorpora peso corporal usando la mejor serie por repeticiones", () => {

@@ -630,7 +630,7 @@ export const api = {
     }).toString();
     return request(`/api/trainings?${query}`, { timeout: 45_000 });
   },
-  getTraining: (id) => request(`/api/trainings/${id}`),
+  getTraining: (id, options) => request(`/api/trainings/${encodeURIComponent(id)}`, options),
   getExerciseHistory: (params = {}) => {
     const query = new URLSearchParams({
       exerciseId: params.exerciseId ?? "",
@@ -694,8 +694,15 @@ export const api = {
       body: JSON.stringify(payload),
       timeout: 12_000,
     }),
-  deleteActiveTrainingDraft: (ownerId = "") => {
-    const query = new URLSearchParams({ ownerId }).toString();
+  deleteActiveTrainingDraft: (
+    ownerId = "",
+    trainingRequestId = "",
+    expectedUpdatedAt,
+  ) => {
+    const query = new URLSearchParams({ ownerId, trainingRequestId });
+    if (expectedUpdatedAt !== undefined) {
+      query.set("expectedUpdatedAt", expectedUpdatedAt || "");
+    }
     return request(`/api/training-drafts/active?${query}`, {
       method: "DELETE",
       timeout: 8_000,

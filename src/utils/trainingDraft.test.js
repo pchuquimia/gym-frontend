@@ -4,6 +4,7 @@ import {
   isCancelledTrainingSnapshot,
   parseTrainingSnapshot,
   selectLatestTrainingSnapshot,
+  selectTrainingDraftForOwner,
 } from "./trainingDraft";
 
 const snapshot = (lastUpdate, routine = "routine-1") => ({
@@ -27,6 +28,34 @@ describe("trainingDraft", () => {
     expect(selectLatestTrainingSnapshot(null, snapshot(100))).toMatchObject({
       selectedRoutineId: "routine-1",
     });
+  });
+
+  it("recupera el borrador del atleta actual aunque haya una copia local más reciente de otro atleta", () => {
+    const context = {
+      user: { id: "coach", role: "Entrenador" },
+      athlete: { id: "athlete-1" },
+      ownerId: "athlete-1",
+    };
+    const local = {
+      ...snapshot(200, "another-routine"),
+      hasStarted: true,
+      ownerId: "athlete-2",
+      startedById: "coach",
+    };
+    const remote = {
+      ...snapshot(100),
+      setupStarted: true,
+      ownerId: "athlete-1",
+      startedById: "coach",
+    };
+    expect(selectTrainingDraftForOwner(local, remote, context)).toEqual(remote);
+    expect(
+      selectTrainingDraftForOwner(
+        local,
+        { ...remote, startedById: "other-coach" },
+        context,
+      ),
+    ).toBeNull();
   });
 
   it("bloquea solo el borrador cancelado del mismo usuario y solicitud", () => {

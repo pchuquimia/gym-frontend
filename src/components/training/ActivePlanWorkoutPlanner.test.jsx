@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import ActivePlanWorkoutPlanner from "./ActivePlanWorkoutPlanner";
@@ -159,6 +159,7 @@ describe("ActivePlanWorkoutPlanner", () => {
     const user = userEvent.setup();
     const onRestDurationChange = vi.fn();
     const onRestTimingToggle = vi.fn();
+    const onStart = vi.fn();
 
     render(
       <ActivePlanWorkoutPlanner
@@ -190,7 +191,7 @@ describe("ActivePlanWorkoutPlanner", () => {
         onRestTimingToggle={onRestTimingToggle}
         onRetry={vi.fn()}
         onOpenPlans={vi.fn()}
-        onStart={vi.fn()}
+        onStart={onStart}
         onAdvance={vi.fn()}
         advancing={false}
         preparingRoutineId=""
@@ -219,23 +220,66 @@ describe("ActivePlanWorkoutPlanner", () => {
     );
     expect(onRestTimingToggle).toHaveBeenCalledWith(false);
 
-    await user.click(
-      screen.getByRole("button", { name: "Entrenar esta rutina" }),
-    );
+    const start = screen.getByRole("button", { name: "Entrenar esta rutina" });
+    await user.click(start);
 
     const overrideDialog = screen.getByRole("dialog", {
-      name: "Entrenar otro día del plan",
+      name: "Cambiar día de entrenamiento",
     });
-    expect(overrideDialog).toHaveClass("training-plan-override-modal");
-    expect(screen.getByText("Cambio de agenda")).toBeVisible();
-    expect(
-      screen.getByText(
-        "Esta sesión se registrará como una excepción del plan.",
-      ),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Confirmar cambio" }),
-    ).toBeVisible();
+    expect(overrideDialog).toHaveAccessibleDescription(
+      /^Se registrará el miércoles 26 de agosto\s*\.$/,
+    );
+    await user.click(
+      within(overrideDialog).getByRole("button", { name: "Volver" }),
+    );
+    await waitFor(() => expect(start).toHaveFocus());
+    expect(onStart).not.toHaveBeenCalled();
+
+    await user.click(start);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Entrenar",
+      }),
+    );
+    expect(onStart).toHaveBeenCalledWith("lower", "slot-4", {
+      isScheduleOverride: true,
+      scheduledDate: "2026-08-27",
+      dayIndex: 3,
+      scheduleMode: "fixed",
+    });
+  });
+
+  it("ubica un jueves de una agenda dispersa y permite continuar la sesión parcial", async () => {
+    const onStart = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ActivePlanWorkoutPlanner
+        plan={{
+          id: "partial-plan",
+          name: "Plan vigente",
+          startDate: "2026-08-26",
+          scheduleMode: "fixed",
+          weeklySchedule: [{ slotId: "thursday", dayIndex: 4, type: "training", routineId: "upper" }],
+        }}
+        routines={[{ id: "upper", name: "Upper", exercises: [{ sets: 3 }] }]}
+        trainings={[{
+          id: "partial-session",
+          date: "2026-08-27",
+          routineId: "upper",
+          volumeBreakdown: { recordedSets: 1, completedSets: 1, incompleteSets: 0 },
+        }]}
+        selectedWeek={0}
+        currentDate="2026-08-27"
+        onStart={onStart}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Ver Jue: Upper" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Continuar sesión" }));
+    expect(onStart).toHaveBeenCalledWith("upper", "thursday", {
+      isScheduleOverride: false,
+      scheduledDate: "2026-08-27",
+      dayIndex: 3,
+    });
   });
 
   it("presenta una rutina completada como estado final y no permite iniciarla otra vez", () => {

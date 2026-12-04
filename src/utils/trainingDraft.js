@@ -1,9 +1,12 @@
+import { canAccessActiveTraining } from "./activeTraining";
+
 export const TRAINING_DRAFT_SYNC_LABELS = Object.freeze({
   idle: "Guardado en este dispositivo",
   saving: "Guardando…",
   saved: "Guardado",
   offline: "Sin conexión",
   error: "Pendiente de sincronizar",
+  conflict: "Guardado solo en este dispositivo",
 });
 
 export const parseTrainingSnapshot = (value) => {
@@ -34,19 +37,41 @@ export const selectLatestTrainingSnapshot = (localSnapshot, remoteSnapshot) => {
   return snapshotUpdatedAt(remote) > snapshotUpdatedAt(local) ? remote : local;
 };
 
+export const selectTrainingDraftForOwner = (
+  local,
+  remote,
+  { user, athlete, ownerId },
+) => {
+  const belongsToOwner = (value) => {
+    const snapshot = parseTrainingSnapshot(value);
+    return canAccessActiveTraining(snapshot, user, athlete) &&
+      (!snapshot.ownerId || String(snapshot.ownerId) === String(ownerId))
+      ? snapshot
+      : null;
+  };
+  return selectLatestTrainingSnapshot(
+    belongsToOwner(local),
+    belongsToOwner(remote),
+  );
+};
+
 export const isCancelledTrainingSnapshot = (
   remoteSnapshot,
   cancelledSnapshot,
   ownerId,
+  updatedAt,
 ) => {
   const remote = parseTrainingSnapshot(remoteSnapshot);
   const cancelled = parseTrainingSnapshot(cancelledSnapshot);
   return Boolean(
     remote &&
-      cancelled &&
-      String(cancelled.ownerId || "") === String(ownerId || "") &&
-      cancelled.trainingRequestId &&
-      String(cancelled.trainingRequestId) === String(remote.trainingRequestId || ""),
+    cancelled &&
+    String(cancelled.ownerId || "") === String(ownerId || "") &&
+    cancelled.trainingRequestId &&
+    (cancelled.remoteDraftUpdatedAt === undefined ||
+      cancelled.remoteDraftUpdatedAt === updatedAt) &&
+    String(cancelled.trainingRequestId) ===
+      String(remote.trainingRequestId || ""),
   );
 };
 

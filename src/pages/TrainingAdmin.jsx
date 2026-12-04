@@ -702,6 +702,7 @@ export function SessionHistory({
                             String(training.supervisedBy || "") ===
                               String(user?.id || user?._id || ""));
                         const totalSets = getSessionSetCount(training);
+                        const completedSets = training.volumeBreakdown?.completedSets;
                         const branch =
                           training.branch ||
                           training.routineBranch ||
@@ -806,7 +807,10 @@ export function SessionHistory({
                             </div>
 
                             <div className="grid grid-cols-3 gap-3 border-y border-[color:var(--border)] py-2.5 md:contents">
-                              <MetricBox label="Series" value={totalSets} />
+                              <MetricBox
+                                label={completedSets == null ? "Series registradas" : "Series completas"}
+                                value={completedSets == null ? totalSets : `${completedSets}/${totalSets}`}
+                              />
                               <MetricBox
                                 label="Duración"
                                 value={formatDuration(

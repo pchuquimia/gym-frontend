@@ -21,10 +21,17 @@ describe("historial de series por entrenamiento", () => {
         exercises: [
           {
             primaryMuscles: ["Pectoral", "Tríceps"],
-            sets: [{ done: true }, { done: true }, { done: false, reps: 8 }],
+            sets: [
+              { done: true, weightKg: 25, reps: 8 },
+              { done: true, weightKg: 25, reps: 8 },
+              { done: false, reps: 8 },
+            ],
           },
-          { muscleGroup: "Espalda", sets: [{ done: true }] },
-          { sets: [{ done: true }] },
+          {
+            muscleGroup: "Espalda",
+            sets: [{ done: true, weightKg: 25, reps: 8 }],
+          },
+          { sets: [{ done: true, weightKg: 25, reps: 8 }] },
         ],
       },
       { _id: "old", date: "2026-09-10", exercises: [] },

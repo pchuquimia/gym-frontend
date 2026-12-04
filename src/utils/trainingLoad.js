@@ -1,3 +1,11 @@
+import {
+  getEntryReps,
+  getEntryWeight,
+  getTrainingSetEntries,
+  hasRecordedTrainingSet,
+  isTrainingSetComplete,
+  parseTrainingNumber,
+} from "./trainingSetData";
 import { getEffectiveWeightKg } from "./weightConfig";
 
 const LOAD_TYPES = new Set([
@@ -152,48 +160,39 @@ export function classifyExerciseLoad(exercise = {}, catalog = null) {
   return "unknown";
 }
 
-export function isCompletedSet(set = {}) {
-  const entries = Array.isArray(set.entries) ? set.entries : [];
-  if (entries.length) return entries.every((entry) => entry.done === true);
-  return set.done === true;
-}
+export const isCompletedSet = (set, exercise = {}) =>
+  isTrainingSetComplete(set, classifyExerciseLoad(exercise) !== "cardio", exercise.seriesType);
 
-export function hasRecordedSetData(set = {}) {
-  const entries =
-    Array.isArray(set.entries) && set.entries.length ? set.entries : [set];
-  return entries.some((entry) => {
-    const weight = entry.weightKg ?? entry.weight ?? entry.kg;
-    const reps = entry.reps ?? entry.repetitions;
-    return (
-      entry.done === true ||
-      Boolean(entry.completedAt) ||
-      (weight !== null && weight !== undefined && weight !== "") ||
-      (reps !== null && reps !== undefined && reps !== "")
-    );
+export const hasRecordedSetData = hasRecordedTrainingSet;
+
+export const getCompletedTrainingEntries = (exercise = {}) => {
+  const loadType = classifyExerciseLoad(exercise);
+  const measuresVolume = loadType !== "assisted" && loadType !== "cardio" &&
+    (loadType !== "bodyweight" || exercise.weightBasis === "additional");
+  return (exercise.sets || []).flatMap((set, setIndex) => {
+    if (!isTrainingSetComplete(set, loadType !== "cardio", exercise.seriesType)) return [];
+    return getTrainingSetEntries(set).map((entry, entryIndex) => {
+      const weight = getEffectiveWeightKg(getEntryWeight(entry), exercise);
+      const reps = parseTrainingNumber(getEntryReps(entry));
+      return {
+        setIndex,
+        setOrder: Number(set.order) || setIndex + 1,
+        entryOrder: Number(entry.order) || entryIndex + 1,
+        weight,
+        reps,
+        volumeKg: measuresVolume ? weight * reps : 0,
+      };
+    });
   });
-}
+};
 
-function getCompletedSetVolume(set = {}, weightConfig = {}) {
-  if (!isCompletedSet(set)) return 0;
-  const entries =
-    Array.isArray(set.entries) && set.entries.length ? set.entries : [set];
-  return entries.reduce((sum, entry) => {
-    const weight = getEffectiveWeightKg(
-      entry.weightKg ?? entry.weight ?? entry.kg,
-      weightConfig,
-    );
-    const reps = Number(entry.reps ?? entry.repetitions ?? 0);
-    return (
-      sum +
-      (Number.isFinite(weight) &&
-      Number.isFinite(reps) &&
-      weight > 0 &&
-      reps > 0
-        ? weight * reps
-        : 0)
-    );
+const getCompletedSetVolume = (set, exercise) => {
+  if (!isCompletedSet(set, exercise)) return 0;
+  return getTrainingSetEntries(set).reduce((sum, entry) => {
+    const weight = getEffectiveWeightKg(getEntryWeight(entry), exercise);
+    return sum + weight * parseTrainingNumber(getEntryReps(entry));
   }, 0);
-}
+};
 
 export function getExerciseLoadMetrics(
   exercise = {},
@@ -202,9 +201,10 @@ export function getExerciseLoadMetrics(
   const catalog = getCatalogExercise(exercise, catalogIndex);
   const loadType = classifyExerciseLoad(exercise, catalog);
   const recordedSets = (exercise.sets || []).filter(hasRecordedSetData);
-  const completedSets = recordedSets.filter(isCompletedSet);
+  const exerciseConfig = { ...exercise, loadType };
+  const completedSets = recordedSets.filter((set) => isCompletedSet(set, exerciseConfig));
   const recordedKg = completedSets.reduce(
-    (sum, set) => sum + getCompletedSetVolume(set, exercise),
+    (sum, set) => sum + getCompletedSetVolume(set, exerciseConfig),
     0,
   );
   const metrics = {

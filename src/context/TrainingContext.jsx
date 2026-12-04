@@ -367,6 +367,38 @@ export function TrainingProvider({
     queryClient.setQueryData(sessionsKey, (prev = []) => [normalized, ...prev]);
   };
 
+  const cacheSavedTraining = (saved) => {
+    const normalized = normalizeTraining(saved);
+    if (normalized.id) {
+      queryClient.setQueryData(["training-detail", dataScopeId, String(normalized.id)], normalized);
+    }
+    [trainingsKey, trainingSummariesKey].forEach((queryKey) => {
+      queryClient.setQueryData(queryKey, (prev = []) => {
+        const id = String(normalized.id);
+        const matches = (training) => String(training._id || training.id) === id;
+        return prev.some(matches)
+          ? prev.map((training) => (matches(training) ? normalized : training))
+          : [normalized, ...prev];
+      });
+    });
+    queryClient.setQueriesData(
+      { queryKey: ["dashboard-bootstrap"] },
+      (current) => upsertDashboardTraining(current, normalized),
+    );
+    queryClient.invalidateQueries({ queryKey: ["routine-training-counts"] });
+    queryClient.invalidateQueries({
+      queryKey: ["register-training-exercise-history-counts", dataScopeId],
+    });
+    queryClient.invalidateQueries({ queryKey: ["session-history", dataScopeId] });
+    const analyticsScope = ownerId || "self";
+    queryClient.invalidateQueries({ queryKey: ["exercise-analytics-counts", analyticsScope] });
+    queryClient.invalidateQueries({
+      predicate: ({ queryKey }) =>
+        queryKey[0] === "exercise-analytics-history" && queryKey[2] === analyticsScope,
+    });
+    return normalized;
+  };
+
   const addTraining = async (training) => {
     const payload = {
       ...training,
@@ -374,36 +406,12 @@ export function TrainingProvider({
       id: undefined,
       _id: training.id,
     };
-    const saved = await api.createTraining(payload);
-    const normalized = normalizeTraining(saved);
-    [trainingsKey, trainingSummariesKey].forEach((queryKey) => {
-      queryClient.setQueryData(queryKey, (prev = []) => [normalized, ...prev]);
-    });
-    queryClient.setQueriesData(
-      { queryKey: ["dashboard-bootstrap"] },
-      (current) => upsertDashboardTraining(current, normalized),
-    );
-    queryClient.invalidateQueries({ queryKey: ["routine-training-counts"] });
-    return normalized;
+    return cacheSavedTraining(await api.createTraining(payload));
   };
 
   const updateTraining = async (id, training) => {
     const payload = { ...training, id: undefined, _id: undefined };
-    const saved = await api.updateTraining(id, payload);
-    const normalized = normalizeTraining(saved);
-    [trainingsKey, trainingSummariesKey].forEach((queryKey) => {
-      queryClient.setQueryData(queryKey, (prev = []) =>
-        prev.map((t) =>
-          t.id === normalized.id || t._id === normalized.id ? normalized : t,
-        ),
-      );
-    });
-    queryClient.setQueriesData(
-      { queryKey: ["dashboard-bootstrap"] },
-      (current) => upsertDashboardTraining(current, normalized),
-    );
-    queryClient.invalidateQueries({ queryKey: ["routine-training-counts"] });
-    return normalized;
+    return cacheSavedTraining(await api.updateTraining(id, payload));
   };
 
   const addExercise = async (exercise) => {

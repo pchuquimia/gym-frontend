@@ -1,0 +1,112 @@
+.training-options {
+  --exercise-settings-control-height: 44px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-modal);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mobile-ui-font);
+  text-align: left;
+  box-shadow: var(--shadow-overlay);
+}
+.training-options--popover {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 352px;
+  max-width: calc(100vw - 32px);
+}
+.training-options-backdrop {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: grid;
+  align-items: end;
+  background: var(--overlay);
+}
+.training-options--sheet {
+  width: 100%;
+  max-height: 90dvh;
+  border-bottom: 0;
+  border-radius: var(--radius-modal) var(--radius-modal) 0 0;
+}
+.training-options__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-shrink: 0;
+  padding: 22px 20px 18px;
+}
+.training-options__eyebrow {
+  margin-bottom: 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+.training-options__header h2 {
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+.training-options__header > .ui-button {
+  min-height: 40px;
+  border-radius: var(--radius-control);
+  padding-inline: 14px;
+}
+.training-options__settings {
+  display: grid;
+  gap: 20px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px 22px;
+}
+.training-options__label {
+  margin-bottom: 9px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.training-options .training-exercise-card__switch button {
+  min-height: 38px;
+  font-size: 13px;
+}
+.training-options__hint {
+  margin-top: 9px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.training-options-rest__duration {
+  margin-top: 18px;
+}
+.training-options__actions {
+  display: grid;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 18px 20px 20px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-modal) var(--radius-modal);
+  background: var(--card);
+}
+.training-options__actions > .ui-button {
+  min-height: 46px;
+  width: 100%;
+  font-size: 14px;
+  box-shadow: none;
+}
+.training-options--sheet .training-options__actions {
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}

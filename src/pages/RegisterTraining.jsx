@@ -18,7 +18,6 @@ import {
   ChevronRight,
   Circle,
   CircleDot,
-  ClipboardList,
   Dumbbell,
   Flag,
   Hourglass,
@@ -41,6 +40,7 @@ import { scoreExerciseSearch } from "../utils/exerciseSearch";
 import {
   collapseRepeatedTrainingRows,
   getMissingRoutineSlots,
+  restoreRecordedSetSlots,
 } from "../utils/trainingExerciseRows";
 import Card from "../components/ui/card";
 import Button from "../components/ui/button";
@@ -51,11 +51,13 @@ import ExerciseCard from "../components/training/ExerciseCard";
 import ExerciseOrderPanel from "../components/training/ExerciseOrderPanel";
 import ActivePlanWorkoutPlanner from "../components/training/ActivePlanWorkoutPlanner";
 import RestTimingControl from "../components/training/RestTimingControl";
+import TrainingSessionOptions from "../components/training/TrainingSessionOptions";
 import AutoRestCountdownModal from "../components/training/AutoRestCountdownModal";
 import AutoRestCompleteModal from "../components/training/AutoRestCompleteModal";
 import TrainingCompletePage from "../components/training/TrainingCompletePage";
 import TrainingScheduleConfirmation from "../components/training/TrainingScheduleConfirmation";
-import ThemeToggle from "../components/ThemeToggle";
+import TrainingMovementConfirmation from "../components/training/TrainingMovementConfirmation";
+import TrainingRemovalConfirmation from "../components/training/TrainingRemovalConfirmation";
 import MobileMenuButton from "../components/layout/MobileMenuButton";
 import MobilePageHeader from "../components/layout/MobilePageHeader";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
@@ -81,14 +83,24 @@ import {
 } from "../utils/activeTraining";
 import {
   findAutoFlowDestination,
+  getAutoFlowActionLabel,
   markExerciseStartedInPlace,
 } from "../utils/autoWorkoutFlow";
-import { inferWeightConfig, normalizeWeightBasis } from "../utils/weightConfig";
+import { getWeightBasisLabel, inferWeightConfig, normalizeWeightBasis } from "../utils/weightConfig";
+import { classifyExerciseLoad } from "../utils/trainingLoad";
+import { getDraftSetEntries, getEntryReps, getEntryWeight, getTrainingEntryIssue } from "../utils/trainingSetData";
 import {
   computeCompatibleRecentBySet,
+  getBestCompatibleReference,
+  getCompletedHistorySetEntries,
   getCompatibleExerciseHistoryKeys,
   getLatestCompatibleReference,
+  getHistoryLiftValues,
+  getHistoryWeightConfig,
+  isBetterHistoryLift,
+  isPreviousHistoryTraining,
 } from "../utils/historyCompatibility";
+import { loadAllTrainingHistory } from "../utils/loadTrainingHistory";
 import {
   buildExerciseTrackingRows,
   collectExerciseTrackingPlanTrainings,
@@ -99,10 +111,14 @@ import {
   getInitialExerciseTrackingScope,
 } from "../utils/exerciseTracking";
 import {
-  getBodyweightCompletionIssue,
+  getTrainingCompletionIssue,
+  getTrainingDraftEntryError,
+  getTrainingEntryErrorMessage,
+  getDuplicateTraining,
   getTrainingSaveErrorMessage,
   hasRecordedTrainingData,
   isTrainingScheduleConfirmationRequired,
+  serializeTrainingSets,
 } from "../utils/trainingSubmission";
 import {
   getTrainingPlanLineageIds,
@@ -116,7 +132,7 @@ import {
   getTrainingDraftSyncLabel,
   isCancelledTrainingSnapshot,
   parseTrainingSnapshot,
-  selectLatestTrainingSnapshot,
+  selectTrainingDraftForOwner,
 } from "../utils/trainingDraft";
 import {
   buildFallbackTimeEvents,
@@ -124,8 +140,10 @@ import {
   createTimeEvent,
   getEventTime,
   hasOpenRestInterval,
+  normalizeAutoRestDuration,
   normalizeTimeEvents,
   removeLatestSetCompletion,
+  restoreRestTimer,
   resolveSetWorkEstimate,
 } from "../utils/trainingTiming";
 import { prepareTrainingPhoto } from "../utils/trainingPhoto";
@@ -139,6 +157,8 @@ const getLocalISODate = (value) => {
 };
 const SNAPSHOT_KEY = "active_training_snapshot";
 const REST_TIMING_PREFERENCE_KEY = "rest_timing_enabled";
+const readRestTimingPreference = () =>
+  typeof window === "undefined" || localStorage.getItem(REST_TIMING_PREFERENCE_KEY) !== "false";
 const CANCELLED_REMOTE_DRAFT_KEY = "cancelled_active_training_draft";
 const TRAINING_ROUTINES_RETURN_KEY = "training_routines_return";
 const TRAINING_ROUTINE_EDIT_TARGET_KEY = "training_routine_edit_target";
@@ -216,13 +236,22 @@ const formatShort = (iso) => {
   });
 };
 
+const formatEntryValue = (entry = {}) => {
+  const weightRaw = getEntryWeight(entry) ?? null;
+  const repsRaw = getEntryReps(entry) ?? null;
+  const hasWeight = weightRaw !== null && weightRaw !== "";
+  const hasReps = repsRaw !== null && repsRaw !== "";
+  if (!hasWeight && !hasReps) return "--";
+  if (!hasWeight && hasReps) return `${repsRaw} ${Number(repsRaw) === 1 ? "repetición" : "repeticiones"}`;
+  const weightLabel = hasWeight ? `${weightRaw}kg` : "--kg";
+  const repsLabel = hasReps ? repsRaw : "--";
+  return `${weightLabel} x ${repsLabel}`;
+};
+
 const buildPrevText = (meta, fallback) => {
   if (meta && (meta.weight != null || meta.reps != null || meta.date)) {
-    const weightLabel =
-      meta.weight != null && meta.weight !== "" ? `${meta.weight}kg` : "--kg";
-    const repsLabel = meta.reps != null && meta.reps !== "" ? meta.reps : "--";
     const dateLabel = meta.date ? formatShort(meta.date) : "--";
-    return `${weightLabel} x ${repsLabel} | ${dateLabel}`;
+    return `${formatEntryValue(meta)} | ${dateLabel}`;
   }
   return fallback || "Sin referencia";
 };
@@ -469,17 +498,6 @@ function RoutineSetupCard({ routine, selected, onClick }) {
   );
 }
 
-const formatEntryValue = (entry = {}) => {
-  const weightRaw = entry.weightKg ?? entry.weight ?? entry.kg ?? null;
-  const repsRaw = entry.reps ?? null;
-  const hasWeight = weightRaw !== null && weightRaw !== "";
-  const hasReps = repsRaw !== null && repsRaw !== "";
-  if (!hasWeight && !hasReps) return "--";
-  const weightLabel = hasWeight ? `${weightRaw}kg` : "--kg";
-  const repsLabel = hasReps ? repsRaw : "--";
-  return `${weightLabel} x ${repsLabel}`;
-};
-
 const parseDecimal = (value) => {
   if (value === "" || value === null || value === undefined) return null;
   const parsed = Number(String(value).replace(",", "."));
@@ -674,8 +692,9 @@ const getMuscleSequenceContexts = (exercises = []) =>
 const filterHistoryByMuscleSequences = (
   trainings = [],
   currentExercises = [],
-) => {
-  const currentContexts = getMuscleSequenceContexts(currentExercises);
+) => filterHistoryByMuscleContexts(trainings, getMuscleSequenceContexts(currentExercises));
+
+const filterHistoryByMuscleContexts = (trainings = [], currentContexts = new Set()) => {
   if (!currentContexts.size) return [];
   return (trainings || []).filter((training) => {
     const trainingContexts = getMuscleSequenceContexts(
@@ -706,6 +725,12 @@ const inferSeriesTypeFromSets = (sets = []) => {
   return foundType || null;
 };
 
+const getRecordedSeriesType = (set, fallback) => {
+  const count = Math.max(set?.entries?.length || 0, getSeriesCount(set?.seriesType || fallback));
+  if (count >= 3) return "triserie";
+  return count === 2 ? "biserie" : "serie";
+};
+
 const normalizeEntries = ({
   entries = [],
   seriesType,
@@ -713,6 +738,7 @@ const normalizeEntries = ({
   fallbackPrev,
   previousByIndex = [],
   compareByIndex = [],
+  replaceHistory = false,
 }) => {
   const count = getSeriesCount(seriesType);
   const normalized = (Array.isArray(entries) ? entries : [])
@@ -730,25 +756,25 @@ const normalizeEntries = ({
           compareMeta.date);
       const previousWeight = hasPrevMeta
         ? (prevMeta.weight ?? null)
-        : (entry.previousWeight ?? null);
+        : (replaceHistory ? null : entry.previousWeight ?? null);
       const previousReps = hasPrevMeta
         ? (prevMeta.reps ?? null)
-        : (entry.previousReps ?? null);
+        : (replaceHistory ? null : entry.previousReps ?? null);
       const previousDate = hasPrevMeta
         ? (prevMeta.date ?? null)
-        : (entry.previousDate ?? null);
+        : (replaceHistory ? null : entry.previousDate ?? null);
       const previousCompareWeight = hasCompareMeta
         ? (compareMeta.weight ?? null)
-        : (entry.previousCompareWeight ?? null);
+        : (replaceHistory ? null : entry.previousCompareWeight ?? null);
       const previousCompareReps = hasCompareMeta
         ? (compareMeta.reps ?? null)
-        : (entry.previousCompareReps ?? null);
+        : (replaceHistory ? null : entry.previousCompareReps ?? null);
       const previousCompareDate = hasCompareMeta
         ? (compareMeta.date ?? null)
-        : (entry.previousCompareDate ?? null);
+        : (replaceHistory ? null : entry.previousCompareDate ?? null);
       const previousText = hasPrevMeta
         ? buildPrevText(prevMeta, fallbackPrev)
-        : entry.previousText || buildPrevText(prevMeta, fallbackPrev);
+        : replaceHistory ? "Sin referencia" : entry.previousText || buildPrevText(prevMeta, fallbackPrev);
       return {
         id: entry.id || `${setId}-entry-${idx}`,
         previousText,
@@ -759,7 +785,7 @@ const normalizeEntries = ({
         previousCompareReps,
         previousCompareDate,
         kg: entry.kg ?? entry.weightKg ?? entry.weight ?? "",
-        reps: entry.reps ?? "",
+        reps: getEntryReps(entry) ?? "",
         done: Boolean(entry.done),
         completedAt: entry.completedAt || null,
         userEdited: Boolean(entry.userEdited),
@@ -772,7 +798,7 @@ const normalizeEntries = ({
       id: `${setId}-entry-${normalized.length}`,
       previousText: buildPrevText(
         prevMeta,
-        fallbackPrev || normalized[0]?.previousText,
+        replaceHistory ? "Sin referencia" : fallbackPrev || normalized[0]?.previousText,
       ),
       previousWeight: prevMeta.weight ?? null,
       previousReps: prevMeta.reps ?? null,
@@ -814,6 +840,12 @@ const getExerciseKeys = (exercise = {}) => {
   if (slug) keys.add(slug);
   return Array.from(keys);
 };
+
+const isRemovedRoutineExercise = (exercise, removedIds) =>
+  [
+    exercise.id,
+    ...(exercise.variants || []).map((variant) => variant.exerciseId),
+  ].some((id) => removedIds.has(String(id)));
 
 const findExerciseMeta = (library = [], exercise = {}) => {
   const name = exercise.exerciseName || exercise.name || "";
@@ -864,10 +896,18 @@ const findRoutineSlot = (routineExercises = [], exercise = {}) => {
   const keys = getExerciseKeys(exercise);
   if (!keys.length) return null;
   const keySet = new Set(keys);
+  const matches = (item) => getExerciseKeys(item).some((key) => keySet.has(key));
+  const positionedSlot = routineExercises[Number(exercise.plannedOrder) - 1];
+  if (
+    positionedSlot &&
+    (matches(positionedSlot) || positionedSlot.alternatives?.some(matches))
+  ) {
+    return positionedSlot;
+  }
   return (
-    routineExercises.find((item) =>
-      getExerciseKeys(item).some((key) => keySet.has(key)),
-    ) || null
+    routineExercises.find(matches) ||
+    routineExercises.find((item) => item.alternatives?.some(matches)) ||
+    null
   );
 };
 
@@ -933,48 +973,17 @@ const wrapIndex = (index, length) => {
 const hasEntryValue = (value) =>
   value !== null && value !== undefined && value !== "";
 
-const exerciseHasInput = (exercise) =>
-  (exercise?.sets || []).some((set) =>
-    (set?.entries || []).length
-      ? (set?.entries || []).some(
-          (entry) =>
-            hasEntryValue(entry?.kg) ||
-            hasEntryValue(entry?.weightKg) ||
-            hasEntryValue(entry?.weight) ||
-            hasEntryValue(entry?.reps) ||
-            entry?.done,
-        )
-      : hasEntryValue(set?.kg) ||
-        hasEntryValue(set?.weightKg) ||
-        hasEntryValue(set?.weight) ||
-        hasEntryValue(set?.reps) ||
-        set?.done,
+const setHasInput = (set) =>
+  getDraftSetEntries(set).some((entry) =>
+    hasEntryValue(getEntryWeight(entry)) || hasEntryValue(getEntryReps(entry)) || entry.done,
   );
+
+const exerciseHasInput = (exercise) => (exercise?.sets || []).some(setHasInput);
 
 const exerciseHasUserInput = (exercise) =>
-  (exercise?.sets || []).some((set) =>
-    (set?.entries || []).length
-      ? (set.entries || []).some(
-          (entry) => entry.userEdited || entry.done || entry.completedAt,
-        )
-      : Boolean(set?.done),
-  );
-
-const setHasInput = (set) =>
-  (set?.entries || []).length
-    ? (set?.entries || []).some(
-        (entry) =>
-          hasEntryValue(entry?.kg) ||
-          hasEntryValue(entry?.weightKg) ||
-          hasEntryValue(entry?.weight) ||
-          hasEntryValue(entry?.reps) ||
-          entry?.done,
-      )
-    : hasEntryValue(set?.kg) ||
-      hasEntryValue(set?.weightKg) ||
-      hasEntryValue(set?.weight) ||
-      hasEntryValue(set?.reps) ||
-      set?.done;
+  (exercise?.sets || []).some((set) => getDraftSetEntries(set).some(
+    (entry) => entry.userEdited || entry.done || entry.completedAt,
+  ));
 
 const mergeSetsToRoutineCount = (currentSets = [], templateSets = []) => {
   if (!Array.isArray(templateSets) || !templateSets.length) {
@@ -1024,8 +1033,8 @@ const seedEntriesFromHistory = ({
   sourceEntries = [],
   sourceDate = null,
   previousByIndex = [],
-  perSet = null,
-  best = null,
+  perSet: _perSet = null,
+  best: _best = null,
   fallbackPrev = "Sin referencia",
 }) => {
   const count = getSeriesCount(seriesType);
@@ -1042,12 +1051,10 @@ const seedEntriesFromHistory = ({
       : null;
     const weight =
       sourceWeight ??
-      previous?.weight ??
-      (idx === 0 ? (perSet?.weight ?? best?.weight) : "");
+      previous?.weight ?? "";
     const reps =
       sourceReps ??
-      previous?.reps ??
-      (idx === 0 ? (perSet?.reps ?? best?.reps) : "");
+      previous?.reps ?? "";
     return {
       id: `${setId}-entry-${idx}`,
       previousText:
@@ -1065,6 +1072,7 @@ const findLatestHistoryExerciseSnapshot = (
   historyKeys = [],
   movementMode = "bilateral",
   branchFilter = null,
+  referenceOptions = {},
 ) => {
   const targetKeys = new Set(historyKeys.filter(Boolean));
   if (!targetKeys.size) return null;
@@ -1072,16 +1080,31 @@ const findLatestHistoryExerciseSnapshot = (
   let latest = null;
   trainings.forEach((tr) => {
     if (!shouldIncludeBranch(tr, branchFilter)) return;
+    if (!isPreviousHistoryTraining(tr, referenceOptions)) return;
     const date = tr.date || tr.createdAt;
     const ts = getDateTimestamp(date);
-    (tr.exercises || []).forEach((ex, exIdx) => {
+    (tr.exercises || []).forEach((ex) => {
       if (normalizeMovementMode(ex?.movementMode) !== targetMode) return;
-      const matches = getHistoryLookupKeys(ex, exIdx, tr.exercises || []).some(
+      const matches = getCompatibleExerciseHistoryKeys(ex).some(
         (key) => targetKeys.has(key),
       );
       if (!matches) return;
+      const completedSets = (ex.sets || []).flatMap((set, index) =>
+        getCompletedHistorySetEntries(set, ex).length
+          ? [{ ...set, order: Number(set.order) || index + 1 }]
+          : [],
+      );
+      if (!completedSets.length) return;
       if (!latest || ts > latest.ts) {
-        latest = { exercise: ex, date, ts };
+        latest = {
+          exercise: {
+            ...ex,
+            plannedSetCount: ex.plannedSetCount ?? ex.sets.length,
+            sets: completedSets,
+          },
+          date,
+          ts,
+        };
       }
     });
   });
@@ -1106,10 +1129,14 @@ const computeLatestSeriesTypeFromHistory = (
     if (!shouldIncludeBranch(tr, branchFilter)) return;
     const ts = getDateTimestamp(tr?.date || tr?.createdAt);
     (tr?.exercises || []).forEach((ex, exIdx) => {
+      const completedSets = (ex.sets || []).filter(
+        (set) => getCompletedHistorySetEntries(set, ex).length,
+      );
+      if (!completedSets.length) return;
       const rawType =
         ex?.seriesType ||
-        ex?.sets?.[0]?.seriesType ||
-        inferSeriesTypeFromSets(ex?.sets);
+        completedSets[0]?.seriesType ||
+        inferSeriesTypeFromSets(completedSets);
       if (!rawType) return;
       const type = normalizeSeriesType(rawType);
       const keys = getHistoryLookupKeys(ex, exIdx, tr.exercises || []);
@@ -1172,25 +1199,14 @@ const computeBestFromHistory = (trainings = [], branchFilter = null) => {
     (tr.exercises || []).forEach((ex, exIdx) => {
       const keys = getHistoryLookupKeys(ex, exIdx, tr.exercises || []);
       if (!keys.length) return;
+      const config = getHistoryWeightConfig(ex);
       const sets = ex.sets || [];
       sets.forEach((s) => {
-        const entries =
-          Array.isArray(s.entries) && s.entries.length ? s.entries : [s];
+        const entries = getCompletedHistorySetEntries(s, ex);
         entries.forEach((entry) => {
-          const w = Number(entry.weightKg ?? entry.weight ?? entry.kg ?? 0);
-          const r = Number(entry.reps ?? 0);
+          const record = { ...getHistoryLiftValues(entry, config), date, ts, branch };
           keys.forEach((key) => {
-            const current = map.get(key);
-            const isBetter =
-              !current ||
-              w > current.weight ||
-              (w === current.weight && r > (current.reps ?? 0)) ||
-              (w === current.weight &&
-                r === (current.reps ?? 0) &&
-                ts < current.ts);
-            if (isBetter) {
-              map.set(key, { weight: w, reps: r, date, ts, branch });
-            }
+            if (isBetterHistoryLift(record, map.get(key))) map.set(key, record);
           });
         });
       });
@@ -1209,26 +1225,19 @@ const computeBestBySetFromHistory = (trainings = [], branchFilter = null) => {
     (tr.exercises || []).forEach((ex, exIdx) => {
       const keys = getHistoryLookupKeys(ex, exIdx, tr.exercises || []);
       if (!keys.length) return;
+      const config = getHistoryWeightConfig(ex);
       keys.forEach((key) => {
         const arr = map.get(key) || [];
-        const sets = ex.sets || [];
+        const sets = restoreRecordedSetSlots(
+          ex.sets || [],
+          Number(ex.plannedSetCount) || 0,
+        );
         sets.forEach((s, idx) => {
-          const entries =
-            Array.isArray(s.entries) && s.entries.length ? s.entries : [s];
+          if (!s) return;
+          const entries = getCompletedHistorySetEntries(s, ex);
           entries.forEach((entry) => {
-            const w = Number(entry.weightKg ?? entry.weight ?? entry.kg ?? 0);
-            const r = Number(entry.reps ?? 0);
-            const current = arr[idx];
-            const isBetter =
-              !current ||
-              w > current.weight ||
-              (w === current.weight && r > (current.reps ?? 0)) ||
-              (w === current.weight &&
-                r === (current.reps ?? 0) &&
-                ts < current.ts);
-            if (isBetter) {
-              arr[idx] = { weight: w, reps: r, date, ts, branch };
-            }
+            const record = { ...getHistoryLiftValues(entry, config), date, ts, branch };
+            if (isBetterHistoryLift(record, arr[idx])) arr[idx] = record;
           });
         });
         map.set(key, arr);
@@ -1256,15 +1265,19 @@ const computeRecentBySetFromHistory = (
       if (!keys.length) return;
       keys.forEach((key) => {
         const arr = map.get(key) || [];
-        const sets = ex.sets || [];
+        const sets = restoreRecordedSetSlots(
+          ex.sets || [],
+          Number(ex.plannedSetCount) || 0,
+        );
         sets.forEach((s, sIdx) => {
-          const entries =
-            Array.isArray(s.entries) && s.entries.length ? s.entries : [s];
+          if (!s) return;
+          const entries = getCompletedHistorySetEntries(s, ex);
+          if (!entries.length) return;
           if (!arr[sIdx]) arr[sIdx] = [];
           entries.forEach((entry, entryIdx) => {
             const weightRaw =
               entry.weightKg ?? entry.weight ?? entry.kg ?? null;
-            const repsRaw = entry.reps ?? null;
+            const repsRaw = entry.reps ?? entry.repetitions ?? null;
             const weight = parseDecimal(weightRaw);
             const reps = parseDecimal(repsRaw);
             const record = { weight, reps, date, ts, branch };
@@ -1373,17 +1386,29 @@ export default function RegisterTraining({
   const [showAllRoutineOptions, setShowAllRoutineOptions] = useState(false);
   const [exercises, setExercises] = useState([]);
   const exercisesRef = useRef(exercises);
+  const removalUndoRef = useRef(null);
+  const clearRemovalUndo = useCallback(() => {
+    const undo = removalUndoRef.current;
+    if (!undo) return;
+    removalUndoRef.current = null;
+    const notice = toast
+      .getToasts()
+      .find((item) => item.action?.onClick === undo);
+    if (notice) toast.dismiss(notice.id);
+  }, []);
   const removedExerciseIdsRef = useRef(new Set());
   const [removedExerciseIds, setRemovedExerciseIds] = useState([]);
   exercisesRef.current = exercises;
   const [showExercisePicker, setShowExercisePicker] = useState(false);
   const [isOrderingExercises, setIsOrderingExercises] = useState(false);
+  const [showSeriesRemoval, setShowSeriesRemoval] = useState(false);
   const [exerciseSearch, setExerciseSearch] = useState("");
   const [selectedMuscleGroup, setSelectedMuscleGroup] = useState("");
   const [expandedExerciseId, setExpandedExerciseId] = useState("");
   const [trackingExerciseId, setTrackingExerciseId] = useState("");
   const [showTracking, setShowTracking] = useState(false);
   const [historyViewScope, setHistoryViewScope] = useState("routine");
+  const [historyMovementMode, setHistoryMovementMode] = useState("bilateral");
   const [sessionDate, setSessionDate] = useState(getLocalISODate);
   const [trainingPhotoFile, setTrainingPhotoFile] = useState(null);
   const [trainingPhotoPreview, setTrainingPhotoPreview] = useState("");
@@ -1391,6 +1416,11 @@ export default function RegisterTraining({
   const [trainingPhotoProcessing, setTrainingPhotoProcessing] = useState(false);
   const [pendingPhotoTraining, setPendingPhotoTraining] = useState(null);
   const [trainingSaveError, setTrainingSaveError] = useState("");
+  const [historyWriteConflict, setHistoryWriteConflict] = useState(false);
+  const [reloadHistoryConfirmation, setReloadHistoryConfirmation] =
+    useState(false);
+  const [recoverDraftConfirmation, setRecoverDraftConfirmation] =
+    useState(false);
   const completionSaveButton = useRef(null);
   useEffect(() => {
     if (trainingSaveError) completionSaveButton.current?.focus();
@@ -1398,11 +1428,14 @@ export default function RegisterTraining({
   const [finishWarningOpen, setFinishWarningOpen] = useState(false);
   const [finishWarningExercises, setFinishWarningExercises] = useState([]);
   const [bodyweightConfirmation, setBodyweightConfirmation] = useState(null);
+  const [pendingMovementChange, setPendingMovementChange] = useState(null);
+  const movementChangeTriggerRef = useRef(null);
   const [completionPageOpen, setCompletionPageOpen] = useState(false);
   const [isFinalizing, setIsFinalizing] = useState(false);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [loadingTraining, setLoadingTraining] = useState(false);
   const [historyTrainings, setHistoryTrainings] = useState([]);
+  const [completeHistoryScope, setCompleteHistoryScope] = useState(null);
   const [planHistoryTrainings, setPlanHistoryTrainings] = useState([]);
   const [generalHistoryTrainings, setGeneralHistoryTrainings] = useState([]);
   const [loadingGeneralHistory, setLoadingGeneralHistory] = useState(false);
@@ -1445,6 +1478,7 @@ export default function RegisterTraining({
   const [selectedPlanContext, setSelectedPlanContext] = useState(null);
   const [pendingScheduleChange, setPendingScheduleChange] = useState(null);
   const [pendingSameDayTraining, setPendingSameDayTraining] = useState(null);
+  const [pendingReplacement, setPendingReplacement] = useState(null);
   const [remoteDraftSnapshot, setRemoteDraftSnapshot] = useState(null);
   const [remoteDraftLookupComplete, setRemoteDraftLookupComplete] =
     useState(false);
@@ -1465,16 +1499,14 @@ export default function RegisterTraining({
   const restEventOpenRef = useRef(false);
   const [restTimerOpen, setRestTimerOpen] = useState(false);
   const [restTimerMinimized, setRestTimerMinimized] = useState(true);
+  const [autoRestDurationSeconds, setAutoRestDurationSeconds] = useState(120);
   const [restMinutesInput, setRestMinutesInput] = useState(2);
   const [restDurationSeconds, setRestDurationSeconds] = useState(120);
   const [restRemainingSeconds, setRestRemainingSeconds] = useState(120);
   const [restTimerRunning, setRestTimerRunning] = useState(false);
   const [restTimerStarted, setRestTimerStarted] = useState(false);
   const [restDeadlineMs, setRestDeadlineMs] = useState(null);
-  const [autoFlowEnabled, setAutoFlowEnabled] = useState(() => {
-    if (typeof window === "undefined") return true;
-    return localStorage.getItem(REST_TIMING_PREFERENCE_KEY) !== "false";
-  });
+  const [autoFlowEnabled, setAutoFlowEnabled] = useState(readRestTimingPreference);
   const [autoFlowTarget, setAutoFlowTarget] = useState(null);
   const [autoFlowPrompt, setAutoFlowPrompt] = useState(null);
   const restVibratedRef = useRef(false);
@@ -1507,14 +1539,30 @@ export default function RegisterTraining({
   const desktopSessionMenuRef = useRef(null);
   const finalizingRef = useRef(false);
   const trainingRequestIdRef = useRef("");
+  const submittedTrainingRequestRef = useRef("");
+  const historyEditRef = useRef(null);
+  const replacementTrainingRef = useRef(null);
   const remoteDraftSyncingRef = useRef(false);
+  const remoteDraftOperationRef = useRef(null);
+  const remoteDraftVersionRef = useRef({
+    ownerId: "",
+    updatedAt: null,
+    conflict: false,
+  });
+  const confirmedAccountDraftRef = useRef(null);
   const remoteDraftEpochRef = useRef(0);
   const lastRemoteDraftSyncRef = useRef(0);
   const persistTrainingSnapshotRef = useRef(null);
   const discardedTrainingRef = useRef(false);
 
+  useEffect(
+    () => clearRemovalUndo,
+    [clearRemovalUndo, draftOwnerId, editingId, selectedRoutineId, sessionDate],
+  );
+
   useEffect(() => {
     if (!desktopSessionMenuOpen) return undefined;
+    desktopSessionMenuRef.current?.querySelector("[data-session-options-close]")?.focus({ preventScroll: true });
     const closeMenu = (event) => {
       if (event.type === "keydown" && event.key !== "Escape") {
         return;
@@ -1526,6 +1574,9 @@ export default function RegisterTraining({
         return;
       }
       setDesktopSessionMenuOpen(false);
+      if (event.type === "keydown") {
+        desktopSessionMenuRef.current?.querySelector("button")?.focus({ preventScroll: true });
+      }
     };
     document.addEventListener("pointerdown", closeMenu);
     document.addEventListener("keydown", closeMenu);
@@ -1534,6 +1585,16 @@ export default function RegisterTraining({
       document.removeEventListener("keydown", closeMenu);
     };
   }, [desktopSessionMenuOpen]);
+
+  useEffect(() => {
+    const breakpoint = window.matchMedia("(min-width: 768px)");
+    const closeOptions = () => {
+      setSessionMenuOpen(false);
+      setDesktopSessionMenuOpen(false);
+    };
+    breakpoint.addEventListener("change", closeOptions);
+    return () => breakpoint.removeEventListener("change", closeOptions);
+  }, []);
 
   const locationDisabled = locationMode === "disabled";
   const requiresBranchSelection = locationMode === "multiple";
@@ -1889,17 +1950,30 @@ export default function RegisterTraining({
           ).filter((exercise) => !exercise.isExtra),
     [exercises, selectedRoutine],
   );
+  const activeMuscleSequenceSignature = [...getMuscleSequenceContexts(activeOrderExercises)]
+    .sort().join("\n");
   const orderMatchedHistoryTrainings = useMemo(
     () =>
-      filterHistoryByMuscleSequences(historyTrainings, activeOrderExercises),
-    [historyTrainings, activeOrderExercises],
+      filterHistoryByMuscleContexts(
+        historyTrainings,
+        new Set(activeMuscleSequenceSignature.split("\n").filter(Boolean)),
+      ),
+    [historyTrainings, activeMuscleSequenceSignature],
   );
+  const referenceHistoryTrainings = useMemo(
+    () => [...historyTrainings, ...planHistoryTrainings],
+    [historyTrainings, planHistoryTrainings],
+  );
+  const hasCompleteHistory = completeHistoryScope?.routineId === selectedRoutineId &&
+    completeHistoryScope?.planId === selectedHistoryPlanId;
   const historyCompatibleRecentBySet = useMemo(
     () =>
-      computeCompatibleRecentBySet(historyTrainings, {
+      computeCompatibleRecentBySet(referenceHistoryTrainings, {
         branch: historyBranchFilter || "",
+        beforeDate: sessionDate,
+        excludeTrainingId: editingId || "",
       }),
-    [historyTrainings, historyBranchFilter],
+    [referenceHistoryTrainings, historyBranchFilter, sessionDate, editingId],
   );
   const historyBest = useMemo(
     () =>
@@ -1967,12 +2041,13 @@ export default function RegisterTraining({
   const buildExercisesForRoutine = (
     routine,
     training,
-    bestMap = historyBest,
-    bestBySetMap = historyBestBySet,
-    recentBySetMap = historyRecentBySet,
+    _bestMap = historyBest,
+    _bestBySetMap = historyBestBySet,
+    _recentBySetMap = historyRecentBySet,
     seriesTypeMap = historySeriesTypeMap,
     includeExtras = false,
     compatibleRecentBySetMap = historyCompatibleRecentBySet,
+    continuing = false,
   ) => {
     const recordedExercises = collapseRepeatedTrainingRows(
       training?.exercises || [],
@@ -2008,6 +2083,22 @@ export default function RegisterTraining({
       : includeExtras
         ? routineList
         : routineList.filter((ex) => !ex.isExtra);
+    const representedSlots =
+      continuing && trainingList?.length
+        ? new Set(
+            trainingList.map((exercise) => findRoutineSlot(routineList, exercise)),
+          )
+        : null;
+    const lastSavedOrder = representedSlots
+      ? Math.max(0, ...trainingList.map(getExerciseOrder))
+      : 0;
+    const pendingExercises = representedSlots
+      ? routineList.flatMap((exercise, index) =>
+          exercise.isExtra || representedSlots.has(exercise)
+            ? []
+            : [{ ...exercise, plannedOrder: getPlannedExerciseOrder(exercise, index) }],
+        )
+      : [];
     const trainingById = new Map();
     const trainingByPosition = new Map();
     recordedExercises.forEach((ex, exIdx) => {
@@ -2020,11 +2111,11 @@ export default function RegisterTraining({
     });
 
     const safeSeriesTypeMap = seriesTypeMap || new Map();
-    return list.map((ex, idx) => {
+    return [...list, ...pendingExercises].map((ex, idx) => {
       const meta = findExerciseMeta(libraryExercises, ex) || {};
       const routineExercises = routine?.exercises || routineList;
-      const routineSlot =
-        findRoutineSlot(routineExercises, ex) || routineExercises[idx] || ex;
+      const matchedSlot = findRoutineSlot(routineExercises, ex);
+      const routineSlot = matchedSlot || routineExercises[idx] || ex;
       const variants = buildVariantList(routineSlot, libraryExercises);
       const currentCandidate = {
         exerciseId:
@@ -2061,7 +2152,10 @@ export default function RegisterTraining({
           "",
       );
       const setsCount = Number(ex.sets) || 3;
-      const currentOrder = getExerciseOrder(ex, idx);
+      const isPendingExercise = idx >= list.length;
+      const currentOrder = isPendingExercise
+        ? lastSavedOrder + idx - list.length + 1
+        : getExerciseOrder(ex, idx);
       const plannedOrder = getPlannedExerciseOrder(
         ex.plannedOrder ? ex : routineSlot,
         idx,
@@ -2076,12 +2170,13 @@ export default function RegisterTraining({
           ),
         )
         .filter(Boolean);
-      const trainingEx =
-        trainingPositionKeys
-          .map((key) => trainingByPosition.get(key))
-          .find(Boolean) ||
-        trainingById.get(id) ||
-        (nameKey ? trainingById.get(nameKey) : null);
+      const trainingEx = isPendingExercise
+        ? null
+        : trainingPositionKeys
+            .map((key) => trainingByPosition.get(key))
+            .find(Boolean) ||
+          trainingById.get(id) ||
+          (nameKey ? trainingById.get(nameKey) : null);
       const supportsUnilateral = Boolean(
         routineSlot?.supportsUnilateral ||
         routineSlot?.movementMode === "unilateral" ||
@@ -2154,28 +2249,33 @@ export default function RegisterTraining({
           inferredSeriesType ||
           ex.seriesType,
       );
-      const best =
-        localHistoryKeys.map((key) => bestMap.get(key)).find(Boolean) || null;
       const globalBest =
         baseHistoryKeys
           .map((key) => historyGlobalBest.get(key))
           .find(Boolean) || null;
-      const bestBySet =
-        localHistoryKeys.map((key) => bestBySetMap.get(key)).find(Boolean) ||
-        [];
-      const recentBySet =
-        localHistoryKeys.map((key) => recentBySetMap.get(key)).find(Boolean) ||
-        [];
       const compatibleHistoryKeys = getCompatibleExerciseHistoryKeys({
         exerciseId: id,
         name: activeVariant?.name || ex.name,
+        loadType: trainingEx?.loadType || ex.loadType || meta.loadType,
         movementMode,
         ...weightConfig,
       });
       const compatibleRecentBySet =
         compatibleHistoryKeys
           .map((key) => compatibleRecentBySetMap.get(key))
-          .find(Boolean) || recentBySet;
+          .find(Boolean) || [];
+      const hasCompatibleHistory = compatibleHistoryKeys.some((key) =>
+        compatibleRecentBySetMap.has(key),
+      );
+      const replaceHistory = hasCompleteHistory || hasCompatibleHistory || Boolean(training);
+      const bestScope = {
+        routineId: routine?._id || routine?.id || selectedRoutineId,
+        progressScopeId: routine?.progressScopeId || selectedProgressScopeId,
+      };
+      const best = getBestCompatibleReference(compatibleRecentBySet, bestScope);
+      const bestBySet = compatibleRecentBySet.map((entries) =>
+        getBestCompatibleReference([entries], bestScope),
+      );
       const latestReference = getLatestCompatibleReference(
         compatibleRecentBySet,
       );
@@ -2190,46 +2290,63 @@ export default function RegisterTraining({
         .map((key) => historySetupNotes.get(key))
         .find(Boolean);
       const prSummary = best ? formatHistoryLift(best) : "";
-      const sets =
-        (trainingEx?.sets || []).length > 0
-          ? (trainingEx.sets || []).map((s, sIdx) => {
-              const setId = s.id || `${id}-set-${sIdx}`;
+      const savedSets = trainingEx?.sets || [];
+      const savedPlanCount = trainingEx?.plannedSetCount;
+      const setSlots =
+        savedSets.length
+          ? restoreRecordedSetSlots(
+              savedSets,
+              Math.max(savedPlanCount || 0, continuing && matchedSlot ? Number(matchedSlot.sets) || 3 : 0),
+            )
+          : savedSets;
+      const sets = savedSets.length > 0
+          ? setSlots.map((s, sIdx) => {
+              const setId = s?.id || `${id}-set-${sIdx}`;
+              const setType = getRecordedSeriesType(s, s ? trainingEx.seriesType : seriesType);
               const perSet = bestBySet[sIdx];
               const perSetSummary = perSet
                 ? formatHistoryLift(perSet)
-                : s.prSummary || "";
-              const fallbackPrev = `${s.weightKg ?? "--"}kg x ${
-                s.reps ?? "--"
-              } | ${formatShort(training?.date)}`;
+                : hasCompatibleHistory ? "" : s?.prSummary || "";
+              const fallbackPrev = s
+                ? `${formatEntryValue(s)} | ${formatShort(training?.date)}`
+                : "Sin referencia";
               const recentEntries = compatibleRecentBySet[sIdx] || [];
               const previousByIndex = recentEntries.map((slot) => slot?.latest);
               const compareByIndex = recentEntries.map(
                 (slot) => slot?.previous,
               );
-              const seedEntries = Array.isArray(s.entries)
-                ? s.entries
-                : [
-                    {
+              const legacyComplete = s && getCompletedHistorySetEntries(s, trainingEx).length > 0;
+              const seedEntries = !s
+                ? []
+                : s.entries?.length
+                  ? s.entries
+                  : [{
                       id: s.id,
                       previousText: fallbackPrev,
-                      kg: s.weightKg ?? "",
-                      reps: s.reps ?? "",
-                      done: Boolean(s.done),
-                    },
-                  ];
+                      kg: getEntryWeight(s) ?? "",
+                      reps: getEntryReps(s) ?? "",
+                      done: s.done,
+                      completedAt: s.completedAt,
+                    }];
               return {
                 id: setId,
+                seriesType: setType,
                 prSummary: perSetSummary,
                 prBranchLabel: perSet
                   ? getRemoteBranchLabel(perSet.branch, effectiveBranch)
-                  : s.prBranchLabel || "",
+                  : s?.prBranchLabel || "",
                 entries: normalizeEntries({
-                  entries: seedEntries,
-                  seriesType,
+                  entries: seedEntries.map((entry) => ({
+                    ...entry,
+                    done: entry.done ?? s?.done ?? legacyComplete,
+                    userEdited: true,
+                  })),
+                  seriesType: setType,
                   setId,
                   fallbackPrev: buildPrevText(previousByIndex[0], fallbackPrev),
                   previousByIndex,
                   compareByIndex,
+                  replaceHistory,
                 }),
               };
             })
@@ -2249,17 +2366,11 @@ export default function RegisterTraining({
                   : "Sin referencia";
               const defaultKg =
                 seriesType === "serie"
-                  ? (previousByIndex[0]?.weight ??
-                    perSet?.weight ??
-                    best?.weight ??
-                    "")
+                  ? (previousByIndex[0]?.weight ?? "")
                   : "";
               const defaultReps =
                 seriesType === "serie"
-                  ? (previousByIndex[0]?.reps ??
-                    perSet?.reps ??
-                    best?.reps ??
-                    "")
+                  ? (previousByIndex[0]?.reps ?? "")
                   : "";
               return {
                 id: setId,
@@ -2284,21 +2395,19 @@ export default function RegisterTraining({
                   fallbackPrev: buildPrevText(previousByIndex[0], fallbackPrev),
                   previousByIndex,
                   compareByIndex,
+                  replaceHistory,
                 }),
               };
             });
       const headerText = best
-        ? `Aquí: ${best.weight}kg x ${best.reps} | ${formatShort(best.date)}`
+        ? `Aquí: ${formatHistoryLift(best)}`
         : "Sin referencia aquí";
       const globalPrText =
         globalBest &&
-        (!best ||
-          globalBest.weight > best.weight ||
-          (globalBest.weight === best.weight &&
-            globalBest.reps > (best.reps ?? 0)) ||
+        (isBetterHistoryLift(globalBest, best) ||
           normalizeBranch(globalBest.branch) !==
             normalizeBranch(effectiveBranch))
-          ? `Mejor global: ${globalBest.weight}kg x ${globalBest.reps}${
+          ? `Mejor global: ${formatEntryValue(globalBest)}${
               locationDisabled
                 ? ""
                 : ` · ${formatBranchLabel(globalBest.branch)}`
@@ -2306,6 +2415,7 @@ export default function RegisterTraining({
           : "";
       return {
         id,
+        plannedSetCount: savedPlanCount,
         name: activeVariant?.name || ex.name || meta.name || "Ejercicio",
         order: currentOrder,
         plannedOrder,
@@ -2313,7 +2423,7 @@ export default function RegisterTraining({
         orderContext: getOrderContext(
           plannedOrder,
           currentOrder,
-          Boolean(ex.isExtra ?? routineSlot?.isExtra),
+          ex.orderContext === "extra" || Boolean(ex.isExtra ?? routineSlot?.isExtra),
         ),
         prText: headerText,
         globalPrText,
@@ -2343,7 +2453,7 @@ export default function RegisterTraining({
         stabilizerMuscles:
           trainingEx?.stabilizerMuscles || meta.stabilizerMuscles || [],
         equipment: trainingEx?.equipment || meta.equipment || [],
-        loadType: trainingEx?.loadType || meta.loadType || "",
+        loadType: trainingEx?.loadType || ex.loadType || meta.loadType || "",
         ...weightConfig,
         bilateralImplementCount: Math.max(
           1,
@@ -2366,11 +2476,11 @@ export default function RegisterTraining({
 
   const applyHistoryToExercises = (
     list,
-    bestMap = historyBest,
-    bestBySetMap = historyBestBySet,
-    recentBySetMap = historyRecentBySet,
+    _bestMap = historyBest,
+    _bestBySetMap = historyBestBySet,
+    _recentBySetMap = historyRecentBySet,
     seriesTypeMap = historySeriesTypeMap,
-    sourceHistory = orderMatchedHistoryTrainings,
+    sourceHistory = referenceHistoryTrainings,
     compatibleRecentBySetMap = historyCompatibleRecentBySet,
   ) =>
     (list || []).map((ex, idx) => {
@@ -2392,31 +2502,32 @@ export default function RegisterTraining({
       const localHistoryKeys = muscleSequenceHistoryKeys.length
         ? muscleSequenceHistoryKeys
         : baseHistoryKeys;
-      const findLocalKey = (map) =>
-        localHistoryKeys.find((key) => map.has(key));
       const findGlobalKey = (map) =>
         baseHistoryKeys.find((key) => map.has(key));
-      const bestKey = findLocalKey(bestMap);
       const globalBestKey = findGlobalKey(historyGlobalBest);
-      const bestBySetKey = findLocalKey(bestBySetMap);
-      const recentBySetKey = findLocalKey(recentBySetMap);
-      const best = bestMap.get(bestKey);
       const globalBest = historyGlobalBest.get(globalBestKey);
-      const bestBySet = bestBySetMap.get(bestBySetKey) || [];
       const compatibleHistoryKey = getCompatibleExerciseHistoryKeys(ex).find(
         (key) => compatibleRecentBySetMap.has(key),
       );
       const recentBySet =
-        compatibleRecentBySetMap.get(compatibleHistoryKey) ||
-        recentBySetMap.get(recentBySetKey) ||
-        [];
+        compatibleRecentBySetMap.get(compatibleHistoryKey) || [];
+      const hasCompatibleHistory = compatibleHistoryKey !== undefined;
+      const replaceHistory = hasCompleteHistory || hasCompatibleHistory;
+      const bestScope = {
+        routineId: selectedRoutineId,
+        progressScopeId: selectedProgressScopeId,
+      };
+      const best = getBestCompatibleReference(recentBySet, bestScope);
+      const bestBySet = recentBySet.map((entries) =>
+        getBestCompatibleReference([entries], bestScope),
+      );
       const latestReference = getLatestCompatibleReference(recentBySet);
       const referenceSourceText = latestReference
         ? latestReference.routineId &&
           String(latestReference.routineId) !== String(selectedRoutineId || "")
           ? `Plan · ${latestReference.routineName || "otra rutina"}`
           : "Esta rutina"
-        : ex.referenceSourceText || "";
+        : replaceHistory ? "" : ex.referenceSourceText || "";
       const seriesTypeEntry = localHistoryKeys
         .map((key) => seriesTypeMap?.get(key))
         .find(Boolean);
@@ -2429,9 +2540,10 @@ export default function RegisterTraining({
       const latestHistory = shouldReloadInputs
         ? findLatestHistoryExerciseSnapshot(
             sourceHistory,
-            localHistoryKeys,
+            getCompatibleExerciseHistoryKeys(ex),
             movementMode,
             historyBranchFilter,
+            { beforeDate: sessionDate, excludeTrainingId: editingId || "" },
           )
         : null;
       const latestExercise = latestHistory?.exercise || null;
@@ -2454,23 +2566,20 @@ export default function RegisterTraining({
       );
       const prSummary = best
         ? formatHistoryLift(best)
-        : shouldReloadInputs
+        : shouldReloadInputs || replaceHistory
           ? ""
           : ex.prSummary || "";
       const prText = best
-        ? `Aquí: ${best.weight}kg x ${best.reps} | ${formatShort(best.date)}`
-        : !shouldReloadInputs && ex.prText?.startsWith("Aquí:")
+        ? `Aquí: ${formatHistoryLift(best)}`
+        : !shouldReloadInputs && !replaceHistory && ex.prText?.startsWith("Aquí:")
           ? ex.prText
           : "Sin referencia aquí";
       const globalPrText =
         globalBest &&
-        (!best ||
-          globalBest.weight > best.weight ||
-          (globalBest.weight === best.weight &&
-            globalBest.reps > (best.reps ?? 0)) ||
+        (isBetterHistoryLift(globalBest, best) ||
           normalizeBranch(globalBest.branch) !==
             normalizeBranch(effectiveBranch))
-          ? `Mejor global: ${globalBest.weight}kg x ${globalBest.reps}${
+          ? `Mejor global: ${formatEntryValue(globalBest)}${
               locationDisabled
                 ? ""
                 : ` · ${formatBranchLabel(globalBest.branch)}`
@@ -2478,14 +2587,22 @@ export default function RegisterTraining({
           : ex.globalPrText || "";
       const sourceSets =
         shouldReloadInputs && latestExercise?.sets?.length
-          ? latestExercise.sets
+          ? restoreRecordedSetSlots(
+              latestExercise.sets,
+              Number(latestExercise.plannedSetCount) || 0,
+            )
           : ex.sets || [];
-      const sets = sourceSets.map((set, sIdx) => {
+      const sets = sourceSets.map((recordedSet, sIdx) => {
+        const set = recordedSet || {};
+        const setType = getRecordedSeriesType(
+          set,
+          shouldReloadInputs && recordedSet && latestExercise ? latestExercise.seriesType : seriesType,
+        );
         const setId = `${id}-${movementMode}-set-${sIdx}`;
         const perSet = bestBySet[sIdx];
         const perSetSummary = perSet
           ? formatHistoryLift(perSet)
-          : shouldReloadInputs
+          : shouldReloadInputs || replaceHistory
             ? ""
             : set.prSummary || "";
         const recentEntries =
@@ -2510,7 +2627,7 @@ export default function RegisterTraining({
         const seedEntries = shouldReloadInputs
           ? seedEntriesFromHistory({
               setId,
-              seriesType,
+              seriesType: setType,
               sourceEntries,
               sourceDate: latestHistory?.date,
               previousByIndex,
@@ -2531,6 +2648,7 @@ export default function RegisterTraining({
               ];
         return {
           ...set,
+          seriesType: setType,
           id: setId,
           done: false,
           prSummary: perSetSummary,
@@ -2539,11 +2657,12 @@ export default function RegisterTraining({
             : set.prBranchLabel || "",
           entries: normalizeEntries({
             entries: seedEntries,
-            seriesType,
+            seriesType: setType,
             setId,
             fallbackPrev: buildPrevText(previousByIndex[0], fallbackPrev),
             previousByIndex,
             compareByIndex,
+            replaceHistory,
           }),
         };
       });
@@ -2571,7 +2690,7 @@ export default function RegisterTraining({
         barWeightKg: Number(ex.barWeightKg || 0),
         implementCount: Math.max(1, Number(ex.implementCount || 1)),
         prSummary,
-        prWeight: best?.weight ?? ex.prWeight ?? null,
+        prWeight: best?.weight ?? (replaceHistory ? null : ex.prWeight) ?? null,
         prText,
         globalPrText,
         referenceSourceText,
@@ -2606,7 +2725,7 @@ export default function RegisterTraining({
         selectedRoutineId,
         historyBranchFilter,
       ),
-      matchingHistory,
+      referenceHistoryTrainings,
     );
   };
 
@@ -2636,7 +2755,7 @@ export default function RegisterTraining({
       historySeriesTypeMap,
     ).filter(
       (exercise) =>
-        !removedExerciseIdsRef.current.has(String(exercise.id || "")),
+        !isRemovedRoutineExercise(exercise, removedExerciseIdsRef.current),
     );
     if (!routineTemplate.length) {
       return {
@@ -2675,10 +2794,9 @@ export default function RegisterTraining({
         routine?.exercises || [],
         template,
       );
-      const mergedSets = mergeSetsToRoutineCount(
-        match.sets || [],
-        template.sets || [],
-      );
+      const mergedSets = match.setsRemovedForSession
+        ? match.sets
+        : mergeSetsToRoutineCount(match.sets || [], template.sets || []);
       if ((match.sets || []).length !== mergedSets.length) resized += 1;
       const nextPlannedOrder = template.plannedOrder || idx + 1;
       if (getPlannedExerciseOrder(match) !== nextPlannedOrder) reordered += 1;
@@ -2940,21 +3058,7 @@ export default function RegisterTraining({
       pendingTarget.exerciseId,
     );
     if (!destination) return;
-    const destinationExercise = exercisesRef.current.find(
-      (exercise) =>
-        String(exercise.id) === String(destination.exerciseId || ""),
-    );
-    const destinationSetIndex =
-      destination.type === "set"
-        ? (destinationExercise?.sets || []).findIndex(
-            (set) => String(set.id) === String(destination.setId),
-          )
-        : -1;
-    updateAutoFlowPrompt({
-      ...destination,
-      exerciseName: destinationExercise?.name || "Siguiente ejercicio",
-      setNumber: destinationSetIndex >= 0 ? destinationSetIndex + 1 : null,
-    });
+    updateAutoFlowPrompt(destination);
     setRestTimerOpen(true);
     setRestTimerMinimized(false);
   };
@@ -2995,9 +3099,8 @@ export default function RegisterTraining({
     });
   };
 
-  const handleConfirmAutoFlowAdvance = () => {
-    const destination = autoFlowPromptRef.current;
-    if (!destination) return;
+  const handleConfirmAutoFlowAdvance = (destination) => {
+    if (!autoFlowTargetRef.current || !destination) return;
     updateAutoFlowPrompt(null);
     updateAutoFlowTarget(null);
     setRestTimerOpen(false);
@@ -3006,35 +3109,15 @@ export default function RegisterTraining({
     setRestRemainingSeconds(restDurationSeconds);
     setRestDeadlineMs(null);
 
-    if (destination.type === "complete") {
-      toast.success("Todas las series de la rutina estan completas.");
-      return;
+    beginFlowDestination(destination);
+    if (isAdmin) {
+      const messages = {
+        complete: "Todas las series de la rutina están completas.",
+        exercise: "Siguiente ejercicio preparado.",
+        set: "Siguiente serie iniciada.",
+      };
+      toast.success(messages[destination.type]);
     }
-
-    beginFlowDestination(destination);
-    toast.success(
-      destination.type === "exercise"
-        ? "Siguiente ejercicio preparado."
-        : "Siguiente serie iniciada.",
-    );
-  };
-
-  const handleBeginNextSeries = () => {
-    const pendingTarget = autoFlowTargetRef.current;
-    if (!pendingTarget) return;
-    const destination = findAutoFlowDestination(
-      exercisesRef.current,
-      pendingTarget.exerciseId,
-    );
-    updateAutoFlowPrompt(null);
-    updateAutoFlowTarget(null);
-    setRestTimerOpen(false);
-    setRestTimerMinimized(true);
-    setRestTimerStarted(false);
-    setRestRemainingSeconds(restDurationSeconds);
-    setRestDeadlineMs(null);
-    if (!destination || destination.type === "complete") return;
-    beginFlowDestination(destination);
   };
 
   const loadTrainingForDate = async (
@@ -3069,7 +3152,7 @@ export default function RegisterTraining({
         to: date,
         limit: 1,
         fields:
-          "date,routineId,routineName,progressScopeId,orderSignature,branch,durationSeconds,timeEvents,exerciseDurations,exercises.exerciseId,exercises.exerciseName,exercises.muscleGroup,exercises.order,exercises.plannedOrder,exercises.actualOrder,exercises.orderContext,exercises.movementMode,exercises.seriesType,exercises.setupNote,exercises.weightBasis,exercises.barWeightKg,exercises.implementCount,exercises.sets.seriesType,exercises.sets.weightKg,exercises.sets.reps,exercises.sets.done,exercises.sets.entries.weightKg,exercises.sets.entries.reps,exercises.sets.entries.done,exercises.sets.entries.completedAt,exercises.sets.entries.previousText",
+          "date,routineId,routineName,updatedAt,progressScopeId,orderSignature,branch,durationSeconds,timeEvents,exerciseDurations,exercises.exerciseId,exercises.exerciseName,exercises.muscleGroup,exercises.order,exercises.plannedOrder,exercises.actualOrder,exercises.orderContext,exercises.movementMode,exercises.seriesType,exercises.plannedSetCount,exercises.setupNote,exercises.loadType,exercises.weightBasis,exercises.barWeightKg,exercises.implementCount,exercises.sets.order,exercises.sets.seriesType,exercises.sets.weightKg,exercises.sets.reps,exercises.sets.done,exercises.sets.entries.weightKg,exercises.sets.entries.reps,exercises.sets.entries.done,exercises.sets.entries.completedAt,exercises.sets.entries.previousText",
         meta: false,
         routineId: routine.id,
       });
@@ -3149,7 +3232,7 @@ export default function RegisterTraining({
     }
   };
 
-  const loadTrainingById = async (id, { readOnly = false } = {}) => {
+  const loadTrainingById = async (id, { readOnly = false, preserveOnFailure = false } = {}) => {
     if (!id) return;
     const requestId = routineLoadRequestRef.current + 1;
     routineLoadRequestRef.current = requestId;
@@ -3162,7 +3245,13 @@ export default function RegisterTraining({
         allRoutineOptions.find((r) => r.id === routineId) ||
         allRoutineOptions[0];
       if (!routine) throw new Error("No hay una rutina asociada al registro.");
+      historyEditRef.current = {
+        requestId: createTrainingRequestId(),
+        expectedUpdatedAt: training.updatedAt || null,
+      };
+      setHistoryWriteConflict(false);
       const branch = normalizeBranch(training.branch || routine.location);
+      setCompletionPageOpen(false);
       setSelectedBranch(branch);
       setSessionDate(training.date);
       setSelectedRoutineId(routine.id);
@@ -3186,6 +3275,9 @@ export default function RegisterTraining({
       loadedHistoryRoutineRef.current = routine.id;
       setHistoryTrainings(hist);
       setPlanHistoryTrainings(historyResult.planHistory);
+      setCompleteHistoryScope(historyResult.complete
+        ? { routineId: routine.id, planId: historyResult.historyPlanId }
+        : null);
       const matchingHist = filterHistoryByOrderSignature(
         hist,
         getTrainingOrderSignature(training),
@@ -3203,20 +3295,25 @@ export default function RegisterTraining({
       );
       const compatibleRecentMap = computeCompatibleRecentBySet(
         [...hist, ...historyResult.planHistory],
-        { branch },
+        { branch, beforeDate: training.date, excludeTrainingId: training._id || id },
       );
-      setExercises(
-        buildExercisesForRoutine(
-          routine.raw,
-          training,
-          bestMap,
-          bestBySetMap,
-          recentBySetMap,
-          seriesTypeMap,
-          false,
-          compatibleRecentMap,
-        ),
+      const loadedExercises = buildExercisesForRoutine(
+        routine.raw,
+        training,
+        bestMap,
+        bestBySetMap,
+        recentBySetMap,
+        seriesTypeMap,
+        false,
+        compatibleRecentMap,
       );
+      clearRemovalUndo();
+      historyEditRef.current.plannedSetCount = training.plannedSetCount;
+      historyEditRef.current.visibleSetCount = loadedExercises.reduce(
+        (count, exercise) => count + exercise.sets.length,
+        0,
+      );
+      setExercises(loadedExercises);
       if (training.durationSeconds)
         setDurationSeconds(training.durationSeconds);
       const loadedEvents = normalizeTimeEvents(training.timeEvents);
@@ -3228,6 +3325,10 @@ export default function RegisterTraining({
     } catch (e) {
       if (requestId !== routineLoadRequestRef.current) return;
       if (e?.status === 401) return;
+      if (preserveOnFailure) {
+        toast.error("No se pudo cargar la versión guardada. Tus cambios siguen en pantalla.");
+        return;
+      }
       console.warn("No se pudo cargar el entrenamiento a editar", e);
       if (typeof localStorage !== "undefined")
         localStorage.removeItem("edit_training_id");
@@ -3287,40 +3388,37 @@ export default function RegisterTraining({
     try {
       let resp;
       try {
-        resp = await api.getTrainings({
+        resp = await loadAllTrainingHistory(api.getTrainings, {
           athleteId: dataOwnerId,
-          limit: 200,
           fields:
-            "date,routineId,routineName,trainingPlanId,trainingPlanSlotId,progressScopeId,orderSignature,branch,exercises.exerciseId,exercises.exerciseName,exercises.muscleGroup,exercises.order,exercises.plannedOrder,exercises.actualOrder,exercises.orderContext,exercises.movementMode,exercises.seriesType,exercises.setupNote,exercises.weightBasis,exercises.barWeightKg,exercises.implementCount,exercises.sets.seriesType,exercises.sets.weightKg,exercises.sets.reps,exercises.sets.entries.weightKg,exercises.sets.entries.reps,exercises.sets.entries.done,exercises.sets.entries.completedAt,exercises.sets.entries.previousText",
+            "date,routineId,routineName,trainingPlanId,trainingPlanSlotId,progressScopeId,orderSignature,branch,exercises.exerciseId,exercises.exerciseName,exercises.muscleGroup,exercises.order,exercises.plannedOrder,exercises.actualOrder,exercises.orderContext,exercises.movementMode,exercises.seriesType,exercises.plannedSetCount,exercises.setupNote,exercises.loadType,exercises.weightBasis,exercises.barWeightKg,exercises.implementCount,exercises.sets.order,exercises.sets.seriesType,exercises.sets.weightKg,exercises.sets.reps,exercises.sets.done,exercises.sets.entries.weightKg,exercises.sets.entries.reps,exercises.sets.entries.done,exercises.sets.entries.completedAt,exercises.sets.entries.previousText",
           progressScopeId,
           includeTrainingPlanId: historyPlanId,
-          meta: false,
         });
       } catch (projectionError) {
         console.warn(
           "No se pudo cargar historial optimizado, intentando historial completo",
           projectionError,
         );
-        resp = await api.getTrainings({
+        resp = await loadAllTrainingHistory(api.getTrainings, {
           athleteId: dataOwnerId,
-          limit: 200,
           fields:
             "date,routineId,routineName,trainingPlanId,trainingPlanSlotId,progressScopeId,orderSignature,branch,exercises",
           progressScopeId,
           includeTrainingPlanId: historyPlanId,
-          meta: false,
         });
       }
-      const list = Array.isArray(resp) ? resp : resp?.items || [];
-      const result = splitHistory(list);
+      const result = { ...splitHistory(resp), complete: true };
       if (commit) {
         loadedHistoryRoutineRef.current = _routineId;
         setHistoryTrainings(result.routineHistory);
         setPlanHistoryTrainings(result.planHistory);
+        setCompleteHistoryScope({ routineId: _routineId, planId: historyPlanId });
       }
       return result;
     } catch (e) {
       console.warn("No se pudo cargar historial general", e);
+      if (commit) setCompleteHistoryScope(null);
       if (Array.isArray(trainings) && trainings.length) {
         const result = splitHistory(trainings);
         if (commit) {
@@ -3333,6 +3431,7 @@ export default function RegisterTraining({
       if (commit) {
         loadedHistoryRoutineRef.current = _routineId;
         setHistoryTrainings([]);
+        setCompleteHistoryScope(null);
         setPlanHistoryTrainings([]);
       }
       return { routineHistory: [], planHistory: [], historyPlanId };
@@ -3385,6 +3484,7 @@ export default function RegisterTraining({
       setSelectedRoutine(null);
       setExercises([]);
       setHistoryTrainings([]);
+      setCompleteHistoryScope(null);
       setPlanHistoryTrainings([]);
       setDurationSeconds(0);
       setIsRunning(false);
@@ -3524,15 +3624,13 @@ export default function RegisterTraining({
     if (!isCurrent || !routine) return;
 
     if (intent.startStandalone) {
-      const snapshot = selectLatestTrainingSnapshot(
+      const snapshot = selectTrainingDraftForOwner(
         localStorage.getItem(SNAPSHOT_KEY),
         remoteDraftSnapshot,
+        { user: authUser, athlete: coachAthlete, ownerId: draftOwnerId },
       );
       const hasResumableDraft =
-        canAccessActiveTraining(snapshot, authUser, coachAthlete) &&
-        (!snapshot.ownerId ||
-          !dataOwnerId ||
-          String(snapshot.ownerId) === String(dataOwnerId)) &&
+        snapshot &&
         allRoutineOptions.some(
           (option) => option.id === snapshot.selectedRoutineId,
         );
@@ -3555,7 +3653,7 @@ export default function RegisterTraining({
     authUser,
     branchReady,
     coachAthlete,
-    dataOwnerId,
+    draftOwnerId,
     isEditing,
     loadingTraining,
     remoteDraftLookupComplete,
@@ -3565,6 +3663,10 @@ export default function RegisterTraining({
 
   useEffect(() => {
     let active = true;
+    if (remoteDraftVersionRef.current.ownerId !== draftOwnerId) {
+      remoteDraftVersionRef.current = { ownerId: draftOwnerId, updatedAt: null, conflict: false };
+    }
+    const draftVersion = remoteDraftVersionRef.current;
     const lookupEpoch = remoteDraftEpochRef.current;
     const fallbackTimer = window.setTimeout(() => {
       if (active && lookupEpoch === remoteDraftEpochRef.current) {
@@ -3582,11 +3684,15 @@ export default function RegisterTraining({
       };
     }
 
-    api
+    const lookup = api
       .getActiveTrainingDraft(draftOwnerId)
-      .then((response) => {
+      .then(async (response) => {
         if (!active || lookupEpoch !== remoteDraftEpochRef.current) return;
-        const remoteSnapshot = parseTrainingSnapshot(response?.draft?.snapshot);
+        const receivedSnapshot = parseTrainingSnapshot(response?.draft?.snapshot);
+        const updatedAt = response?.draft?.updatedAt || null;
+        const remoteSnapshot = receivedSnapshot
+          ? { ...receivedSnapshot, remoteDraftUpdatedAt: updatedAt }
+          : null;
         const cancelledDraft = parseTrainingSnapshot(
           localStorage.getItem(CANCELLED_REMOTE_DRAFT_KEY),
         );
@@ -3594,10 +3700,28 @@ export default function RegisterTraining({
           remoteSnapshot,
           cancelledDraft,
           draftOwnerId,
+          updatedAt,
         );
+        const localDraft = readActiveTrainingSnapshot();
+        if (
+          !shouldDiscardRemote &&
+          remoteSnapshot &&
+          localDraft?.trainingRequestId === trainingRequestIdRef.current &&
+          String(localDraft.ownerId || draftOwnerId) === draftOwnerId &&
+          localDraft.remoteDraftUpdatedAt !== undefined &&
+          localDraft.remoteDraftUpdatedAt !== updatedAt
+        ) {
+          draftVersion.conflict = true;
+          setDraftSyncStatus("conflict");
+        } else if (!draftVersion.conflict) {
+          draftVersion.updatedAt = updatedAt;
+        }
         if (shouldDiscardRemote) {
           setRemoteDraftSnapshot(null);
-          api.deleteActiveTrainingDraft(draftOwnerId).catch(() => {});
+          await api
+            .deleteActiveTrainingDraft(draftOwnerId, remoteSnapshot.trainingRequestId, updatedAt)
+            .then(() => { if (!draftVersion.conflict) draftVersion.updatedAt = null; })
+            .catch(() => {});
         } else {
           setRemoteDraftSnapshot(remoteSnapshot);
         }
@@ -3608,6 +3732,7 @@ export default function RegisterTraining({
         setRemoteDraftLookupComplete(true);
       })
       .finally(() => window.clearTimeout(fallbackTimer));
+    remoteDraftOperationRef.current = lookup;
 
     return () => {
       active = false;
@@ -3620,20 +3745,38 @@ export default function RegisterTraining({
   useEffect(() => {
     if (discardedTrainingRef.current) return;
     if (!allRoutineOptions.length) return;
-    if (isEditing) return;
+    if (isEditing || loadingTraining) return;
     if (selectedRoutineId) return;
     if (!remoteDraftLookupComplete) return;
     if (typeof localStorage === "undefined") return;
     const raw = localStorage.getItem(SNAPSHOT_KEY);
     try {
       const localSnapshot = parseTrainingSnapshot(raw);
-      const snap = selectLatestTrainingSnapshot(
-        localSnapshot,
-        remoteDraftSnapshot,
-      );
+      if (
+        localStorage.getItem("edit_training_id") ||
+        localStorage.getItem("view_training_id")
+      ) return;
+      const scope = { user: authUser, athlete: coachAthlete, ownerId: draftOwnerId };
+      const confirmedDraft = selectTrainingDraftForOwner(confirmedAccountDraftRef.current, null, scope);
+      const localDraft = selectTrainingDraftForOwner(localSnapshot, null, scope);
+      const remoteVersion = remoteDraftVersionRef.current;
+      const hasDivergentCopies = !confirmedDraft && localDraft && remoteDraftSnapshot &&
+        localDraft.remoteDraftUpdatedAt !== undefined &&
+        localDraft.remoteDraftUpdatedAt !== remoteVersion.updatedAt;
+      const snap = confirmedDraft || (hasDivergentCopies
+        ? localDraft
+        : selectTrainingDraftForOwner(localDraft, remoteDraftSnapshot, scope));
       if (!snap) {
         if (raw && !localSnapshot) localStorage.removeItem(SNAPSHOT_KEY);
         return;
+      }
+      if (snap === localDraft && localDraft.remoteDraftUpdatedAt !== undefined) {
+        remoteVersion.updatedAt = localDraft.remoteDraftUpdatedAt;
+      }
+      if (hasDivergentCopies) {
+        remoteVersion.updatedAt = localDraft.remoteDraftUpdatedAt;
+        remoteVersion.conflict = true;
+        setDraftSyncStatus("conflict");
       }
       if (
         remoteDraftSnapshot &&
@@ -3644,32 +3787,16 @@ export default function RegisterTraining({
         setDraftSyncStatus("saved");
         toast.success("Entrenamiento recuperado desde tu cuenta.");
       }
-      if (!snap?.selectedRoutineId) return;
-      if (!canAccessActiveTraining(snap, authUser, coachAthlete)) {
-        toast.error("Este entrenamiento fue iniciado por otro usuario.");
-        return;
-      }
-      if (
-        snap.ownerId &&
-        dataOwnerId &&
-        String(snap.ownerId) !== String(dataOwnerId)
-      ) {
-        toast.error(
-          `Este entrenamiento pertenece a ${snap.athleteName || "otro atleta"}.`,
-        );
-        return;
-      }
-      const snapshotElapsed = Number(snap.durationSeconds ?? snap.elapsed ?? 0);
-      if (!snap.hasStarted && !snap.isRunning && snapshotElapsed <= 0) {
-        localStorage.removeItem(SNAPSHOT_KEY);
-        return;
-      }
       const routine = allRoutineOptions.find(
         (r) => r.id === snap.selectedRoutineId,
       );
       if (!routine) return;
+      clearRemovalUndo();
+      confirmedAccountDraftRef.current = null;
       trainingRequestIdRef.current =
         snap.trainingRequestId || createTrainingRequestId();
+      submittedTrainingRequestRef.current = snap.submittedTrainingRequestId || "";
+      replacementTrainingRef.current = snap.replacementTraining || null;
       const now = Date.now();
       const baseSeconds =
         Number(snap.durationSeconds ?? snap.elapsed ?? 0) || 0;
@@ -3688,37 +3815,29 @@ export default function RegisterTraining({
                 ? []
                 : [createTimeEvent("session_pause", null, now)]),
             ];
-      const restoredRestDuration = Math.max(
-        1,
-        Number(snap.restDurationSeconds) || 120,
-      );
-      const restoredRestDeadline = Number(snap.restDeadlineMs) || null;
-      const restoredAutoFlowEnabled = autoFlowEnabledRef.current;
+      const rest = restoreRestTimer(snap, now);
+      const restoredAutoFlowEnabled = typeof snap.autoFlowEnabled === "boolean"
+        ? snap.autoFlowEnabled
+        : readRestTimingPreference();
       const restoredAutoFlowTarget =
         restoredAutoFlowEnabled && snap.autoFlowTarget
           ? snap.autoFlowTarget
           : null;
-      const shouldResumeRest = Boolean(
-        snap.restTimerRunning &&
-        snap.isRunning &&
-        restoredRestDeadline &&
-        restoredRestDeadline > now,
-      );
       const restWasOpen = hasOpenRestInterval(fallbackEvents);
       const restoredTimeEvents =
-        restWasOpen && !shouldResumeRest
+        restWasOpen && !rest.running
           ? normalizeTimeEvents([
               ...fallbackEvents,
               createTimeEvent(
                 "rest_end",
                 null,
-                restoredRestDeadline && restoredRestDeadline <= now
-                  ? restoredRestDeadline
+                rest.deadlineMs && rest.deadlineMs <= now
+                  ? rest.deadlineMs
                   : now,
               ),
             ])
           : fallbackEvents;
-      restEventOpenRef.current = shouldResumeRest && restWasOpen;
+      restEventOpenRef.current = rest.running && restWasOpen;
       setSelectedBranch(
         normalizeBranch(snap.selectedBranch || routine.location),
       );
@@ -3742,34 +3861,27 @@ export default function RegisterTraining({
       setHasStarted(
         Boolean(snap.hasStarted) || Boolean(snap.isRunning) || totalSeconds > 0,
       );
-      if (snap.hasStarted || snap.isRunning || totalSeconds > 0) {
-        setSetupStarted(true);
-      }
-      setRestDurationSeconds(restoredRestDuration);
-      setRestMinutesInput(Math.max(1, restoredRestDuration / 60));
+      setSetupStarted(true);
+      setCompletionPageOpen(Boolean(snap.completionPageOpen));
+      resumedAfterCompletionRef.current = Boolean(snap.resumedAfterCompletion);
+      setAutoRestDurationSeconds(normalizeAutoRestDuration(
+        snap.autoRestDurationSeconds ?? snap.restDurationSeconds,
+      ));
+      setRestDurationSeconds(rest.durationSeconds);
+      setRestMinutesInput(Math.max(1, rest.durationSeconds / 60));
       setAutoFlowEnabled(restoredAutoFlowEnabled);
       autoFlowEnabledRef.current = restoredAutoFlowEnabled;
       updateAutoFlowPrompt(null);
       updateAutoFlowTarget(restoredAutoFlowTarget);
-      setRestTimerStarted(Boolean(snap.restTimerStarted));
-      setRestTimerRunning(shouldResumeRest);
-      setRestDeadlineMs(shouldResumeRest ? restoredRestDeadline : null);
-      setRestRemainingSeconds(
-        shouldResumeRest
-          ? Math.max(1, Math.ceil((restoredRestDeadline - now) / 1000))
-          : Math.max(
-              0,
-              restoredAutoFlowTarget &&
-                restoredRestDeadline &&
-                restoredRestDeadline <= now
-                ? 0
-                : Number(snap.restRemainingSeconds) || restoredRestDuration,
-            ),
-      );
+      setRestTimerStarted(rest.started);
+      setRestTimerRunning(rest.running);
+      setRestDeadlineMs(rest.running ? rest.deadlineMs : null);
+      setRestRemainingSeconds(rest.remainingSeconds);
       if (Array.isArray(snap.exercises)) {
         const restoredExercises = snap.exercises.map((ex) => {
           const seriesType = normalizeSeriesType(ex.seriesType);
           const sets = (ex.sets || []).map((set, idx) => {
+            const setType = getRecordedSeriesType(set, seriesType);
             const setId = set.id || `${ex.id}-set-${idx}`;
             const fallbackPrev =
               set.entries?.[0]?.previousText ||
@@ -3789,10 +3901,11 @@ export default function RegisterTraining({
                   ];
             return {
               ...set,
+              seriesType: setType,
               id: setId,
               entries: normalizeEntries({
                 entries: seedEntries,
-                seriesType,
+                seriesType: setType,
                 setId,
                 fallbackPrev,
                 compareByIndex: (set.entries || []).map((entry) => ({
@@ -3845,11 +3958,7 @@ export default function RegisterTraining({
         exercisesRef.current = nextExercises;
         setExercises(nextExercises);
 
-        if (
-          restoredAutoFlowTarget &&
-          restoredRestDeadline &&
-          restoredRestDeadline <= now
-        ) {
+        if (restoredAutoFlowTarget && rest.started && rest.remainingSeconds === 0) {
           window.setTimeout(() => completeAutoFlowRef.current?.(), 0);
         }
 
@@ -3881,15 +3990,17 @@ export default function RegisterTraining({
     authUser,
     coachAthlete,
     dataOwnerId,
+    draftOwnerId,
     remoteDraftLookupComplete,
     remoteDraftSnapshot,
     isAdmin,
     isEditing,
+    loadingTraining,
     selectedRoutineId,
   ]);
 
   useEffect(() => {
-    if (!historyTrainings.length) return;
+    if (!referenceHistoryTrainings.length && !hasCompleteHistory) return;
     if (!exercises.length) return;
     setExercises((prev) =>
       applyHistoryToExercisesRef.current(
@@ -3900,7 +4011,9 @@ export default function RegisterTraining({
       ),
     );
   }, [
-    historyTrainings,
+    referenceHistoryTrainings,
+    historyCompatibleRecentBySet,
+    hasCompleteHistory,
     historyBest,
     historyGlobalBest,
     historyBestBySet,
@@ -3920,12 +4033,10 @@ export default function RegisterTraining({
 
   const persistTrainingSnapshot = useCallback(() => {
     if (discardedTrainingRef.current) return;
+    if (confirmedAccountDraftRef.current) return;
+    if (isEditing || isHistoryReadOnly) return;
     if (typeof localStorage === "undefined") return;
-    if (!selectedRoutineId) return;
-    if (!setupStarted) {
-      localStorage.removeItem(SNAPSHOT_KEY);
-      return;
-    }
+    if (!selectedRoutineId || !setupStarted) return;
     try {
       const now = Date.now();
       if (!trainingRequestIdRef.current) {
@@ -3939,6 +4050,9 @@ export default function RegisterTraining({
         startedById: getUserId(authUser),
         startedByName: authUser?.name || authUser?.email || "",
         trainingRequestId: trainingRequestIdRef.current,
+        submittedTrainingRequestId: submittedTrainingRequestRef.current,
+        remoteDraftUpdatedAt: remoteDraftVersionRef.current.updatedAt,
+        replacementTraining: replacementTrainingRef.current,
         selectedRoutineId,
         selectedRoutine,
         selectedBranch,
@@ -3946,11 +4060,15 @@ export default function RegisterTraining({
         sessionDate,
         durationSeconds: liveDurationSeconds,
         elapsed: liveDurationSeconds,
+        setupStarted,
+        completionPageOpen,
+        resumedAfterCompletion: resumedAfterCompletionRef.current,
         isRunning,
         hasStarted,
         activeExerciseId,
         lastUpdate: now,
         timeEvents,
+        autoRestDurationSeconds,
         restTimerRunning,
         restTimerStarted,
         restDurationSeconds,
@@ -3976,10 +4094,14 @@ export default function RegisterTraining({
     selectedPlanContext,
     sessionDate,
     setupStarted,
+    completionPageOpen,
+    isEditing,
+    isHistoryReadOnly,
     isRunning,
     hasStarted,
     activeExerciseId,
     timeEvents,
+    autoRestDurationSeconds,
     restTimerRunning,
     restTimerStarted,
     restDurationSeconds,
@@ -4003,8 +4125,18 @@ export default function RegisterTraining({
   const syncRemoteTrainingDraft = useCallback(
     async ({ force = false } = {}) => {
       if (!draftOwnerId || authUser?.isDemo) return;
+      const pendingEpoch = remoteDraftEpochRef.current;
+      await remoteDraftOperationRef.current;
+      if (pendingEpoch !== remoteDraftEpochRef.current) return;
+      if (remoteDraftVersionRef.current.ownerId !== draftOwnerId) return;
       const snapshot = persistTrainingSnapshotRef.current?.();
       if (!snapshot?.selectedRoutineId || !snapshot?.trainingRequestId) return;
+      const remoteVersion = remoteDraftVersionRef.current;
+      if (remoteVersion.conflict) {
+        setDraftSyncStatus("conflict");
+        return;
+      }
+      if (finalizingRef.current) return;
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         setDraftSyncStatus("offline");
         return;
@@ -4016,19 +4148,31 @@ export default function RegisterTraining({
       remoteDraftSyncingRef.current = true;
       setDraftSyncStatus("saving");
       try {
-        await api.saveActiveTrainingDraft({
+        const response = await api.saveActiveTrainingDraft({
           ownerId: draftOwnerId,
           snapshot,
+          expectedUpdatedAt: remoteVersion.updatedAt,
         });
+        const updatedAt = response?.draft?.updatedAt || null;
+        if (remoteVersion.ownerId !== remoteDraftVersionRef.current.ownerId) return;
         if (syncEpoch !== remoteDraftEpochRef.current) {
-          await api.deleteActiveTrainingDraft(draftOwnerId).catch(() => {});
+          await api
+            .deleteActiveTrainingDraft(draftOwnerId, snapshot.trainingRequestId, updatedAt)
+            .catch(() => {});
           return;
         }
+        remoteVersion.updatedAt = updatedAt;
+        persistTrainingSnapshotRef.current?.();
         lastRemoteDraftSyncRef.current = Date.now();
         setRemoteDraftSnapshot(snapshot);
         setDraftSyncStatus("saved");
-      } catch {
-        if (syncEpoch !== remoteDraftEpochRef.current) return;
+      } catch (error) {
+        if (syncEpoch !== remoteDraftEpochRef.current || remoteVersion !== remoteDraftVersionRef.current) return;
+        if (error?.code === "STALE_TRAINING_DRAFT") {
+          remoteVersion.conflict = true;
+          setDraftSyncStatus("conflict");
+          return;
+        }
         setDraftSyncStatus(
           typeof navigator !== "undefined" && navigator.onLine === false
             ? "offline"
@@ -4045,11 +4189,22 @@ export default function RegisterTraining({
     remoteDraftEpochRef.current += 1;
     setRemoteDraftSnapshot(null);
     lastRemoteDraftSyncRef.current = 0;
+    const remoteVersion = remoteDraftVersionRef.current;
+    remoteDraftVersionRef.current = { ownerId: draftOwnerId, updatedAt: null, conflict: remoteVersion.conflict };
+    if (remoteVersion.conflict) {
+      setDraftSyncStatus("idle");
+      return;
+    }
     const localSnapshot =
       typeof localStorage !== "undefined"
         ? parseTrainingSnapshot(readActiveTrainingSnapshot())
         : null;
-    const cancelledSnapshot = localSnapshot || remoteDraftSnapshot;
+    const cancelledSnapshot = [localSnapshot, remoteDraftSnapshot].find(
+      (snapshot) =>
+        snapshot &&
+        canAccessActiveTraining(snapshot, authUser, coachAthlete) &&
+        String(snapshot.ownerId || draftOwnerId) === draftOwnerId,
+    );
     const cancelledRequestId =
       trainingRequestIdRef.current || cancelledSnapshot?.trainingRequestId;
     const cancelledRoutineId =
@@ -4067,16 +4222,17 @@ export default function RegisterTraining({
           selectedRoutineId: cancelledRoutineId,
           trainingRequestId: cancelledRequestId,
           ownerId: draftOwnerId,
+          remoteDraftUpdatedAt: remoteVersion.updatedAt,
           lastUpdate: Date.now(),
         }),
       );
     }
-    if (!draftOwnerId || authUser?.isDemo) {
+    if (!draftOwnerId || !cancelledRequestId || authUser?.isDemo) {
       setDraftSyncStatus("idle");
       return;
     }
-    api
-      .deleteActiveTrainingDraft(draftOwnerId)
+    const deletion = api
+      .deleteActiveTrainingDraft(draftOwnerId, cancelledRequestId, remoteVersion.updatedAt)
       .then(() => {
         setDraftSyncStatus("idle");
       })
@@ -4087,7 +4243,14 @@ export default function RegisterTraining({
             : "error",
         );
       });
-  }, [authUser?.isDemo, draftOwnerId, remoteDraftSnapshot, selectedRoutineId]);
+    remoteDraftOperationRef.current = deletion;
+  }, [
+    authUser,
+    coachAthlete,
+    draftOwnerId,
+    remoteDraftSnapshot,
+    selectedRoutineId,
+  ]);
 
   useEffect(() => {
     if (!setupStarted || !selectedRoutineId || isEditing || isHistoryReadOnly)
@@ -4320,7 +4483,7 @@ export default function RegisterTraining({
 
   const handleStartRestTimer = (
     minutes = restMinutesInput,
-    { minimized = false, origin, restType = "between_sets" } = {},
+    { minimized = false, origin, restType = "between_sets", recordRest = isRunning } = {},
   ) => {
     const parsedMinutes = Math.max(1, Number(minutes) || 1);
     const seconds = parsedMinutes * 60;
@@ -4334,12 +4497,12 @@ export default function RegisterTraining({
     const nextDeadline = now + seconds * 1000;
     const wasResting = restEventOpenRef.current;
     if (origin) updateAutoFlowTarget(origin);
-    restEventOpenRef.current = isRunning;
-    if (wasResting || isRunning) {
+    restEventOpenRef.current = recordRest;
+    if (wasResting || recordRest) {
       setTimeEvents((prev) => [
         ...prev,
         ...(wasResting ? [createTimeEvent("rest_end", null, now)] : []),
-        ...(isRunning
+        ...(recordRest
           ? [
               createTimeEvent(
                 "rest_start",
@@ -4362,6 +4525,7 @@ export default function RegisterTraining({
   };
 
   const handleAutoFlowToggle = (enabled) => {
+    if (enabled === autoFlowEnabledRef.current) return;
     setAutoFlowEnabled(enabled);
     autoFlowEnabledRef.current = enabled;
     localStorage.setItem(REST_TIMING_PREFERENCE_KEY, String(enabled));
@@ -4384,20 +4548,10 @@ export default function RegisterTraining({
       updateAutoFlowPrompt(null);
       restVibratedRef.current = false;
     }
-    toast.success(
-      enabled
-        ? "Tiempos de descanso activados."
-        : "Tiempos de descanso desactivados.",
-    );
   };
 
   const handleAutoFlowDurationChange = (seconds) => {
-    const safeSeconds = [120, 180, 240, 300].includes(Number(seconds))
-      ? Number(seconds)
-      : 120;
-    setRestDurationSeconds(safeSeconds);
-    setRestMinutesInput(safeSeconds / 60);
-    if (!restTimerRunning) setRestRemainingSeconds(safeSeconds);
+    setAutoRestDurationSeconds(normalizeAutoRestDuration(seconds));
   };
 
   const handleToggleRestTimer = () => {
@@ -4503,6 +4657,12 @@ export default function RegisterTraining({
       seriesTypeMap,
       compatibleRecentBySetMap,
     } = pending;
+    replacementTrainingRef.current = {
+      id: training._id || training.id,
+      updatedAt: training.updatedAt || null,
+      date: training.date,
+      routineId: routine.id,
+    };
     setExercises(
       buildExercisesForRoutine(
         routine.raw,
@@ -4513,6 +4673,7 @@ export default function RegisterTraining({
         seriesTypeMap,
         false,
         compatibleRecentBySetMap,
+        continueExisting,
       ),
     );
     if (continueExisting) {
@@ -4535,12 +4696,14 @@ export default function RegisterTraining({
   const handleCloseSameDayWarning = () => {
     routineLoadRequestRef.current += 1;
     loadedHistoryRoutineRef.current = "";
+    replacementTrainingRef.current = null;
     setPendingSameDayTraining(null);
     setPendingPlanRoutineId("");
     setSelectedRoutineId(null);
     setSelectedRoutine(null);
     setSelectedPlanContext(null);
     setHistoryTrainings([]);
+    setCompleteHistoryScope(null);
     setPlanHistoryTrainings([]);
     setExercises([]);
     setDurationSeconds(0);
@@ -4631,38 +4794,34 @@ export default function RegisterTraining({
     handleStart();
   };
 
-  const handleReset = () => {
-    const now = Date.now();
-    lastUpdateRef.current = now;
-    setNowMs(now);
-    setIsRunning(false);
-    setDurationSeconds(0);
-    setTimeEvents([]);
-    restEventOpenRef.current = false;
-    setRestTimerRunning(false);
-    setRestTimerStarted(false);
-    setRestDeadlineMs(null);
-    updateAutoFlowTarget(null);
-    updateAutoFlowPrompt(null);
-    setActiveExerciseId("");
-    setExpandedExerciseId("");
-    setHasStarted(false);
-    setSessionMenuOpen(false);
-    toast.message("Cronómetro reiniciado. Tus series se conservaron.");
-  };
-
   const clearTrainingDraft = () => {
+    if (editingId || isEditing || isHistoryReadOnly) return;
     if (discardedTrainingRef.current) return;
     discardedTrainingRef.current = true;
     deleteRemoteTrainingDraft();
     if (typeof localStorage !== "undefined") {
-      clearActiveTrainingSnapshot(getUserId(authUser));
+      const active = readActiveTrainingSnapshot();
+      if (
+        active &&
+        canAccessActiveTraining(active, authUser, coachAthlete) &&
+        String(active.ownerId || draftOwnerId) === draftOwnerId &&
+        (!trainingRequestIdRef.current ||
+          active.trainingRequestId === trainingRequestIdRef.current)
+      ) {
+        clearActiveTrainingSnapshot(getUserId(authUser));
+      }
       window.dispatchEvent(new Event("active-training-updated"));
     }
   };
 
-  const resetState = () => {
-    clearTrainingDraft();
+  const resetState = ({ keepDraft = false } = {}) => {
+    setAutoFlowEnabled(readRestTimingPreference());
+    setShowSeriesRemoval(false);
+    clearRemovalUndo();
+    if (!keepDraft) {
+      confirmedAccountDraftRef.current = null;
+      clearTrainingDraft();
+    }
     setRemoteDraftLookupComplete(true);
     routineLoadRequestRef.current += 1;
     loadedHistoryRoutineRef.current = "";
@@ -4703,13 +4862,21 @@ export default function RegisterTraining({
     setTrainingPhotoProcessing(false);
     setPendingPhotoTraining(null);
     setTrainingSaveError("");
+    setHistoryWriteConflict(false);
+    setReloadHistoryConfirmation(false);
+    setRecoverDraftConfirmation(false);
     setFinishWarningOpen(false);
     setFinishWarningExercises([]);
     setBodyweightConfirmation(null);
+    setPendingMovementChange(null);
     setCompletionPageOpen(false);
     resumedAfterCompletionRef.current = false;
     finalizingRef.current = false;
     trainingRequestIdRef.current = "";
+    submittedTrainingRequestRef.current = "";
+    historyEditRef.current = null;
+    replacementTrainingRef.current = null;
+    setPendingReplacement(null);
     setIsFinalizing(false);
     setSessionDate(getLocalISODate());
     setEditingId("");
@@ -4726,6 +4893,35 @@ export default function RegisterTraining({
     }
   };
   resetStateRef.current = resetState;
+
+  const recoverAccountDraft = async () => {
+    const previousVersion = remoteDraftVersionRef.current;
+    setRecoverDraftConfirmation(false);
+    try {
+      const response = await api.getActiveTrainingDraft(draftOwnerId);
+      if (previousVersion !== remoteDraftVersionRef.current) return;
+      const accountDraft = selectTrainingDraftForOwner(null, response?.draft?.snapshot, {
+        user: authUser,
+        athlete: coachAthlete,
+        ownerId: draftOwnerId,
+      });
+      if (!accountDraft || !allRoutineOptions.some((routine) => routine.id === accountDraft.selectedRoutineId)) {
+        toast.error("La copia de la cuenta ya no está disponible. Conservamos tu sesión actual.");
+        return;
+      }
+      const updatedAt = response.draft.updatedAt || null;
+      const snapshot = { ...accountDraft, remoteDraftUpdatedAt: updatedAt };
+      localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
+      confirmedAccountDraftRef.current = snapshot;
+      remoteDraftVersionRef.current = { ownerId: draftOwnerId, updatedAt, conflict: false };
+      discardedTrainingRef.current = false;
+      resetState({ keepDraft: true });
+      setRemoteDraftSnapshot(snapshot);
+      setDraftSyncStatus("saved");
+    } catch {
+      toast.error("No se pudo recuperar la copia de la cuenta. Tu sesión sigue en este dispositivo.");
+    }
+  };
 
   useEffect(() => {
     const openDefaultTrainingPage = () => resetStateRef.current?.();
@@ -4755,6 +4951,7 @@ export default function RegisterTraining({
       return;
     }
     discardedTrainingRef.current = false;
+    replacementTrainingRef.current = null;
     const resolvedPlanContext = resolveRoutinePlanContext(
       found,
       planContext,
@@ -4776,6 +4973,7 @@ export default function RegisterTraining({
     setLoadingTraining(true);
     setPendingSameDayTraining(null);
     setHistoryTrainings([]);
+    setCompleteHistoryScope(null);
     setPlanHistoryTrainings([]);
     setExercises([]);
     setDurationSeconds(0);
@@ -4797,6 +4995,9 @@ export default function RegisterTraining({
       loadedHistoryRoutineRef.current = id;
       setHistoryTrainings(hist);
       setPlanHistoryTrainings(historyResult.planHistory);
+      setCompleteHistoryScope(historyResult.complete
+        ? { routineId: id, planId: historyResult.historyPlanId }
+        : null);
       const primaryRoutineExercises = (found?.raw?.exercises || []).filter(
         (exercise) => !exercise.isExtra,
       );
@@ -4820,7 +5021,7 @@ export default function RegisterTraining({
       );
       const compatibleRecentMap = computeCompatibleRecentBySet(
         [...hist, ...historyResult.planHistory],
-        { branch: branchFilter || "" },
+        { branch: branchFilter || "", beforeDate: sessionDate },
       );
       await loadTrainingForDate(
         sessionDate,
@@ -4935,7 +5136,6 @@ export default function RegisterTraining({
     routineLoadRequestRef.current += 1;
     loadedHistoryRoutineRef.current = "";
     if (typeof localStorage !== "undefined") {
-      localStorage.removeItem(SNAPSHOT_KEY);
       localStorage.removeItem(TRAINING_ROUTINES_RETURN_KEY);
     }
     setSelectedBranch(normalizeBranch(value));
@@ -4945,6 +5145,7 @@ export default function RegisterTraining({
     setShowAllRoutineOptions(false);
     setPendingSameDayTraining(null);
     setHistoryTrainings([]);
+    setCompleteHistoryScope(null);
     setPlanHistoryTrainings([]);
     setLoadingTraining(false);
     setDurationSeconds(0);
@@ -4965,6 +5166,7 @@ export default function RegisterTraining({
     setShowAllRoutineOptions(false);
     setPendingSameDayTraining(null);
     setHistoryTrainings([]);
+    setCompleteHistoryScope(null);
     setPlanHistoryTrainings([]);
     setExercises([]);
     setLoadingTraining(false);
@@ -4980,7 +5182,6 @@ export default function RegisterTraining({
       localStorage.removeItem("edit_training_date");
       localStorage.removeItem("view_training_id");
       localStorage.removeItem("view_training_date");
-      localStorage.removeItem(SNAPSHOT_KEY);
       localStorage.removeItem(TRAINING_ROUTINES_RETURN_KEY);
     }
     if (timerRef.current) clearInterval(timerRef.current);
@@ -5003,6 +5204,7 @@ export default function RegisterTraining({
     setTrainingPhotoError("");
     setTrainingPhotoProcessing(false);
     setHistoryTrainings([]);
+    setCompleteHistoryScope(null);
     setPlanHistoryTrainings([]);
     setDurationSeconds(0);
     setIsRunning(false);
@@ -5048,45 +5250,28 @@ export default function RegisterTraining({
 
   const handleSeriesTypeChange = (exerciseId, value) => {
     const nextType = normalizeSeriesType(value);
+    clearRemovalUndo();
     setExercises((prev) =>
       prev.map((ex) =>
         ex.id === exerciseId
           ? {
               ...ex,
               seriesType: nextType,
-              sets: ex.sets.map((set) => ({
-                ...set,
-                entries: normalizeEntries({
-                  entries:
-                    Array.isArray(set.entries) && set.entries.length
-                      ? set.entries
-                      : [
-                          {
-                            id: set.id,
-                            previousText: set.previousText,
-                            kg: set.kg,
-                            reps: set.reps,
-                            done: set.done,
-                          },
-                        ],
+              sets: ex.sets.map((set) => {
+                const activeEntries = set.entries?.length ? set.entries : [set];
+                const allEntries = getDraftSetEntries(set);
+                return {
+                  ...set,
                   seriesType: nextType,
-                  setId: set.id,
-                  fallbackPrev:
-                    set.entries?.[0]?.previousText ||
-                    set.previousText ||
-                    "Sin referencia",
-                  previousByIndex: (set.entries || []).map((entry) => ({
-                    weight: entry.previousWeight ?? null,
-                    reps: entry.previousReps ?? null,
-                    date: entry.previousDate ?? null,
-                  })),
-                  compareByIndex: (set.entries || []).map((entry) => ({
-                    weight: entry.previousCompareWeight ?? null,
-                    reps: entry.previousCompareReps ?? null,
-                    date: entry.previousCompareDate ?? null,
-                  })),
-                }),
-              })),
+                  entries: normalizeEntries({
+                    entries: allEntries,
+                    seriesType: nextType,
+                    setId: set.id,
+                    fallbackPrev: activeEntries[0].previousText || "Sin referencia",
+                  }),
+                  hiddenEntries: allEntries.slice(getSeriesCount(nextType)),
+                };
+              }),
             }
           : ex,
       ),
@@ -5104,70 +5289,91 @@ export default function RegisterTraining({
     );
   };
 
-  const handleMovementModeChange = (exerciseId, value) => {
-    const nextMode = normalizeMovementMode(value);
-    setExercises((prev) => {
-      const nextList = prev.map((ex) =>
-        ex.id === exerciseId
-          ? {
-              ...ex,
-              movementMode: nextMode,
-              implementCount:
-                ex.weightBasis === "per_implement"
-                  ? nextMode === "unilateral"
-                    ? 1
-                    : Math.max(
-                        1,
-                        Number(
-                          ex.bilateralImplementCount ?? ex.implementCount ?? 1,
-                        ),
-                      )
-                  : ex.implementCount,
-              reloadMovementHistory: true,
-              sets: ex.sets.map((set) => ({
-                ...set,
-                entries: normalizeEntries({
-                  entries: Array.isArray(set.entries) ? set.entries : [],
-                  seriesType: ex.seriesType,
-                  setId: set.id,
-                  fallbackPrev:
-                    set.entries?.[0]?.previousText ||
-                    set.previousText ||
-                    "Sin referencia",
-                  previousByIndex: (set.entries || []).map((entry) => ({
-                    weight: entry.previousWeight ?? null,
-                    reps: entry.previousReps ?? null,
-                    date: entry.previousDate ?? null,
-                  })),
-                  compareByIndex: (set.entries || []).map((entry) => ({
-                    weight: entry.previousCompareWeight ?? null,
-                    reps: entry.previousCompareReps ?? null,
-                    date: entry.previousCompareDate ?? null,
-                  })),
-                }),
-              })),
-            }
-          : ex,
-      );
-      const exerciseWithClearedRows = nextList.map((ex) =>
-        ex.id === exerciseId
-          ? {
-              ...ex,
-              sets: ex.sets.map((set) => ({
-                ...set,
-                entries: [],
-              })),
-            }
-          : ex,
-      );
+  const applyMovementModeChange = (exerciseId, nextMode) => {
+    const exercise = exercisesRef.current.find((item) => item.id === exerciseId);
+    if (
+      !exercise ||
+      isHistoryReadOnly ||
+      finalizingRef.current ||
+      normalizeMovementMode(exercise.movementMode) === nextMode
+    ) {
+      return;
+    }
+    clearRemovalUndo();
+    setExercises((current) => {
+      const nextList = current.map((item) => {
+        if (item.id !== exerciseId) return item;
+        return {
+          ...item,
+          movementMode: nextMode,
+          implementCount:
+            item.weightBasis === "per_implement"
+              ? nextMode === "unilateral"
+                ? 1
+                : Math.max(
+                    1,
+                    Number(item.bilateralImplementCount ?? item.implementCount ?? 1),
+                  )
+              : item.implementCount,
+          reloadMovementHistory: true,
+          sets: item.sets.map((set) => ({
+            ...set,
+            done: false,
+            completedAt: null,
+            hiddenEntries: [],
+            entries: [],
+          })),
+        };
+      });
       return applyHistoryToExercises(
-        exerciseWithClearedRows,
+        nextList,
         historyBest,
         historyBestBySet,
         historyRecentBySet,
         historySeriesTypeMap,
       );
     });
+    removeWorkoutSetEvents(exerciseId);
+    setBodyweightConfirmation(null);
+  };
+
+  const handleMovementModeChange = (exerciseId, value) => {
+    const exercise = exercisesRef.current.find((item) => item.id === exerciseId);
+    const nextMode = normalizeMovementMode(value);
+    if (
+      !exercise ||
+      isHistoryReadOnly ||
+      finalizingRef.current ||
+      normalizeMovementMode(exercise.movementMode) === nextMode
+    ) {
+      return;
+    }
+    if (exerciseHasInput(exercise)) {
+      movementChangeTriggerRef.current = document.activeElement;
+      setPendingMovementChange({
+        exerciseId,
+        exerciseName: exercise.name,
+        previousMode: normalizeMovementMode(exercise.movementMode),
+        nextMode,
+      });
+      return;
+    }
+    applyMovementModeChange(exerciseId, nextMode);
+  };
+
+  const confirmMovementModeChange = () => {
+    const pending = pendingMovementChange;
+    setPendingMovementChange(null);
+    const exercise = exercisesRef.current.find(
+      (item) => item.id === pending?.exerciseId,
+    );
+    if (
+      !exercise ||
+      normalizeMovementMode(exercise.movementMode) !== pending.previousMode
+    ) {
+      return;
+    }
+    applyMovementModeChange(pending.exerciseId, pending.nextMode);
   };
 
   const handleSwapVariant = (exerciseId, direction = 1) => {
@@ -5289,7 +5495,7 @@ export default function RegisterTraining({
           selectedRoutineId,
           historyBranchFilter,
         ),
-        matchingHistory,
+        referenceHistoryTrainings,
       );
     });
   };
@@ -5300,21 +5506,16 @@ export default function RegisterTraining({
       prev.map((ex) =>
         ex.id === exerciseId
           ? (() => {
-              const keys = getExerciseKeys({
-                ...ex,
-                id: ex.id || exerciseId,
-                exerciseId: ex.exerciseId || ex.id || exerciseId,
-              }).map((key) => getMovementHistoryKey(key, ex.movementMode));
               const setIndex = ex.sets.length;
-              const bestKey = keys.find((key) => historyBestBySet.has(key));
-              const bestBySet = bestKey
-                ? historyBestBySet.get(bestKey) || []
-                : [];
-              const recentKey = keys.find((key) => historyRecentBySet.has(key));
-              const recentBySet = recentKey
-                ? historyRecentBySet.get(recentKey) || []
-                : [];
-              const perSet = bestBySet[setIndex];
+              const compatibleKey = getCompatibleExerciseHistoryKeys(ex).find(
+                (key) => historyCompatibleRecentBySet.has(key),
+              );
+              const recentBySet = historyCompatibleRecentBySet.get(compatibleKey) ||
+                [];
+              const perSet = getBestCompatibleReference([recentBySet[setIndex]], {
+                routineId: selectedRoutineId,
+                progressScopeId: selectedProgressScopeId,
+              });
               const recentEntries = recentBySet[setIndex] || [];
               const previousByIndex = recentEntries.map((slot) => slot?.latest);
               const compareByIndex = recentEntries.map(
@@ -5353,6 +5554,7 @@ export default function RegisterTraining({
                       ),
                       previousByIndex,
                       compareByIndex,
+                      replaceHistory: hasCompleteHistory || compatibleKey !== undefined,
                     }),
                   },
                 ],
@@ -5364,6 +5566,15 @@ export default function RegisterTraining({
   };
 
   const handleUpdateEntry = (exerciseId, setId, entryId, field, value) => {
+    const exercise = exercises.find((item) => item.id === exerciseId);
+    const set = exercise?.sets.find((item) => item.id === setId);
+    const entry = set?.entries?.find((item) => item.id === entryId);
+    const invalidatesCompletion = entry?.done && Boolean(
+      getTrainingEntryIssue({ ...entry, [field]: value }, {
+        requiresWeight: classifyExerciseLoad(exercise) !== "cardio",
+        completed: true,
+      }),
+    );
     setExercises((prev) =>
       prev.map((ex) =>
         ex.id === exerciseId
@@ -5375,7 +5586,12 @@ export default function RegisterTraining({
                       ...s,
                       entries: (s.entries || []).map((entry) =>
                         entry.id === entryId
-                          ? { ...entry, [field]: value, userEdited: true }
+                          ? {
+                              ...entry,
+                              [field]: value,
+                              userEdited: true,
+                              ...(invalidatesCompletion && { done: false, completedAt: null }),
+                            }
                           : entry,
                       ),
                     }
@@ -5385,6 +5601,17 @@ export default function RegisterTraining({
           : ex,
       ),
     );
+    if (invalidatesCompletion && !isEditing && !isHistoryReadOnly && isSetDone(set)) {
+      removeCompletedSetTiming(exerciseId, setId);
+    }
+  };
+
+  const removeCompletedSetTiming = (exerciseId, setId) => {
+    setTimeEvents((prev) => removeLatestSetCompletion(prev, exerciseId, setId));
+    const pendingTarget = autoFlowTargetRef.current;
+    if (pendingTarget?.exerciseId === exerciseId && pendingTarget.setId === setId) {
+      handleCloseRestTimer();
+    }
   };
 
   const handleToggleEntry = (
@@ -5398,26 +5625,16 @@ export default function RegisterTraining({
     const targetEntry = targetSet?.entries?.find(
       (entry) => entry.id === entryId,
     );
-    if (targetEntry && !targetEntry.done && !bodyweightConfirmed) {
-      const completionIssue = getBodyweightCompletionIssue(
+    if (targetEntry && !targetEntry.done) {
+      const completionIssue = getTrainingCompletionIssue(
         targetExercise,
         targetEntry,
       );
-      if (completionIssue === "missing_weight") {
-        toast.error(
-          "Ingresa 0 si trabajaste con tu peso corporal o escribe la carga adicional.",
-        );
+      if (completionIssue && completionIssue !== "confirm_bodyweight") {
+        toast.error(getTrainingEntryErrorMessage(completionIssue, targetExercise));
         return;
       }
-      if (completionIssue === "invalid_weight") {
-        toast.error("Ingresa un peso válido antes de completar la serie.");
-        return;
-      }
-      if (completionIssue === "missing_reps") {
-        toast.error("Ingresa las repeticiones antes de completar la serie.");
-        return;
-      }
-      if (completionIssue === "confirm_bodyweight") {
+      if (completionIssue === "confirm_bodyweight" && !bodyweightConfirmed) {
         setBodyweightConfirmation({
           exerciseId,
           setId,
@@ -5452,7 +5669,7 @@ export default function RegisterTraining({
         return (exercise.sets || []).every((set) => isSetDone(set));
       });
     const completedAtMs = Date.now();
-    if (targetEntry && !targetEntry.done) {
+    if (targetEntry && !targetEntry.done && !isEditing && !isHistoryReadOnly) {
       handleStartExerciseNow(exerciseId, { silent: true });
       if (
         typeof navigator !== "undefined" &&
@@ -5476,7 +5693,8 @@ export default function RegisterTraining({
                           ? {
                               ...entry,
                               done: !entry.done,
-                              completedAt: entry.done ? null : completedAt,
+                              completedAt:
+                                entry.done || isEditing ? null : completedAt,
                               userEdited: true,
                             }
                           : entry,
@@ -5507,17 +5725,7 @@ export default function RegisterTraining({
           : []),
       ]);
     } else if (reopensCompletedSet && !isEditing && !isHistoryReadOnly) {
-      setTimeEvents((prev) =>
-        removeLatestSetCompletion(prev, exerciseId, setId),
-      );
-      const pendingTarget = autoFlowTargetRef.current;
-      if (
-        pendingTarget &&
-        String(pendingTarget.exerciseId) === String(exerciseId) &&
-        String(pendingTarget.setId) === String(setId)
-      ) {
-        handleCloseRestTimer();
-      }
+      removeCompletedSetTiming(exerciseId, setId);
     }
     if (
       completesSet &&
@@ -5526,9 +5734,10 @@ export default function RegisterTraining({
       !isHistoryReadOnly &&
       autoFlowEnabledRef.current
     ) {
-      handleStartRestTimer(restDurationSeconds / 60, {
+      handleStartRestTimer(autoRestDurationSeconds / 60, {
         minimized: false,
         origin: { exerciseId, setId },
+        recordRest: true,
         restType: completesExercise ? "between_exercises" : "between_sets",
       });
     }
@@ -5557,17 +5766,100 @@ export default function RegisterTraining({
     }
   };
 
+  const offerRemovalUndo = (message, restore) => {
+    const undo = () => {
+      if (removalUndoRef.current !== undo || finalizingRef.current) return;
+      removalUndoRef.current = null;
+      restore();
+    };
+    const expire = () => {
+      if (removalUndoRef.current === undo) removalUndoRef.current = null;
+    };
+    removalUndoRef.current = undo;
+    toast.message(message, {
+      duration: 8000,
+      action: { label: "Deshacer", onClick: undo },
+      onDismiss: expire,
+      onAutoClose: expire,
+    });
+  };
+
+  const removeWorkoutSetEvents = (exerciseId, setId) => {
+    if (isEditing) return [];
+    const matches = (event) =>
+      event.exerciseId === exerciseId &&
+      (event.type === "set_start" || event.type === "set_complete") &&
+      (setId == null || event.setId === setId);
+    setTimeEvents((current) => current.filter((event) => !matches(event)));
+    const origin = autoFlowTargetRef.current;
+    if (
+      origin?.exerciseId === exerciseId &&
+      (setId == null || origin.setId === setId)
+    ) {
+      handleCloseRestTimer();
+    }
+    return timeEvents.filter(matches);
+  };
+
+  const restoreWorkoutSetEvents = (events) => {
+    if (events.length) {
+      setTimeEvents((current) => normalizeTimeEvents([...current, ...events]));
+    }
+  };
+
+  const keepWorkoutOpenAfterRemoval = (remaining) => {
+    const sets = remaining.flatMap((exercise) => exercise.sets);
+    if (sets.length && sets.every(isSetDone)) {
+      // An explicit deletion may complete the remaining list. Keep the user
+      // in the editor so the change can be undone before they finish.
+      completionAnnouncedRef.current = true;
+    }
+  };
+
   const handleRemoveSet = (exerciseId, setId) => {
-    setExercises((prev) =>
-      prev.map((ex) =>
-        ex.id === exerciseId
-          ? { ...ex, sets: ex.sets.filter((s) => s.id !== setId) }
-          : ex,
-      ),
-    );
+    const exercise = exercisesRef.current.find((item) => item.id === exerciseId);
+    const index = exercise?.sets.findIndex((set) => set.id === setId) ?? -1;
+    if (index < 0 || isHistoryReadOnly || finalizingRef.current) return;
+    const removed = exercise.sets[index];
+    const withoutSet = (items) =>
+      items.map((item) =>
+        item.id === exerciseId
+          ? {
+              ...item,
+              setsRemovedForSession: true,
+              sets: item.sets.filter((set) => set.id !== setId),
+            }
+          : item,
+      );
+    keepWorkoutOpenAfterRemoval(withoutSet(exercisesRef.current));
+    setExercises(withoutSet);
+    const removedEvents = removeWorkoutSetEvents(exerciseId, setId);
+    offerRemovalUndo("Serie quitada", () => {
+      const current = exercisesRef.current.find((item) => item.id === exerciseId);
+      if (!current || current.sets.some((set) => set.id === setId)) return;
+      setExercises((items) =>
+        items.map((item) => {
+          if (item.id !== exerciseId) return item;
+          const sets = [...item.sets];
+          sets.splice(index, 0, removed);
+          return {
+            ...item,
+            sets,
+            setsRemovedForSession: exercise.setsRemovedForSession,
+          };
+        }),
+      );
+      restoreWorkoutSetEvents(removedEvents);
+    });
   };
 
   const handleRemoveExercise = (exerciseId) => {
+    const index = exercisesRef.current.findIndex(
+      (item) => item.id === exerciseId,
+    );
+    if (index < 0 || isHistoryReadOnly || finalizingRef.current) return;
+    const removed = exercisesRef.current[index];
+    const wasExpanded = expandedExerciseId === exerciseId;
     const normalizedExerciseId = String(exerciseId);
     removedExerciseIdsRef.current.add(normalizedExerciseId);
     setRemovedExerciseIds((current) =>
@@ -5575,16 +5867,47 @@ export default function RegisterTraining({
         ? current
         : [...current, normalizedExerciseId],
     );
-    setExercises((prev) =>
-      applyExerciseOrder(prev.filter((ex) => ex.id !== exerciseId)),
-    );
+    const withoutExercise = (items) =>
+      items.filter((item) => item.id !== exerciseId);
+    keepWorkoutOpenAfterRemoval(withoutExercise(exercisesRef.current));
+    setExercises((current) => applyExerciseOrder(withoutExercise(current)));
     setExpandedExerciseId((current) => (current === exerciseId ? "" : current));
     setActiveExerciseId((current) => (current === exerciseId ? "" : current));
-    toast("Ejercicio eliminado solo para hoy");
+    const removedEvents = removeWorkoutSetEvents(exerciseId);
+    if (!isEditing && isRunning && activeExerciseId === exerciseId) {
+      setTimeEvents((current) => [
+        ...current,
+        createTimeEvent("exercise_selected"),
+      ]);
+    }
     if (trackingExerciseId === exerciseId) {
       setShowTracking(false);
       setTrackingExerciseId("");
     }
+    window.requestAnimationFrame(() => {
+      const available = Array.from(
+        document.querySelectorAll("[data-exercise-options]"),
+      ).filter((button) => button.getClientRects().length);
+      const nextControl =
+        available[Math.min(index, available.length - 1)] ||
+        document.querySelector("[data-add-training-exercise]");
+      nextControl?.focus({ preventScroll: true });
+    });
+    offerRemovalUndo("Ejercicio quitado de la sesión", () => {
+      if (exercisesRef.current.some((item) => item.id === exerciseId)) return;
+      restoreRemovedExercise(exerciseId);
+      setExercises((current) => {
+        const restored = [...current];
+        restored.splice(index, 0, removed);
+        return applyExerciseOrder(restored).map((item) => {
+          if (item.id !== exerciseId) return item;
+          const { order, actualOrder, plannedOrder, orderContext } = item;
+          return { ...removed, order, actualOrder, plannedOrder, orderContext };
+        });
+      });
+      if (wasExpanded) setExpandedExerciseId((current) => current || exerciseId);
+      restoreWorkoutSetEvents(removedEvents);
+    });
   };
 
   const restoreRemovedExercise = (exerciseId) => {
@@ -5694,21 +6017,18 @@ export default function RegisterTraining({
     const keys = [exerciseId, nameKey]
       .filter(Boolean)
       .map((key) => getMovementHistoryKey(key, movementMode));
-    const bestKey = pickMapKey(historyBest, keys);
     const globalBestKey = pickMapKey(historyGlobalBest, keys);
-    const bestBySetKey = pickMapKey(historyBestBySet, keys);
-    const recentBySetKey = pickMapKey(historyRecentBySet, keys);
+    const compatibleKey = pickMapKey(
+      historyCompatibleRecentBySet,
+      getCompatibleExerciseHistoryKeys({ ...exercise, exerciseId, movementMode }),
+    );
+    const recentBySet = historyCompatibleRecentBySet.get(compatibleKey) || [];
+    const bestScope = { routineId: selectedRoutineId, progressScopeId: selectedProgressScopeId };
+    const best = getBestCompatibleReference(recentBySet, bestScope);
     const seriesKey = pickMapKey(historySeriesTypeMap, keys);
-    const best = bestKey ? historyBest.get(bestKey) : null;
     const globalBest = globalBestKey
       ? historyGlobalBest.get(globalBestKey)
       : null;
-    const bestBySet = bestBySetKey
-      ? historyBestBySet.get(bestBySetKey) || []
-      : [];
-    const recentBySet = recentBySetKey
-      ? historyRecentBySet.get(recentBySetKey) || []
-      : [];
     const seriesFromHistory = seriesKey
       ? historySeriesTypeMap.get(seriesKey)?.type
       : null;
@@ -5716,21 +6036,18 @@ export default function RegisterTraining({
       seriesFromHistory || exercise.seriesType || "serie",
     );
     const prText = best
-      ? `Aquí: ${best.weight}kg x ${best.reps} | ${formatShort(best.date)}`
+      ? `Aquí: ${formatHistoryLift(best)}`
       : "Sin referencia aquí";
     const globalPrText =
       globalBest &&
-      (!best ||
-        globalBest.weight > best.weight ||
-        (globalBest.weight === best.weight &&
-          globalBest.reps > (best.reps ?? 0)) ||
+      (isBetterHistoryLift(globalBest, best) ||
         normalizeBranch(globalBest.branch) !== normalizeBranch(effectiveBranch))
-        ? `Mejor global: ${globalBest.weight}kg x ${globalBest.reps}${
+        ? `Mejor global: ${formatEntryValue(globalBest)}${
             locationDisabled ? "" : ` · ${formatBranchLabel(globalBest.branch)}`
           }`
         : "";
     const prSummary = best ? formatHistoryLift(best) : "";
-    const perSet = bestBySet[0];
+    const perSet = getBestCompatibleReference([recentBySet[0]], bestScope);
     const perSetSummary = perSet ? formatHistoryLift(perSet) : "";
     const recentEntries = recentBySet[0] || [];
     const previousByIndex = recentEntries.map((slot) => slot?.latest);
@@ -5872,6 +6189,14 @@ export default function RegisterTraining({
 
   const confirmFinishTraining = async ({ scheduleOverride } = {}) => {
     if (finalizingRef.current) return;
+    if (!pendingPhotoTraining) {
+      const entryError = getTrainingDraftEntryError(exercises);
+      if (entryError) {
+        if (completionPageOpen) setTrainingSaveError(entryError);
+        else toast.error(entryError);
+        return;
+      }
+    }
     finalizingRef.current = true;
     setIsFinalizing(true);
     setTrainingSaveError("");
@@ -5916,12 +6241,18 @@ export default function RegisterTraining({
     }
     const finishAt = Date.now();
     const lastCompletedAt = getLastCompletedEntryTime();
+    const lastTimeEvent = timeEvents.at(-1);
+    const pausedAt =
+      !isRunning && ["session_pause", "session_end"].includes(lastTimeEvent?.type)
+        ? getEventTime(lastTimeEvent)
+        : null;
     const effectiveFinishAt =
+      !editingId &&
       !resumedAfterCompletionRef.current &&
       lastCompletedAt &&
       lastCompletedAt <= finishAt
         ? lastCompletedAt
-        : finishAt;
+        : pausedAt ?? finishAt;
     const effectiveEvents = timeEvents.filter((event) => {
       const eventTime = getEventTime(event);
       return eventTime != null && eventTime <= effectiveFinishAt;
@@ -5955,14 +6286,29 @@ export default function RegisterTraining({
     }
     setNowMs(effectiveFinishAt);
     if (timerRef.current) clearInterval(timerRef.current);
+    const dateStr = sessionDate || getLocalISODate();
+    const chosenReplacement = replacementTrainingRef.current;
+    const replacement =
+      chosenReplacement?.id &&
+      chosenReplacement.date === dateStr &&
+      chosenReplacement.routineId === selectedRoutineId
+        ? chosenReplacement
+        : null;
     try {
       if (!selectedRoutineId || !selectedRoutine) {
         throw new Error("Selecciona una rutina antes de guardar.");
       }
-      if (!editingId && !trainingRequestIdRef.current) {
-        trainingRequestIdRef.current = createTrainingRequestId();
+      if (!editingId) {
+        if (
+          !trainingRequestIdRef.current ||
+          (remoteDraftVersionRef.current.conflict && !submittedTrainingRequestRef.current)
+        ) {
+          // A divergent local copy must reach the normal duplicate check.
+          trainingRequestIdRef.current = createTrainingRequestId();
+        }
+        submittedTrainingRequestRef.current = trainingRequestIdRef.current;
+        persistTrainingSnapshot();
       }
-      const dateStr = sessionDate || getLocalISODate();
       const resolvedPlanContext = resolveRoutinePlanContext(
         selectedRoutine,
         scheduleOverride
@@ -5970,11 +6316,18 @@ export default function RegisterTraining({
           : selectedPlanContext,
         trainingPlans,
       );
+      const {
+        requestId,
+        expectedUpdatedAt,
+        plannedSetCount: savedPlannedSetCount,
+        visibleSetCount = totalSets,
+      } = historyEditRef.current || {};
+      const editedPlanCount = totalSets + Math.max(0, (savedPlannedSetCount || 0) - visibleSetCount);
       const payload = {
         id: editingId ? undefined : trainingRequestIdRef.current,
         date: dateStr,
-        routineId: selectedRoutine?.id,
-        routineName: selectedRoutine?.name,
+        routineId: editingId ? undefined : selectedRoutine.id,
+        routineName: editingId ? undefined : selectedRoutine.name,
         trainingPlanId: resolvedPlanContext?.planId || null,
         trainingPlanSlotId: resolvedPlanContext?.slotId || null,
         scheduleOverride: resolvedPlanContext?.scheduleOverride
@@ -5988,63 +6341,20 @@ export default function RegisterTraining({
         branch: locationDisabled
           ? null
           : normalizeBranch(effectiveBranch || selectedRoutine?.location),
-        durationSeconds: finalTimingSummary.durationSeconds || durationSeconds,
+        durationSeconds: finalTimeEvents.length
+          ? finalTimingSummary.durationSeconds
+          : durationSeconds,
         workSeconds: finalTimingSummary.workSeconds,
         restSeconds: finalTimingSummary.restSeconds,
         preparationSeconds: finalTimingSummary.preparationSeconds,
         pauseSeconds: finalTimingSummary.pauseSeconds,
         timeEvents: finalTimeEvents,
         exerciseDurations: finalTimingSummary.exerciseDurationsPayload,
+        plannedSetCount: editingId ? editedPlanCount : totalSets,
         exercises: exercises
           .map((ex, exIdx) => {
             const seriesType = normalizeSeriesType(ex.seriesType);
-            const sets = (ex.sets || [])
-              .map((set, idx) => {
-                const entries =
-                  Array.isArray(set.entries) && set.entries.length
-                    ? set.entries
-                    : [
-                        {
-                          kg: set.kg,
-                          reps: set.reps,
-                          done: set.done,
-                          previousText: set.previousText,
-                        },
-                      ];
-                const entriesPayload = entries.map((entry, entryIdx) => {
-                  const shouldPersist = Boolean(
-                    entry.done || entry.userEdited || entry.completedAt,
-                  );
-                  return {
-                    weightKg: shouldPersist ? parseDecimal(entry.kg) : null,
-                    reps: shouldPersist ? parseDecimal(entry.reps) : null,
-                    done: Boolean(entry.done),
-                    order: entryIdx + 1,
-                    previousText: entry.previousText,
-                    completedAt: entry.completedAt || null,
-                  };
-                });
-                const hasValues = entriesPayload.some(
-                  (entry) =>
-                    entry.weightKg !== null ||
-                    entry.reps !== null ||
-                    entry.done,
-                );
-                if (!hasValues) return null;
-                const primary = entriesPayload[0] || {};
-                const setDone =
-                  entriesPayload.length > 0 &&
-                  entriesPayload.every((entry) => entry.done);
-                return {
-                  weightKg: primary.weightKg ?? null,
-                  reps: primary.reps ?? null,
-                  done: setDone,
-                  order: idx + 1,
-                  seriesType,
-                  entries: entriesPayload,
-                };
-              })
-              .filter(Boolean);
+            const sets = serializeTrainingSets(ex.sets, seriesType);
             return {
               exerciseId: ex.id,
               exerciseName: ex.name,
@@ -6069,8 +6379,10 @@ export default function RegisterTraining({
                 ex.startedOrder || ex.actualOrder || exIdx + 1,
                 Boolean(ex.isExtra),
               ),
+              supportsUnilateral: ex.supportsUnilateral,
               movementMode: normalizeMovementMode(ex.movementMode),
               seriesType,
+              plannedSetCount: ex.sets.length,
               setupNote: String(ex.setupNote || "")
                 .trim()
                 .slice(0, 240),
@@ -6079,40 +6391,22 @@ export default function RegisterTraining({
           })
           .filter((ex) => ex.sets.length > 0),
       };
-      // verificar duplicados en misma fecha + rutina
-      let duplicateTrainingId = "";
-      if (selectedRoutine?.id) {
-        const existing = await api.getTrainings({
-          athleteId: dataOwnerId,
-          from: dateStr,
-          to: dateStr,
-          routineId: selectedRoutine.id,
-          limit: 3,
-          fields: "_id,id,date,routineId",
-          meta: false,
-        });
-        const dup = (Array.isArray(existing) ? existing : []).find(
-          (t) => (t._id || t.id) !== editingId,
-        );
-        if (dup) {
-          const proceed = window.confirm(
-            "Ya existe un entrenamiento para esta rutina en esa fecha. ¿Deseas reemplazarlo?",
-          );
-          if (!proceed) {
-            releaseFinalization();
-            return;
-          }
-          duplicateTrainingId = dup._id || dup.id;
-        }
-      }
-
-      let savedTraining = null;
+      let savedTraining;
       if (editingId) {
-        savedTraining = await updateTraining(editingId, payload);
+        savedTraining = await updateTraining(editingId, {
+          ...payload,
+          edit: { requestId, expectedUpdatedAt },
+        });
         setEditingId("");
         setIsEditing(false);
-      } else if (duplicateTrainingId) {
-        savedTraining = await updateTraining(duplicateTrainingId, payload);
+      } else if (replacement) {
+        savedTraining = await updateTraining(replacement.id, {
+          ...payload,
+          replacement: {
+            requestId: trainingRequestIdRef.current,
+            expectedUpdatedAt: replacement.updatedAt,
+          },
+        });
       } else {
         savedTraining = await addTraining(payload);
       }
@@ -6121,7 +6415,11 @@ export default function RegisterTraining({
         throw new Error("La base de datos no devolvió la sesión guardada");
       }
       if (typeof localStorage !== "undefined") {
-        localStorage.setItem("last_training_id", String(savedTrainingId));
+        try {
+          localStorage.setItem("last_training_id", String(savedTrainingId));
+        } catch (error) {
+          console.warn("No se pudo guardar el acceso local al resumen", error);
+        }
       }
       if (trainingPhotoFile) {
         clearTrainingDraft();
@@ -6146,6 +6444,26 @@ export default function RegisterTraining({
       );
     } catch (err) {
       releaseFinalization();
+      if (editingId && err.code === "TRAINING_EDIT_CHANGED") {
+        setHistoryWriteConflict(true);
+        return;
+      }
+      const duplicate = getDuplicateTraining(err);
+      if (duplicate && !editingId && !replacement) {
+        setPendingReplacement({
+          ...duplicate,
+          date: dateStr,
+          routineId: selectedRoutineId,
+        });
+        return;
+      }
+      if (
+        replacement &&
+        (err.code === "TRAINING_REPLACEMENT_CHANGED" || err.status === 404)
+      ) {
+        replacementTrainingRef.current = null;
+        persistTrainingSnapshot();
+      }
       if (isTrainingScheduleConfirmationRequired(err)) {
         const details = err.details || err.response?.data?.details || {};
         const context = resolveRoutinePlanContext(
@@ -6180,6 +6498,11 @@ export default function RegisterTraining({
 
   const handleFinish = async () => {
     if (finalizingRef.current) return;
+    const entryError = getTrainingDraftEntryError(exercises);
+    if (entryError) {
+      toast.error(entryError);
+      return;
+    }
     if (!hasRecordedTrainingData(exercises)) {
       toast.error("Registra al menos una serie antes de finalizar.");
       return;
@@ -6229,7 +6552,7 @@ export default function RegisterTraining({
   const handleCancel = () => {
     setSessionMenuOpen(false);
     setDesktopSessionMenuOpen(false);
-    if (sessionLocked) {
+    if (isEditing || sessionLocked) {
       setCancelConfirmOpen(true);
       return;
     }
@@ -6290,10 +6613,8 @@ export default function RegisterTraining({
     (isEditing || hasStarted || isRunning || durationSeconds > 0);
   const showCancelButton =
     !isHistoryReadOnly && (hasStarted || isRunning || durationSeconds > 0);
-  const showResetButton =
-    !isHistoryReadOnly && (hasStarted || durationSeconds > 0);
   const showMobileTrainingBar =
-    isHistoryReadOnly || hasStarted || isRunning || durationSeconds > 0;
+    isEditing || isHistoryReadOnly || hasStarted || isRunning || durationSeconds > 0;
   const progressPct = totalSets
     ? Math.min(100, Math.round((doneSets / totalSets) * 100))
     : 0;
@@ -6323,6 +6644,7 @@ export default function RegisterTraining({
     : 0;
 
   useEffect(() => {
+    if (isEditing || isHistoryReadOnly) return undefined;
     if (!sessionComplete) {
       completionAnnouncedRef.current = false;
       resumedAfterCompletionRef.current = false;
@@ -6368,7 +6690,7 @@ export default function RegisterTraining({
         completionFocusTimerRef.current = null;
       }
     };
-  }, [reduceMotion, sessionComplete]);
+  }, [isEditing, isHistoryReadOnly, reduceMotion, sessionComplete]);
 
   useEffect(() => {
     if (
@@ -6444,6 +6766,7 @@ export default function RegisterTraining({
     const missingSlots = getMissingRoutineSlots(routineExercises, exercises);
     if (!missingSlots.length) return [];
     const missingIds = new Set(missingSlots.map((slot) => slot.exerciseId));
+    const removedIds = new Set(removedExerciseIds);
     return buildExercisesForRoutineRef
       .current(
         selectedRoutine.raw,
@@ -6453,10 +6776,15 @@ export default function RegisterTraining({
         historyRecentBySet,
         historySeriesTypeMap,
       )
-      .filter((exercise) => missingIds.has(exercise.id));
+      .filter(
+        (exercise) =>
+          missingIds.has(exercise.id) &&
+          !isRemovedRoutineExercise(exercise, removedIds),
+      );
   }, [
     selectedRoutine,
     exercises,
+    removedExerciseIds,
     historyBest,
     historyBestBySet,
     historyRecentBySet,
@@ -6484,14 +6812,6 @@ export default function RegisterTraining({
     ],
   );
 
-  const generalTrackingRows = useMemo(
-    () =>
-      buildExerciseTrackingRows(trackingExercise, generalHistoryTrainings, {
-        compatibleOnly: false,
-      }),
-    [trackingExercise, generalHistoryTrainings],
-  );
-
   const planHistoryForTracking = useMemo(
     () =>
       collectExerciseTrackingPlanTrainings({
@@ -6509,25 +6829,63 @@ export default function RegisterTraining({
     ],
   );
 
+  const availableHistoryMovementModes = useMemo(() => {
+    const history = [
+      ...routineHistoryForTracking,
+      ...planHistoryForTracking,
+      ...generalHistoryTrainings,
+    ];
+    return ["bilateral", "unilateral"].filter(
+      (movementMode) =>
+        buildExerciseTrackingRows(trackingExercise, history, {
+          compatibleOnly: false,
+          movementMode,
+        }).length > 0,
+    );
+  }, [
+    trackingExercise,
+    routineHistoryForTracking,
+    planHistoryForTracking,
+    generalHistoryTrainings,
+  ]);
+  const effectiveHistoryMovementMode = availableHistoryMovementModes.includes(
+    historyMovementMode,
+  )
+    ? historyMovementMode
+    : availableHistoryMovementModes[0] ||
+      normalizeMovementMode(trackingExercise?.movementMode);
+
+  const generalTrackingRows = useMemo(
+    () =>
+      buildExerciseTrackingRows(trackingExercise, generalHistoryTrainings, {
+        compatibleOnly: false,
+        movementMode: effectiveHistoryMovementMode,
+      }),
+    [trackingExercise, generalHistoryTrainings, effectiveHistoryMovementMode],
+  );
+
   const trackingRows = useMemo(
     () =>
       buildExerciseTrackingRows(trackingExercise, routineHistoryForTracking, {
         compatibleOnly: false,
+        movementMode: effectiveHistoryMovementMode,
       }),
-    [routineHistoryForTracking, trackingExercise],
+    [routineHistoryForTracking, trackingExercise, effectiveHistoryMovementMode],
   );
 
   const planTrackingRows = useMemo(
     () =>
       buildExerciseTrackingRows(trackingExercise, planHistoryForTracking, {
         compatibleOnly: false,
+        movementMode: effectiveHistoryMovementMode,
       }),
-    [planHistoryForTracking, trackingExercise],
+    [planHistoryForTracking, trackingExercise, effectiveHistoryMovementMode],
   );
 
   const handleViewExerciseTracking = useCallback(
     (exercise) => {
       setTrackingExerciseId(exercise.id);
+      setHistoryMovementMode(normalizeMovementMode(exercise.movementMode));
       setHistoryViewScope(
         getInitialExerciseTrackingScope(
           exercise,
@@ -6572,17 +6930,21 @@ export default function RegisterTraining({
       )
     : 0;
   const restTimerDone = restTimerStarted && restRemainingSeconds <= 0;
+  const nextRestDestination = restTimerDone && autoFlowTarget
+    ? findAutoFlowDestination(exercises, autoFlowTarget.exerciseId)
+    : null;
+  const restActionLabel = getAutoFlowActionLabel(nextRestDestination, exercises);
   const restTimerLabel = formatMinuteDuration(restRemainingSeconds);
   const draftSyncLabel = getTrainingDraftSyncLabel(draftSyncStatus);
   const draftSyncTone =
-    draftSyncStatus === "error"
+    draftSyncStatus === "error" || draftSyncStatus === "conflict"
       ? "text-[color:var(--danger)]"
       : "text-[color:var(--text-muted)]";
   const showAutoRestCountdown = Boolean(
     isAdmin &&
     autoFlowEnabled &&
     autoFlowTarget &&
-    !autoFlowPrompt &&
+    !restTimerDone &&
     restTimerOpen &&
     !restTimerMinimized &&
     restTimerStarted,
@@ -6591,14 +6953,18 @@ export default function RegisterTraining({
     isAdmin &&
     autoFlowEnabled &&
     autoFlowPrompt &&
+    nextRestDestination &&
     restTimerOpen &&
     !restTimerMinimized,
   );
 
-  const scheduleConfirmation = (
+  const scheduleConfirmation = pendingScheduleChange ? (
     <TrainingScheduleConfirmation
-      change={pendingScheduleChange}
-      routineName={selectedRoutine?.name}
+      actualDate={pendingScheduleChange.actualDate}
+      advancesCycle={["sequential_cycle", "flexible_guided"].includes(
+        pendingScheduleChange.scheduleMode,
+      )}
+      confirmLabel="Guardar"
       returnFocus={() => completionSaveButton.current}
       onCancel={() => setPendingScheduleChange(null)}
       onConfirm={() => {
@@ -6612,7 +6978,40 @@ export default function RegisterTraining({
         confirmFinishTraining({ scheduleOverride });
       }}
     />
-  );
+  ) : null;
+
+  const replacementConfirmation = pendingReplacement ? (
+    <Modal
+      title="¿Reemplazar sesión?"
+      size="small"
+      portal
+      onClose={() => setPendingReplacement(null)}
+      footer={
+        <>
+          <Button
+            variant="outline"
+            onClick={() => setPendingReplacement(null)}
+          >
+            Volver
+          </Button>
+          <Button
+            onClick={() => {
+              replacementTrainingRef.current = pendingReplacement;
+              setPendingReplacement(null);
+              confirmFinishTraining();
+            }}
+          >
+            Reemplazar
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-[color:var(--text-muted)]">
+        Ya hay un registro de esta rutina en la fecha elegida. Si lo reemplazas,
+        se guardarán las series de esta sesión.
+      </p>
+    </Modal>
+  ) : null;
 
   if (completionPageOpen && !isHistoryReadOnly) {
     return (
@@ -6659,13 +7058,105 @@ export default function RegisterTraining({
           }
         />
         {scheduleConfirmation}
+        {replacementConfirmation}
       </>
     );
   }
 
+  const closeSessionOptions = () => {
+    setSessionMenuOpen(false);
+    setDesktopSessionMenuOpen(false);
+  };
+  const trainingOptions = {
+    routineName: selectedRoutine?.name,
+    enabled: autoFlowEnabled,
+    durationSeconds: autoRestDurationSeconds,
+    onToggle: handleAutoFlowToggle,
+    onDurationChange: handleAutoFlowDurationChange,
+    onClose: closeSessionOptions,
+    onEditRoutine: isAdmin ? () => {
+      closeSessionOptions();
+      handleEditRoutineFromTraining();
+    } : undefined,
+    onCancel: showCancelButton || isEditing ? handleCancel : undefined,
+    isEditing,
+  };
+
+  const seriesRemovalToggle = !isHistoryReadOnly && (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label="Borrar series"
+      aria-pressed={showSeriesRemoval}
+      title={showSeriesRemoval ? "Ocultar botones de borrado" : "Mostrar botones de borrado"}
+      onClick={() => setShowSeriesRemoval((visible) => !visible)}
+      className={showSeriesRemoval
+        ? "rounded-xl bg-[color:var(--surface-subtle)] text-[color:var(--danger)]"
+        : "rounded-xl text-[color:var(--text-muted)]"}
+    >
+      <Trash2 size={17} aria-hidden="true" />
+    </Button>
+  );
+
   return (
     <main className="training-shell relative min-h-0 w-full max-w-full overflow-x-clip bg-[color:var(--bg)] text-[color:var(--text)]">
       {scheduleConfirmation}
+      {replacementConfirmation}
+      {pendingMovementChange && (
+        <TrainingMovementConfirmation
+          exerciseName={pendingMovementChange.exerciseName}
+          movementMode={pendingMovementChange.nextMode}
+          onCancel={() => setPendingMovementChange(null)}
+          onConfirm={confirmMovementModeChange}
+          returnFocus={() => movementChangeTriggerRef.current}
+        />
+      )}
+      {recoverDraftConfirmation && (
+        <Modal
+          title="¿Recuperar copia de la cuenta?"
+          size="small"
+          portal
+          onClose={() => setRecoverDraftConfirmation(false)}
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setRecoverDraftConfirmation(false)}>
+                Volver
+              </Button>
+              <Button onClick={recoverAccountDraft}>Recuperar copia</Button>
+            </>
+          }
+        >
+          <p className="text-sm text-[color:var(--text-muted)]">
+            La copia de tu cuenta reemplazará el borrador de este dispositivo.
+          </p>
+        </Modal>
+      )}
+      {reloadHistoryConfirmation && (
+        <Modal
+          title="¿Cargar versión guardada?"
+          size="small"
+          portal
+          onClose={() => setReloadHistoryConfirmation(false)}
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setReloadHistoryConfirmation(false)}>
+                Volver
+              </Button>
+              <Button onClick={() => {
+                setReloadHistoryConfirmation(false);
+                loadTrainingById(editingId, { preserveOnFailure: true });
+              }}>
+                Cargar versión
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm text-[color:var(--text-muted)]">
+            Al cargar la versión guardada se descartarán los cambios que aún tienes en pantalla.
+          </p>
+        </Modal>
+      )}
       <div
         className={`relative mx-auto w-full max-w-full min-w-0 overflow-x-clip md:max-w-5xl md:px-4 lg:max-w-7xl 2xl:max-w-[1500px] space-y-4 ${
           showMobileTrainingBar
@@ -6677,6 +7168,26 @@ export default function RegisterTraining({
               : "pt-4"
         } ${!setupStarted && !isEditing ? "pb-0" : "pb-28"}`}
       >
+        {setupStarted && draftSyncStatus === "conflict" && !isEditing && (
+          <div className="mx-3 flex flex-wrap items-center justify-between gap-3 rounded-control border border-[color:var(--border)] bg-[color:var(--surface)] px-4 py-3 md:mx-0">
+            <p role="status" className="text-sm text-[color:var(--text)]">
+              Tu sesión está guardada en este dispositivo. La copia de tu cuenta cambió.
+            </p>
+            <Button variant="outline" onClick={() => setRecoverDraftConfirmation(true)}>
+              Recuperar copia de la cuenta
+            </Button>
+          </div>
+        )}
+        {isEditing && historyWriteConflict && (
+          <div className="mx-3 flex flex-wrap items-center justify-between gap-3 rounded-control border border-[color:var(--border)] bg-[color:var(--surface)] px-4 py-3 md:mx-0">
+            <p role="alert" className="text-sm text-[color:var(--text)]">
+              Esta sesión cambió en otro dispositivo. Tus cambios siguen en pantalla.
+            </p>
+            <Button variant="outline" onClick={() => setReloadHistoryConfirmation(true)}>
+              Cargar versión guardada
+            </Button>
+          </div>
+        )}
         {showMobileTrainingBar && (
           <div
             data-training-header
@@ -6701,7 +7212,7 @@ export default function RegisterTraining({
                     className="overflow-menu-trigger !h-11 !w-11"
                     aria-label="Opciones del entrenamiento"
                     aria-expanded={sessionMenuOpen}
-                    aria-haspopup="menu"
+                    aria-haspopup="dialog"
                   >
                     <MoreVertical className="h-5 w-5" />
                   </button>
@@ -6742,7 +7253,7 @@ export default function RegisterTraining({
                 >
                   <span
                     className={`training-session-toolbar__sync-dot ${
-                      draftSyncStatus === "error"
+                      draftSyncStatus === "error" || draftSyncStatus === "conflict"
                         ? "is-error"
                         : draftSyncStatus === "offline"
                           ? "is-offline"
@@ -6790,7 +7301,7 @@ export default function RegisterTraining({
                 <motion.button
                   type="button"
                   onClick={handleFinish}
-                  disabled={!exercises.length || isFinalizing}
+                  disabled={!exercises.length || isFinalizing || historyWriteConflict}
                   className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#181918] px-0 text-xs font-black uppercase text-white disabled:opacity-60 min-[400px]:flex min-[400px]:w-auto min-[400px]:gap-1.5 min-[400px]:px-3 dark:bg-[#e2ff00] dark:text-black ${
                     sessionComplete
                       ? "shadow-[0_0_0_4px_rgba(24,25,24,0.14)] dark:shadow-[0_0_0_4px_rgba(226,255,0,0.12)]"
@@ -6805,8 +7316,8 @@ export default function RegisterTraining({
                   transition={{ duration: 0.65, delay: 0.18 }}
                   aria-label={
                     isFinalizing
-                      ? "Finalizando entrenamiento"
-                      : "Finalizar entrenamiento"
+                      ? "Guardando entrenamiento"
+                      : isEditing ? "Guardar cambios" : "Finalizar entrenamiento"
                   }
                 >
                   {isFinalizing ? (
@@ -6815,7 +7326,7 @@ export default function RegisterTraining({
                     <Flag className="h-4 w-4" />
                   )}
                   <span className="hidden min-[400px]:inline">
-                    {isFinalizing ? "Finalizando" : "Finalizar"}
+                    {isFinalizing ? "Guardando" : isEditing ? "Guardar" : "Finalizar"}
                   </span>
                 </motion.button>
               ) : null}
@@ -6863,79 +7374,7 @@ export default function RegisterTraining({
         )}
 
         {sessionMenuOpen && showMobileTrainingBar ? (
-          <div className="fixed inset-0 z-50 md:hidden">
-            <button
-              type="button"
-              className="absolute inset-0 bg-black/50"
-              aria-label="Cerrar menu"
-              onClick={() => setSessionMenuOpen(false)}
-            />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="session-options-title"
-              className="overflow-menu-sheet absolute inset-x-0 bottom-0 rounded-t-[2rem] border-x border-t border-[color:var(--border)] bg-[color:var(--card)] pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-2xl"
-            >
-              <div className="mx-auto my-3 h-1 w-10 rounded-full bg-[color:var(--border)]" />
-              <div className="flex items-center justify-between px-5 pb-2">
-                <h2
-                  id="session-options-title"
-                  className="text-xl font-semibold tracking-[-0.025em] text-[color:var(--text)]"
-                >
-                  Opciones
-                </h2>
-                <button
-                  type="button"
-                  className="grid h-9 w-9 place-items-center rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text-muted)] transition hover:bg-[color:var(--surface-subtle)]"
-                  aria-label="Cerrar opciones"
-                  onClick={() => setSessionMenuOpen(false)}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="space-y-2 px-4 pb-2">
-                <div className="flex min-h-12 w-full items-center justify-between px-3 py-1 text-sm font-medium text-[color:var(--text)]">
-                  <span>Apariencia</span>
-                  <ThemeToggle compact />
-                </div>
-                <RestTimingControl
-                  compact
-                  enabled={autoFlowEnabled}
-                  durationSeconds={restDurationSeconds}
-                  onToggle={handleAutoFlowToggle}
-                  onDurationChange={handleAutoFlowDurationChange}
-                />
-                {isAdmin ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="training-session-menu__action h-12 w-full gap-3 rounded-xl px-3"
-                    onClick={() => {
-                      setSessionMenuOpen(false);
-                      handleEditRoutineFromTraining();
-                    }}
-                  >
-                    <ClipboardList className="h-4 w-4 text-[color:var(--text-muted)]" />
-                    <span>Editar rutina activa</span>
-                    <ChevronRight
-                      className="ml-auto h-4 w-4 text-[color:var(--text-muted)]"
-                      aria-hidden="true"
-                    />
-                  </Button>
-                ) : null}
-                <div className="mx-3 mt-3 border-t border-[color:var(--border)]" />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="training-session-menu__cancel h-12 w-full rounded-xl"
-                  onClick={handleCancel}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  Cancelar entrenamiento
-                </Button>
-              </div>
-            </div>
-          </div>
+          <TrainingSessionOptions {...trainingOptions} presentation="sheet" />
         ) : null}
 
         <div
@@ -7093,7 +7532,7 @@ export default function RegisterTraining({
                     preparingRoutineId={pendingPlanRoutineId}
                     weightKg={profile?.weight}
                     restTimingEnabled={autoFlowEnabled}
-                    restDurationSeconds={restDurationSeconds}
+                    restDurationSeconds={autoRestDurationSeconds}
                     onRestTimingToggle={handleAutoFlowToggle}
                     onRestDurationChange={handleAutoFlowDurationChange}
                   />
@@ -7243,7 +7682,7 @@ export default function RegisterTraining({
                 <RestTimingControl
                   className="mt-3"
                   enabled={autoFlowEnabled}
-                  durationSeconds={restDurationSeconds}
+                  durationSeconds={autoRestDurationSeconds}
                   onToggle={handleAutoFlowToggle}
                   onDurationChange={handleAutoFlowDurationChange}
                 />
@@ -7376,7 +7815,7 @@ export default function RegisterTraining({
                             sessionComplete ? "min-w-[190px]" : "min-w-[126px]"
                           }`}
                           onClick={handleFinish}
-                          disabled={!exercises.length || isFinalizing}
+                          disabled={!exercises.length || isFinalizing || historyWriteConflict}
                         >
                           {isFinalizing ? (
                             <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -7385,8 +7824,8 @@ export default function RegisterTraining({
                           )}
                           <span>
                             {isFinalizing
-                              ? "Finalizando"
-                              : sessionComplete
+                              ? "Guardando"
+                              : isEditing ? "Guardar cambios" : sessionComplete
                                 ? "Finalizar entrenamiento"
                                 : "Finalizar"}
                           </span>
@@ -7402,76 +7841,13 @@ export default function RegisterTraining({
                           setDesktopSessionMenuOpen((current) => !current)
                         }
                         aria-expanded={desktopSessionMenuOpen}
-                        aria-haspopup="menu"
+                        aria-haspopup="dialog"
                         aria-label="Opciones del entrenamiento"
                       >
                         <MoreVertical className="h-4 w-4" />
                       </Button>
                       {desktopSessionMenuOpen ? (
-                        <div
-                          role="menu"
-                          className="overflow-menu-panel absolute right-0 top-[calc(100%+0.5rem)] z-40 w-72 space-y-2"
-                        >
-                          <div className="flex min-h-11 items-center justify-between px-3 py-1 text-sm font-medium text-[color:var(--text)]">
-                            <span>Apariencia</span>
-                            <ThemeToggle compact />
-                          </div>
-                          <RestTimingControl
-                            compact
-                            enabled={autoFlowEnabled}
-                            durationSeconds={restDurationSeconds}
-                            onToggle={handleAutoFlowToggle}
-                            onDurationChange={handleAutoFlowDurationChange}
-                          />
-                          {isAdmin ? (
-                            <Button
-                              type="button"
-                              role="menuitem"
-                              variant="ghost"
-                              className="training-session-menu__action h-11 w-full gap-3 px-3"
-                              onClick={() => {
-                                setDesktopSessionMenuOpen(false);
-                                handleEditRoutineFromTraining();
-                              }}
-                            >
-                              <ClipboardList className="h-4 w-4 text-[color:var(--text-muted)]" />
-                              Editar rutina
-                            </Button>
-                          ) : null}
-                          {showResetButton ? (
-                            <Button
-                              type="button"
-                              role="menuitem"
-                              variant="ghost"
-                              className="training-session-menu__action h-11 w-full gap-3 px-3"
-                              onClick={() => {
-                                setDesktopSessionMenuOpen(false);
-                                handleReset();
-                              }}
-                            >
-                              <RotateCcw className="h-4 w-4 text-[color:var(--text-muted)]" />
-                              Reiniciar cronometro
-                            </Button>
-                          ) : null}
-                          {showCancelButton ? (
-                            <>
-                              <div className="mx-2 mt-1 border-t border-[color:var(--border)]" />
-                              <Button
-                                type="button"
-                                role="menuitem"
-                                variant="outline"
-                                className="training-session-menu__cancel h-11 w-full"
-                                onClick={handleCancel}
-                              >
-                                <Trash2
-                                  className="h-4 w-4"
-                                  aria-hidden="true"
-                                />
-                                Cancelar entrenamiento
-                              </Button>
-                            </>
-                          ) : null}
-                        </div>
+                        <TrainingSessionOptions {...trainingOptions} />
                       ) : null}
                     </div>
                   </div>
@@ -7721,7 +8097,7 @@ export default function RegisterTraining({
                       isOrderingExercises ? "hidden" : "md:hidden"
                     }`}
                   >
-                    {groupedExercises.map(({ key, muscle, items }) => (
+                    {groupedExercises.map(({ key, muscle, items }, groupIndex) => (
                       <div
                         key={key}
                         className="training-exercise-group min-w-0 max-w-full space-y-3"
@@ -7732,9 +8108,12 @@ export default function RegisterTraining({
                               {muscle}
                             </p>
                           </div>
-                          <span className="training-exercise-group-count text-sm font-medium uppercase">
-                            {formatExerciseCount(items.length)}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="training-exercise-group-count text-sm font-medium uppercase">
+                              {formatExerciseCount(items.length)}
+                            </span>
+                            {groupIndex === 0 && seriesRemovalToggle}
+                          </div>
                         </div>
                         {items.map((ex) => {
                           const movementConfig = getRoutineMovementConfig(
@@ -7748,6 +8127,7 @@ export default function RegisterTraining({
                             <ExerciseCard
                               key={ex.id}
                               readOnly={isHistoryReadOnly}
+                              showSeriesRemoval={showSeriesRemoval}
                               open={expandedExerciseId === ex.id}
                               onToggleOpen={() => handleToggleExercise(ex.id)}
                               exercise={{
@@ -7814,7 +8194,7 @@ export default function RegisterTraining({
                       isOrderingExercises ? "hidden" : "hidden md:block"
                     }`}
                   >
-                    {groupedExercises.map(({ key, muscle, items }) => (
+                    {groupedExercises.map(({ key, muscle, items }, groupIndex) => (
                       <div key={key} className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                           <div>
@@ -7822,9 +8202,12 @@ export default function RegisterTraining({
                               {muscle}
                             </p>
                           </div>
-                          <span className="training-exercise-group-count text-sm font-medium uppercase">
-                            {formatExerciseCount(items.length)}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="training-exercise-group-count text-sm font-medium uppercase">
+                              {formatExerciseCount(items.length)}
+                            </span>
+                            {groupIndex === 0 && seriesRemovalToggle}
+                          </div>
                         </div>
                         {items.map((ex) => {
                           const movementConfig = getRoutineMovementConfig(
@@ -7838,6 +8221,7 @@ export default function RegisterTraining({
                             <ExerciseCard
                               key={ex.id}
                               readOnly={isHistoryReadOnly}
+                              showSeriesRemoval={showSeriesRemoval}
                               open={expandedExerciseId === ex.id}
                               onToggleOpen={() => handleToggleExercise(ex.id)}
                               exercise={{
@@ -8018,6 +8402,7 @@ export default function RegisterTraining({
                         variant="outline"
                         className="w-full rounded-2xl border-dashed border-[color:var(--border)] text-[color:var(--text)] py-3"
                         onClick={handleAddExercise}
+                        data-add-training-exercise
                       >
                         + Añadir otro ejercicio
                       </Button>
@@ -8260,13 +8645,7 @@ export default function RegisterTraining({
                 </p>
                 <p className="mt-1 truncate text-xs font-medium capitalize text-[color:var(--text-muted)]">
                   {trackingExercise.seriesType || "serie"}
-                  {trackingExercise.supportsUnilateral
-                    ? ` · ${
-                        trackingExercise.movementMode === "unilateral"
-                          ? "unilateral"
-                          : "bilateral"
-                      }`
-                    : ""}
+                  {` · ${effectiveHistoryMovementMode}`}
                   {trackingExercise.equipment?.length
                     ? ` · ${trackingExercise.equipment.join(", ")}`
                     : ""}
@@ -8280,6 +8659,30 @@ export default function RegisterTraining({
                     }`}
               </span>
             </div>
+
+            {availableHistoryMovementModes.length > 1 && (
+              <div
+                className="flex gap-1 rounded-2xl bg-[color:var(--segmented-surface)] p-1"
+                role="group"
+                aria-label="Modalidad del historial"
+              >
+                {availableHistoryMovementModes.map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={effectiveHistoryMovementMode === mode}
+                    onClick={() => setHistoryMovementMode(mode)}
+                    className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-semibold transition-colors ${
+                      effectiveHistoryMovementMode === mode
+                        ? "bg-[color:var(--card)] text-[color:var(--text)] shadow-sm"
+                        : "text-[color:var(--text-muted)]"
+                    }`}
+                  >
+                    {mode === "unilateral" ? "Unilateral" : "Bilateral"}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div
               className="grid grid-cols-3 gap-1 rounded-2xl bg-[color:var(--segmented-surface)] p-1"
@@ -8346,8 +8749,11 @@ export default function RegisterTraining({
             ) : visibleTrackingRows.length ? (
               <div className="overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-sm">
                 <p className="border-b border-[color:var(--border)] px-3 py-2 text-xs text-[color:var(--text-muted)]">
-                  Resaltado: mejor serie por peso y repeticiones. En caso de
-                  empate, se muestra la primera fecha.
+                  {visibleTrackingRows.every((row) => row.weightConfig.isCardio)
+                    ? "Se destaca la serie con más repeticiones."
+                    : visibleTrackingRows.every((row) => row.weightConfig.weightBasis === "assistance")
+                    ? "Se destaca la serie con menos asistencia. A igual asistencia, cuentan las repeticiones."
+                    : "Se destaca la mejor marca de cada serie según la carga y las repeticiones."}
                 </p>
                 <div className="overflow-x-auto">
                   <table
@@ -8382,7 +8788,7 @@ export default function RegisterTraining({
                     </thead>
                     <tbody>
                       {visibleTrackingRows.map((row, rowIdx) => {
-                        const rowBestEntryKeys = bestTrackingEntryKeysBySet;
+                        const showWeightBasis = ["per_side", "per_implement", "assistance", "additional"].includes(row.weightConfig.weightBasis);
                         return (
                           <motion.tr
                             key={row.id || `${row.date}-${rowIdx}`}
@@ -8402,6 +8808,11 @@ export default function RegisterTraining({
                               <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-[color:var(--text)] sm:text-sm">
                                 {row.date ? formatShort(row.date) : "--"}
                               </div>
+                              {showWeightBasis && (
+                                <div className="mt-0.5 text-[10px] leading-tight text-[color:var(--text-muted)] sm:text-xs">
+                                  {getWeightBasisLabel(row.weightConfig)}
+                                </div>
+                              )}
                               {getExerciseTrackingRoutineLabel(
                                 row,
                                 historyViewScope,
@@ -8448,7 +8859,7 @@ export default function RegisterTraining({
                                     <div className="flex flex-col items-center gap-1 sm:items-start">
                                       {entries.map((entry, entryIdx) => {
                                         const isBestWeight =
-                                          rowBestEntryKeys[idx] ===
+                                          bestTrackingEntryKeysBySet[idx] ===
                                           getExerciseTrackingEntryKey(
                                             row,
                                             idx,
@@ -8457,19 +8868,24 @@ export default function RegisterTraining({
                                         return (
                                           <span
                                             key={`entry-${rowIdx}-${idx}-${entryIdx}`}
+                                            title={isBestWeight ? "Mejor marca" : undefined}
                                             className={`inline-flex max-w-full items-center gap-1 whitespace-nowrap px-1 py-0.5 text-[10px] font-semibold tracking-[-0.03em] tabular-nums sm:text-xs sm:tracking-normal ${
                                               isBestWeight
                                                 ? "rounded-md border border-[#181918] bg-[#181918]/5 font-bold text-[color:var(--text)] shadow-sm dark:border-[#f5f1e8] dark:bg-white/5"
                                                 : "text-[color:var(--text)]"
                                             }`}
                                           >
-                                            {entries.length > 1
-                                              ? `E${entryIdx + 1}: `
+                                            {entries.length > 1 || (row.partialSets[idx] && entry.order > 1)
+                                              ? `E${entry.order || entryIdx + 1}: `
                                               : ""}
                                             {formatEntryValue(entry)}
+                                            {isBestWeight && <span className="sr-only"> · Mejor marca</span>}
                                           </span>
                                         );
                                       })}
+                                      {row.partialSets[idx] && (
+                                        <span className="text-[10px] leading-tight text-[color:var(--text-muted)]">Parcial</span>
+                                      )}
                                     </div>
                                   </td>
                                 );
@@ -8484,7 +8900,7 @@ export default function RegisterTraining({
               </div>
             ) : (
               <div className="rounded-2xl border border-dashed border-[color:var(--border)] p-4 text-sm text-[color:var(--text-muted)]">
-                No hay historial para este ejercicio aun.
+                Aún no hay registros en modalidad {effectiveHistoryMovementMode} en este historial.
               </div>
             )}
           </div>
@@ -8711,76 +9127,18 @@ export default function RegisterTraining({
         ) : null}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {cancelConfirmOpen ? (
-          <motion.div
-            className="fixed inset-0 z-[85] flex items-end bg-black/55 backdrop-blur-sm md:items-center md:justify-center md:p-4"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <button
-              type="button"
-              className="absolute inset-0"
-              aria-label="Continuar entrenamiento"
-              onClick={() => setCancelConfirmOpen(false)}
-            />
-            <motion.section
-              role="alertdialog"
-              aria-modal="true"
-              aria-labelledby="cancel-training-title"
-              aria-describedby="cancel-training-description"
-              initial={{ y: 24, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 24, opacity: 0 }}
-              className="training-cancel-dialog relative w-full rounded-t-[2rem] border border-[color:var(--border)] bg-[color:var(--card)] px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 shadow-2xl md:max-w-sm md:rounded-[1.75rem] md:p-6"
-            >
-              <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[color:var(--border)] md:hidden" />
-              <span
-                className="grid h-12 w-12 place-items-center rounded-full bg-[color:var(--surface-subtle)] text-[color:var(--text)]"
-                aria-hidden="true"
-              >
-                <Trash2 className="h-5 w-5" />
-              </span>
-              <p className="mt-5 text-xs font-semibold uppercase tracking-[0.12em] text-[color:var(--text-muted)]">
-                Sesión en curso
-              </p>
-              <h2
-                id="cancel-training-title"
-                className="mt-1 text-[1.65rem] font-semibold leading-tight tracking-[-0.035em] text-[color:var(--text)]"
-              >
-                ¿Cancelar entrenamiento?
-              </h2>
-              <p
-                id="cancel-training-description"
-                className="mt-2 text-sm leading-relaxed text-[color:var(--text-muted)]"
-              >
-                Se perderán los datos registrados en esta sesión.
-              </p>
-              <div className="mt-6 grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="training-cancel-dialog__continue h-12 w-full rounded-xl px-3"
-                  autoFocus
-                  onClick={() => setCancelConfirmOpen(false)}
-                >
-                  Seguir entrenando
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="training-cancel-dialog__confirm h-12 w-full rounded-xl px-3"
-                  aria-label="Cancelar entrenamiento"
-                  onClick={performCancel}
-                >
-                  Cancelar sesión
-                </Button>
-              </div>
-            </motion.section>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      {cancelConfirmOpen && (
+        <TrainingRemovalConfirmation
+          title={isEditing ? "¿Descartar cambios?" : "¿Descartar entrenamiento?"}
+          description={isEditing ? "Se perderán los cambios no guardados." : "Se perderán los datos registrados en esta sesión."}
+          confirmLabel={isEditing ? "Descartar cambios" : "Descartar entrenamiento"}
+          cancelLabel={isEditing ? "Seguir editando" : "Seguir entrenando"}
+          onCancel={() => setCancelConfirmOpen(false)}
+          onConfirm={performCancel}
+          returnFocus={() => [...document.querySelectorAll('button[aria-label="Opciones del entrenamiento"]')]
+            .find((button) => button.getClientRects().length > 0)}
+        />
+      )}
 
       <AnimatePresence>
         {showAutoRestCountdown ? (
@@ -8797,7 +9155,8 @@ export default function RegisterTraining({
         {showAutoRestComplete ? (
           <AutoRestCompleteModal
             reduceMotion={Boolean(reduceMotion)}
-            onContinue={handleConfirmAutoFlowAdvance}
+            actionLabel={restActionLabel}
+            onContinue={() => handleConfirmAutoFlowAdvance(nextRestDestination)}
           />
         ) : null}
       </AnimatePresence>
@@ -8845,7 +9204,7 @@ export default function RegisterTraining({
                     id="rest-timer-title"
                     className="text-lg font-bold tracking-[-0.02em]"
                   >
-                    Temporizador
+                    {restTimerDone ? "Descanso terminado" : "Temporizador"}
                   </h2>
                   <div className="flex items-center gap-2">
                     <Button
@@ -9018,13 +9377,13 @@ export default function RegisterTraining({
                       </div>
                     </div>
 
-                    {restTimerDone && autoFlowTarget ? (
+                    {nextRestDestination ? (
                       <Button
-                        className="h-12 w-full rounded-2xl bg-[#181918] text-white hover:bg-[#2b2d2a] dark:bg-[#e2ff00] dark:text-black dark:hover:bg-[#cbe600]"
-                        onClick={handleBeginNextSeries}
+                        className="min-h-12 h-auto w-full whitespace-normal rounded-2xl bg-[#181918] py-2 text-white hover:bg-[#2b2d2a] dark:bg-[#e2ff00] dark:text-black dark:hover:bg-[#cbe600]"
+                        onClick={() => handleConfirmAutoFlowAdvance(nextRestDestination)}
                       >
                         <Play className="h-4 w-4" />
-                        Empezar siguiente serie
+                        {restActionLabel}
                       </Button>
                     ) : (
                       <div className="grid grid-cols-2 gap-2">
@@ -9044,9 +9403,9 @@ export default function RegisterTraining({
                           <span>
                             {restTimerRunning
                               ? "Pausar"
-                              : restTimerStarted
-                                ? "Continuar"
-                                : "Iniciar"}
+                              : restTimerDone
+                                ? "Volver a iniciar"
+                                : restTimerStarted ? "Continuar" : "Iniciar"}
                           </span>
                         </Button>
                         <Button

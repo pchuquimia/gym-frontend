@@ -259,7 +259,7 @@ const MuscleGroupAnalytics = ({ muscle, exercises = [], workouts = [] }) => {
                     {exercise?.name || "Ejercicio"}
                   </p>
                   <p className="truncate text-[11px] text-[color:var(--text-muted)]">
-                    {item.metricLabel}
+                    {item.metricLabel} · {item.movementMode === "unilateral" ? "Unilateral" : "Bilateral"}
                   </p>
                 </div>
                 <p

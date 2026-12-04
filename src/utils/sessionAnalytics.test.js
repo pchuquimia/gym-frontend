@@ -1,11 +1,107 @@
 import { describe, expect, it } from "vitest";
 import {
   compareExercise,
+  getRoutineSetReference,
   formatExerciseProgress,
   summarizeSession,
 } from "./sessionAnalytics";
+import { buildExerciseAnalyticsPoints } from "./exerciseAnalyticsData";
+import {
+  getCompletedTrainingEntries,
+  getTrainingLoadMetrics,
+} from "./trainingLoad";
+
+describe("promedio por rutina", () => {
+  const session = (routineId, routineName, date, sets) => ({
+    routineId, routineName, date, exercises: [{ setsCount: sets }],
+  });
+  const current = session("a", "Lower A", "2026-12-03", 6);
+
+  it("reconoce el mismo ID tras un cambio de nombre y descarta homónimos y nombres ambiguos", () => {
+    expect(getRoutineSetReference(current, [
+      session("a", "Piernas", "2026-11-29", 4),
+      session("b", "Lower A", "2026-11-30", 20),
+      session(null, "Lower A", "2026-12-01", 12),
+      session("a", "Lower A", "2026-12-04", 30),
+    ])).toEqual({ count: 1, sets: 4, setsDelta: 50 });
+  });
+
+  it("incluye un registro antiguo con nombre inequívoco", () => {
+    expect(getRoutineSetReference(current, [
+      session(null, " LOWER   A ", "2026-11-30", 3),
+      session(null, "", "2026-12-01", 18),
+    ])).toEqual({ count: 1, sets: 3, setsDelta: 100 });
+  });
+});
 
 describe("summarizeSession", () => {
+  it("aplica el mismo conteo y volumen al resumen, carga de sesión y analítica", () => {
+    const exercise = {
+      exerciseId: "press-barra",
+      weightBasis: "per_side",
+      barWeightKg: 20,
+      loadType: "external",
+      sets: [
+        {
+          order: 1,
+          seriesType: "biserie",
+          entries: [{ weightKg: 10, reps: 8, done: true }, { weightKg: 12 }],
+        },
+        {
+          order: 2,
+          seriesType: "biserie",
+          entries: [
+            { weightKg: 0, reps: 8, done: true },
+            { weightKg: 5, reps: 4, done: true },
+          ],
+        },
+        { order: 3, entries: [{ weightKg: null, reps: 8, done: true }] },
+      ],
+    };
+    const training = { exercises: [exercise] };
+    const entries = getCompletedTrainingEntries(exercise);
+    expect(entries.map(({ setOrder, weight }) => [setOrder, weight])).toEqual([
+      [2, 20],
+      [2, 30],
+    ]);
+    expect(getTrainingLoadMetrics(training)).toMatchObject({
+      recordedSets: 3,
+      completedSets: 1,
+      recordedKg: 280,
+    });
+    expect(summarizeSession(training).exercises[0]).toMatchObject({
+      setsCount: 1,
+      volume: 280,
+    });
+    const workouts = ["2026-08-24", "2026-08-27"].map((date) => ({
+      date,
+      exerciseId: exercise.exerciseId,
+      sets: entries,
+    }));
+    expect(
+      buildExerciseAnalyticsPoints({
+        workouts,
+        exerciseId: exercise.exerciseId,
+      })[0],
+    ).toMatchObject({ setsCount: 2, volume: 560 });
+  });
+
+  it("conserva el lastre y las series de cardio en los totales del resumen", () => {
+    const summary = summarizeSession({
+      exercises: [
+        {
+          loadType: "bodyweight",
+          weightBasis: "additional",
+          sets: [{ weightKg: 20, reps: 8, done: true }],
+        },
+        { loadType: "cardio", sets: [{ reps: 10, done: true }] },
+      ],
+    });
+    expect(summary.exercises).toMatchObject([
+      { setsCount: 1, volume: 160 },
+      { setsCount: 1, repsTotal: 10, volume: 0 },
+    ]);
+  });
   it("usa la carga efectiva para volumen y 1RM", () => {
     const summary = summarizeSession({
       exercises: [
@@ -139,10 +235,7 @@ describe("summarizeSession", () => {
     const current = session("2026-08-28", 20, 10);
     const comparison = compareExercise(
       current,
-      [
-        session("2026-08-21", 30, 12),
-        session("2026-08-14", 20, 8),
-      ],
+      [session("2026-08-21", 30, 12), session("2026-08-14", 20, 8)],
       "assisted-pull-up",
     );
 

@@ -1,5 +1,13 @@
-const hasValue = (value) =>
-  value !== null && value !== undefined && String(value).trim() !== "";
+import { classifyExerciseLoad } from "./trainingLoad";
+import {
+  getEntryReps,
+  getEntryWeight,
+  getTrainingEntryIssue,
+  getTrainingSetEntries,
+  hasAllTrainingSetEntries,
+  isEntryMarkedDone,
+  parseTrainingNumber,
+} from "./trainingSetData";
 
 const normalizeText = (value = "") =>
   String(value || "")
@@ -25,33 +33,109 @@ export const usesBodyweightLoad = (exercise = {}) => {
 export const getBodyweightCompletionIssue = (exercise = {}, entry = {}) => {
   if (!usesBodyweightLoad(exercise)) return null;
 
-  const rawWeight = entry?.kg ?? entry?.weightKg ?? entry?.weight;
-  if (!hasValue(rawWeight)) return "missing_weight";
-  const weight = Number(String(rawWeight).replace(",", "."));
-  if (!Number.isFinite(weight) || weight < 0) return "invalid_weight";
-
-  const rawReps = entry?.reps ?? entry?.repetitions;
-  const reps = Number(String(rawReps ?? "").replace(",", "."));
-  if (!hasValue(rawReps) || !Number.isFinite(reps) || reps <= 0) {
-    return "missing_reps";
-  }
-
-  return weight === 0 ? "confirm_bodyweight" : null;
+  const issue = getTrainingEntryIssue(entry, { completed: true });
+  return (
+    issue ||
+    (parseTrainingNumber(getEntryWeight(entry)) === 0
+      ? "confirm_bodyweight"
+      : null)
+  );
 };
 
+export const getTrainingCompletionIssue = (exercise, entry) =>
+  getTrainingEntryIssue(entry, {
+    requiresWeight: classifyExerciseLoad(exercise) !== "cardio",
+    completed: true,
+  }) || getBodyweightCompletionIssue(exercise, entry);
+
+export const getTrainingEntryErrorMessage = (issue, exercise) => {
+  if (issue === "missing_weight" && usesBodyweightLoad(exercise)) {
+    return "Ingresa la carga o un 0 explícito si no agregaste peso o asistencia.";
+  }
+  return issue === "missing_weight" || issue === "invalid_weight"
+    ? "Ingresa un peso válido."
+    : "Ingresa repeticiones mayores que cero.";
+};
+
+export const getTrainingDraftEntryError = (exercises) => {
+  for (const exercise of exercises) {
+    const requiresWeight = classifyExerciseLoad(exercise) !== "cardio";
+    for (const [index, set] of (exercise.sets || []).entries()) {
+      for (const entry of getTrainingSetEntries(set)) {
+        const completed = isEntryMarkedDone(entry, set);
+        if (
+          set.entries?.length &&
+          !completed &&
+          !entry.userEdited &&
+          !entry.completedAt
+        ) {
+          continue;
+        }
+        const issue = getTrainingEntryIssue(entry, {
+          requiresWeight,
+          completed,
+        });
+        if (issue) {
+          const message = getTrainingEntryErrorMessage(issue, exercise);
+          return `${exercise.name || "Ejercicio"} · Serie ${index + 1}. ${message}`;
+        }
+      }
+    }
+  }
+  return "";
+};
+
+export const serializeTrainingSets = (sets, seriesType) =>
+  (Array.isArray(sets) ? sets : []).flatMap((set, index) => {
+    const setType = set?.seriesType || seriesType;
+    const hasEntries = Array.isArray(set?.entries) && set.entries.length > 0;
+    const entries = (hasEntries ? set.entries : [set]).map(
+      (entry, entryIndex) => {
+        const recorded =
+          !hasEntries || entry?.done || entry?.userEdited || entry?.completedAt;
+        return {
+          weightKg: recorded
+            ? parseTrainingNumber(getEntryWeight(entry))
+            : null,
+          reps: recorded ? parseTrainingNumber(getEntryReps(entry)) : null,
+          done: isEntryMarkedDone(entry, set),
+          order: entryIndex + 1,
+          previousText: entry?.previousText,
+          completedAt: entry?.completedAt || null,
+        };
+      },
+    );
+    if (!entries.some(({ weightKg, reps }) => weightKg !== null || reps > 0)) {
+      return [];
+    }
+    return [
+      {
+        weightKg: entries[0].weightKg,
+        reps: entries[0].reps,
+        done:
+          hasAllTrainingSetEntries({ seriesType: setType, entries }) &&
+          entries.every((entry) => entry.done),
+        order: index + 1,
+        seriesType: setType,
+        entries,
+      },
+    ];
+  });
+
 export const hasRecordedTrainingData = (exercises = []) =>
-  (Array.isArray(exercises) ? exercises : []).some((exercise) =>
-    (Array.isArray(exercise?.sets) ? exercise.sets : []).some((set) => {
-      const entries =
-        Array.isArray(set?.entries) && set.entries.length ? set.entries : [set];
-      return entries.some(
-        (entry) =>
-          entry?.done === true ||
-          hasValue(entry?.kg ?? entry?.weightKg ?? entry?.weight) ||
-          hasValue(entry?.reps ?? entry?.repetitions),
-      );
-    }),
+  (Array.isArray(exercises) ? exercises : []).some(
+    (exercise) =>
+      serializeTrainingSets(exercise?.sets, exercise?.seriesType).length > 0,
   );
+
+export const getDuplicateTraining = (error) => {
+  const response = error?.response?.data;
+  if ((error?.code || response?.code) !== "DUPLICATE_TRAINING") return null;
+  const details = error?.details || response?.details;
+  if (details?.canReplace === false) return null;
+  const id = details?.existingTrainingId || response?.existingTrainingId;
+  return id ? { id: String(id), updatedAt: details?.updatedAt || null } : null;
+};
 
 export const getTrainingSaveErrorMessage = (error) => {
   const serverMessage = error?.response?.data?.error;

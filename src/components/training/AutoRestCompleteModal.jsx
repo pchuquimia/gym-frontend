@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 
 export default function AutoRestCompleteModal({
   reduceMotion = false,
+  actionLabel = "Volver al entrenamiento",
   onContinue,
 }) {
   const [leaving, setLeaving] = useState(false);
@@ -24,7 +25,7 @@ export default function AutoRestCompleteModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.16 } }}
       onClick={handleContinue}
-      aria-label="Descanso terminado. Volver al entrenamiento"
+      aria-label={`Descanso terminado. ${actionLabel}`}
     >
       <motion.span
         className="relative isolate grid min-h-52 w-full max-w-[340px] place-items-center overflow-hidden rounded-[2rem] border border-white/60 bg-[color:var(--card)] px-8 py-8 shadow-[0_28px_80px_rgba(18,18,18,0.26)] dark:border-white/10 dark:shadow-[0_32px_90px_rgba(0,0,0,0.65)]"
@@ -84,7 +85,7 @@ export default function AutoRestCompleteModal({
             Descanso terminado
           </span>
           <span className="mt-5 text-xs font-semibold text-[#181918] dark:text-[#e2ff00]">
-            Toca para continuar
+            {actionLabel}
           </span>
         </span>
       </motion.span>
@@ -93,6 +94,7 @@ export default function AutoRestCompleteModal({
 }
 
 AutoRestCompleteModal.propTypes = {
+  actionLabel: PropTypes.string,
   reduceMotion: PropTypes.bool,
   onContinue: PropTypes.func.isRequired,
 };

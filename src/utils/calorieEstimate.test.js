@@ -152,8 +152,9 @@ describe("estimateTrainingCalories", () => {
         exercises: [
           {
             sets: [
-              { entries: [{ done: true }, { done: true }] },
+              { entries: completedSets(2) },
               { reps: 8, weightKg: 30 },
+              { done: true, reps: 8 },
               { done: false, reps: 8 },
             ],
           },

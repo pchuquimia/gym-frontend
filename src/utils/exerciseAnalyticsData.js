@@ -9,6 +9,13 @@ import {
 
 const normalizeDate = (value) => String(value || "").slice(0, 10);
 
+export const getMostRepsSet = (sets, isAssisted = false) =>
+  cleanSets(sets).reduce((best, set) => {
+    if (!best || set.reps > best.reps) return set;
+    if (set.reps === best.reps && isAssisted && set.weight < best.weight) return set;
+    return best;
+  }, null);
+
 export const summarizeExerciseSets = (sets = [], referenceStrength = 0) => {
   const validSets = cleanSets(sets);
   const topSet = validSets.reduce((best, set) => {
@@ -31,10 +38,12 @@ export const summarizeExerciseSets = (sets = [], referenceStrength = 0) => {
     topSet: topSet ? { weight: topSet.weight, reps: topSet.reps } : null,
     strength: topSet?.strength || 0,
     volume: validSets.reduce(
-      (total, set) => total + Number(set.weight) * Number(set.reps),
+      (total, set) => total + (set.volumeKg ?? Number(set.weight) * Number(set.reps)),
       0,
     ),
-    setsCount: validSets.length,
+    setsCount: new Set(validSets.map((set, index) =>
+      set.setKey ?? (set.setIndex == null ? `entry:${index}` : `set:${set.setIndex}`),
+    )).size,
     reps: validSets.reduce((total, set) => total + Number(set.reps), 0),
     intensityAverage: intensities.length
       ? intensities.reduce((total, value) => total + value, 0) /
@@ -69,7 +78,10 @@ export const buildExerciseAnalyticsPoints = ({
     };
 
     current.sessionKeys.add(sessionKey);
-    current.sets.push(...cleanSets(workout.sets || []));
+    current.sets.push(...cleanSets(workout.sets || []).map((set, entryIndex) => ({
+      ...set,
+      setKey: `${index}:${set.setIndex ?? entryIndex}`,
+    })));
     if (date > current.date) current.date = date;
     groups.set(key, current);
   });
@@ -428,6 +440,7 @@ export const buildMuscleAnalytics = ({
   const saveObservation = ({
     exerciseId,
     cohortKey,
+    movementMode,
     loadType,
     metricKind,
     metricLabel,
@@ -441,16 +454,18 @@ export const buildMuscleAnalytics = ({
       performanceByExercise.set(exerciseId, new Map());
     }
     const cohorts = performanceByExercise.get(exerciseId);
-    if (!cohorts.has(cohortKey)) {
-      cohorts.set(cohortKey, {
-        cohortKey,
+    const modeKey = `${movementMode}:${cohortKey}`;
+    if (!cohorts.has(modeKey)) {
+      cohorts.set(modeKey, {
+        cohortKey: modeKey,
+        movementMode,
         loadType,
         metricKind,
         metricLabel,
         weeks: new Map(),
       });
     }
-    const cohort = cohorts.get(cohortKey);
+    const cohort = cohorts.get(modeKey);
     const previous = cohort.weeks.get(week);
     if (!previous || metric > previous.metric) {
       cohort.weeks.set(week, { week, date, metric, topSet });
@@ -464,6 +479,7 @@ export const buildMuscleAnalytics = ({
     const sets = cleanSets(workout.sets || []);
     if (!sets.length) return;
     const profile = getProfile(workout.exerciseId, workout);
+    const movementMode = workout.movementMode === "unilateral" ? "unilateral" : "bilateral";
     if (profile.loadType === "cardio") return;
     const week = toIsoWeek(date);
 
@@ -473,6 +489,7 @@ export const buildMuscleAnalytics = ({
         saveObservation({
           exerciseId: workout.exerciseId,
           cohortKey: `assistance:${assistance}`,
+          movementMode,
           loadType: profile.loadType,
           metricKind: "assistedRepetitions",
           metricLabel: assistance
@@ -498,6 +515,7 @@ export const buildMuscleAnalytics = ({
       saveObservation({
         exerciseId: workout.exerciseId,
         cohortKey: "bodyweight-repetitions",
+        movementMode,
         loadType: profile.loadType,
         metricKind: "repetitions",
         metricLabel: "mejor serie por repeticiones",
@@ -514,6 +532,7 @@ export const buildMuscleAnalytics = ({
     saveObservation({
       exerciseId: workout.exerciseId,
       cohortKey: "estimated-strength",
+      movementMode,
       loadType: profile.loadType,
       metricKind: "strength",
       metricLabel: "fuerza estimada (e1RM)",

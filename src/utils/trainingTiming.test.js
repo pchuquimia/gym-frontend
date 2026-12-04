@@ -4,12 +4,29 @@ import {
   createTimeEvent,
   estimateSetWorkSeconds,
   removeLatestSetCompletion,
+  normalizeAutoRestDuration,
+  restoreRestTimer,
   resolveSetWorkEstimate,
 } from "./trainingTiming";
 
 const BASE = Date.parse("2026-08-28T10:00:00.000Z");
 
+const timeAt = (seconds) => new Date(BASE + seconds * 1000).toISOString();
+
 describe("trainingTiming", () => {
+  it.each([0, 24])("conserva %i segundos guardados sin reanudar un descanso detenido", (remaining) => {
+    expect(restoreRestTimer({
+      restTimerStarted: true, restTimerRunning: false,
+      restDurationSeconds: 60, restRemainingSeconds: remaining, restDeadlineMs: null,
+    }, BASE)).toMatchObject({ running: false, remainingSeconds: remaining });
+  });
+
+  it("conserva una duración automática válida de borradores antiguos y admite descansos manuales personalizados", () => {
+    expect(normalizeAutoRestDuration(240)).toBe(240);
+    expect(normalizeAutoRestDuration(60)).toBe(120);
+    expect(restoreRestTimer({ restDurationSeconds: 60 }, BASE).durationSeconds).toBe(60);
+  });
+
   it("estima el trabajo de una serie usando sus repeticiones", () => {
     expect(estimateSetWorkSeconds({ entries: [{ reps: 10 }] })).toBe(40);
     expect(estimateSetWorkSeconds({ entries: [{ reps: "" }] })).toBe(45);
@@ -112,4 +129,46 @@ describe("trainingTiming", () => {
     expect(next).toHaveLength(1);
     expect(next[0].workSeconds).toBe(40);
   });
+
+  it("limita el trabajo al tiempo disponible en la sesión y en cada ejercicio", () => {
+    const events = [
+      { type: "session_start", at: timeAt(0) },
+      { type: "exercise_selected", exerciseId: "press", at: timeAt(0) },
+      { type: "set_complete", exerciseId: "press", workSeconds: 40, at: timeAt(10) },
+      { type: "rest_start", at: timeAt(10) },
+      { type: "rest_end", at: timeAt(60) },
+      { type: "session_end", at: timeAt(60) },
+    ];
+    const summary = calculateTimingSummary(events);
+    const expected = { durationSeconds: 60, workSeconds: 10, restSeconds: 50, preparationSeconds: 0 };
+    expect(summary).toMatchObject(expected);
+    expect(summary.exerciseDurationsPayload).toEqual([{ exerciseId: "press", ...expected }]);
+  });
+
+  it("limita los ejercicios sin intervalos propios al tiempo disponible sin asignar", () => {
+    const summary = calculateTimingSummary([
+      { type: "session_start", at: timeAt(0) },
+      { type: "set_complete", exerciseId: "press", workSeconds: 40, at: timeAt(5) },
+      { type: "set_complete", exerciseId: "remo", workSeconds: 40, at: timeAt(10) },
+      { type: "rest_start", at: timeAt(10) },
+      { type: "session_end", at: timeAt(60) },
+    ]);
+    expect(summary.workSeconds).toBe(10);
+    expect(summary.exerciseDurationsPayload.reduce((sum, exercise) => sum + exercise.workSeconds, 0)).toBe(10);
+  });
+
+  it.each([[120, 30], [101, 11], [99, 10]])(
+    "mide la serie hasta el segundo %i descontando las pausas",
+    (end, workSeconds) => {
+      const events = [
+        createTimeEvent("set_start", "press", BASE, { setId: "s2" }),
+        createTimeEvent("session_pause", null, BASE + 10_000),
+        createTimeEvent("session_resume", null, BASE + 100_000),
+      ];
+      expect(resolveSetWorkEstimate({
+        events, exerciseId: "press", setId: "s2", completedAtMs: BASE + end * 1000,
+      })).toEqual({ workSeconds, source: "measured" });
+    },
+  );
+
 });

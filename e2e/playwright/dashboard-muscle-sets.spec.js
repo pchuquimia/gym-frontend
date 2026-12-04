@@ -33,7 +33,7 @@ const trainings = Array.from({ length: 100 }, (_, index) => {
       exerciseName: muscle,
       primaryMuscleGroup: muscle,
       sets: [
-        ...Array.from({ length: count }, () => ({ done: true, reps: 8 })),
+        ...Array.from({ length: count }, () => ({ done: true, weightKg: 20, reps: 8 })),
         { done: false, reps: 8 },
       ],
     })),

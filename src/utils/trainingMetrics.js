@@ -1,5 +1,13 @@
 // Utilidades de métricas y fechas para analítica de ejercicios
 
+export const formatRecordedValue = new Intl.NumberFormat("es-BO", {
+  maximumFractionDigits: 10,
+}).format;
+
+export const formatEstimatedWeight = new Intl.NumberFormat("es-BO", {
+  maximumFractionDigits: 1,
+}).format;
+
 export const estimate1RM = (weightKg = 0, reps = 0) => {
   const w = Number(weightKg) || 0;
   const r = Number(reps) || 0;

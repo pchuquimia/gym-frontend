@@ -18,9 +18,10 @@ export function getTrainingSetTrend({
   earlierWeight,
   latestReps,
   earlierReps,
+  assisted = false,
 }) {
   const comparisons = [
-    compareValues(latestWeight, earlierWeight),
+    assisted ? compareValues(earlierWeight, latestWeight) : compareValues(latestWeight, earlierWeight),
     compareValues(latestReps, earlierReps),
   ].filter((value) => value !== null);
 
@@ -36,7 +37,13 @@ export function getTrainingSetTrend({
   return "same";
 }
 
-export function getTrainingSetTrendLabel(trend) {
+export function getTrainingSetTrendLabel(trend, assisted = false) {
+  if (assisted) {
+    if (trend === "up") return "Menos asistencia o más repeticiones";
+    if (trend === "down") return "Más asistencia o menos repeticiones";
+    if (trend === "mixed") return "Menos asistencia con menos repeticiones, o más asistencia con más repeticiones";
+    if (trend === "same") return "Mantuvo asistencia y repeticiones";
+  }
   if (trend === "up") return "Aumentó peso o repeticiones frente a la sesión anterior";
   if (trend === "down") return "Redujo peso o repeticiones frente a la sesión anterior";
   if (trend === "mixed") return "Aumentó una métrica y redujo la otra";

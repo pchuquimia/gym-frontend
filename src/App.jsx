@@ -433,6 +433,9 @@ function App() {
         index: nextIndex,
         scrollY: 0,
       });
+      if (page === "ejercicio_analitica") {
+        nextState.analyticsExercise = options.analyticsExercise || null;
+      }
       if (page === "plan_progreso") {
         nextState.progressPlanId = String(options.progressPlanId || "");
       }

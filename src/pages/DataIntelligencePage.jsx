@@ -235,14 +235,14 @@ function ExerciseProgression({ progression }) {
                 : `${exercise.current.weight} kg × ${exercise.current.reps}`;
 
           return (
-            <article key={exercise.exerciseId} className="px-4 py-4 sm:px-5">
+            <article key={`${exercise.exerciseId}:${exercise.movementMode}`} className="px-4 py-4 sm:px-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="text-[15px] font-semibold leading-5">
                     {exercise.name}
                   </h3>
                   <p className="mt-1 text-[11px] text-[color:var(--text-muted)]">
-                    {exercise.muscleGroup} ·{" "}
+                    {exercise.muscleGroup} · {exercise.movementMode === "unilateral" ? "Unilateral" : "Bilateral"} ·{" "}
                     {formatSessions(exercise.sessionCount)}
                   </p>
                 </div>

@@ -4,7 +4,7 @@ import {
   selectExerciseAnalyticsRange,
   withMovingAverage,
 } from "../../utils/exerciseAnalyticsData";
-import { formatCompactWeekLabel } from "../../utils/trainingMetrics";
+import { formatCompactWeekLabel, formatEstimatedWeight, formatRecordedValue } from "../../utils/trainingMetrics";
 import ChartSampleState from "./ChartSampleState";
 import AnalyticsEChart from "./AnalyticsEChart";
 
@@ -98,10 +98,10 @@ const ExerciseOneRMChart = ({
       <div className="h-56 sm:h-60">
         {observedPoints.length === 1 ? (
           <ChartSampleState
-            value={`${observedPoints[0].strength.toFixed(1)} kg`}
+            value={`${formatEstimatedWeight(observedPoints[0].strength)} kg`}
             detail={
               observedPoints[0].topSet
-                ? `${observedPoints[0].topSet.weight} kg x ${observedPoints[0].topSet.reps}`
+                ? `${formatRecordedValue(observedPoints[0].topSet.weight)} kg × ${formatRecordedValue(observedPoints[0].topSet.reps)}`
                 : ""
             }
           />
@@ -128,7 +128,7 @@ const ExerciseOneRMChart = ({
             height={224}
             context={points.map((point) =>
               point.topSet
-                ? `Mejor serie: ${point.topSet.weight} kg × ${point.topSet.reps}`
+                ? `Mejor serie: ${formatRecordedValue(point.topSet.weight)} kg × ${formatRecordedValue(point.topSet.reps)}`
                 : "",
             )}
           />

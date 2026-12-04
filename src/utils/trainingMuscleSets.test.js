@@ -11,12 +11,23 @@ describe("series por músculo de cada entrenamiento", () => {
         {
           primaryMuscleGroup: "Pecho",
           secondaryMuscles: ["Tríceps"],
-          sets: [{ done: true }, { done: true }, { done: false, reps: 8 }],
+          sets: [
+            { done: true, weightKg: 25, reps: 8 },
+            { done: true, weightKg: 25, reps: 8 },
+            { done: false, reps: 8 },
+          ],
         },
-        { muscleGroup: "Pectoral", sets: [{ done: true }] },
+        {
+          muscleGroup: "Pectoral",
+          sets: [{ done: true, weightKg: 25, reps: 8 }],
+        },
         {
           muscleGroup: "Bíceps",
-          sets: [{ entries: [{ done: true }, { done: false }] }],
+          sets: [
+            {
+              entries: [{ done: true, weightKg: 25, reps: 8 }, { done: false }],
+            },
+          ],
         },
       ],
     });
@@ -34,8 +45,16 @@ describe("series por músculo de cada entrenamiento", () => {
       getTrainingMuscleSetSummary(
         {
           exercises: [
-            { exerciseId: "curl", sets: [{ done: true }] },
-            { sets: [{ done: true }, { done: true }] },
+            {
+              exerciseId: "curl",
+              sets: [{ done: true, weightKg: 25, reps: 8 }],
+            },
+            {
+              sets: [
+                { done: true, weightKg: 25, reps: 8 },
+                { done: true, weightKg: 25, reps: 8 },
+              ],
+            },
           ],
         },
         catalog,
@@ -55,7 +74,11 @@ describe("series por músculo de cada entrenamiento", () => {
       exercises: [
         {
           muscleGroup: "Pecho",
-          sets: Array.from({ length: count }, () => ({ done: true })),
+          sets: Array.from({ length: count }, () => ({
+            done: true,
+            weightKg: 25,
+            reps: 8,
+          })),
         },
       ],
     }));

@@ -205,7 +205,6 @@ describe("ExerciseCard", () => {
     });
     expect(optionsButton).toHaveAttribute("aria-expanded", "false");
     expect(optionsButton).toHaveAttribute("title", "Opciones");
-    expect(optionsButton).toHaveTextContent("Opciones");
 
     fireEvent.click(optionsButton);
 
@@ -219,13 +218,20 @@ describe("ExerciseCard", () => {
       screen.getByRole("textbox", { name: "Ajuste de Press en máquina" }),
     );
   });
-  it("oculta las opciones al contraer y en sesiones de solo lectura", () => {
+  it("abre las opciones desde la tarjeta contraída y las oculta en solo lectura", () => {
+    const onToggleOpen = vi.fn();
+    const onActivate = vi.fn();
     const { rerender } = render(
-      <ExerciseCard exercise={createExercise()} {...defaultProps} />,
+      <ExerciseCard
+        exercise={createExercise()}
+        {...defaultProps}
+        onToggleOpen={onToggleOpen}
+        onActivate={onActivate}
+      />,
     );
-    expect(
-      screen.queryByRole("button", { name: /Opciones de/ }),
-    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Opciones de/ }));
+    expect(onToggleOpen).toHaveBeenCalledOnce();
+    expect(onActivate).not.toHaveBeenCalled();
     rerender(
       <ExerciseCard
         exercise={createExercise()}

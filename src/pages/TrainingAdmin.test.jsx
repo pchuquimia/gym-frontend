@@ -53,7 +53,7 @@ describe("SessionHistory", () => {
           totalVolume: 1200,
           volumeBreakdown: {
             recordedSets: 7,
-            completedSets: 7,
+            completedSets: 5,
             externalKg: 800,
             machineKg: 400,
             machineSets: 2,
@@ -63,7 +63,8 @@ describe("SessionHistory", () => {
     });
 
     expect(await screen.findByText("Rutina A")).toBeVisible();
-    expect(screen.getByText("7")).toBeVisible();
+    expect(screen.getByText("Series completas")).toBeVisible();
+    expect(screen.getByText("5/7")).toBeVisible();
     expect(screen.getByText("Carga registrada")).toBeVisible();
     expect(screen.getByText(/Externa 800 kg/)).toBeVisible();
     expect(screen.getByText(/Máquina 400 kg/)).toBeVisible();
