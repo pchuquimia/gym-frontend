@@ -57,6 +57,7 @@ export interface Plan {
     dayIndex: number;
     type: string;
     routineId?: string;
+    focus?: string;
   }[];
 }
 export interface Routine {

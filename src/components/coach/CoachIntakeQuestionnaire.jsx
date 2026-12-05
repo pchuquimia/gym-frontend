@@ -316,7 +316,15 @@ export default function CoachIntakeQuestionnaire({
     goForward();
   };
 
-  if (!safeQuestions.length) return null;
+  if (!safeQuestions.length) {
+    return (
+      <section className="mx-auto max-w-sm px-5 py-8">
+        <h2 className="text-xl font-semibold">Evaluación sin preguntas disponibles</h2>
+        <p className="mt-2 text-sm text-[color:var(--text-muted)]">El Coach debe activar una pregunta que puedan responder todos los alumnos.</p>
+        <button type="button" onClick={onBack} className="mt-4 min-h-11 underline">Volver</button>
+      </section>
+    );
+  }
 
   return (
     <form

@@ -189,6 +189,25 @@ describe("Onboarding managed evaluation", () => {
       .toHaveValue("");
   });
 
+  it("abre directamente la pregunta si el alumno continúa desde su inicio", async () => {
+    setManagedUser({ weight: 60 });
+    window.localStorage.setItem("rirfit_onboarding_draft:coach:managed-user:coach-1", JSON.stringify({
+      step: 3,
+      intakeCoachId: "coach-1",
+      intakeAnswers: { notes: "Entreno temprano" },
+    }));
+    const previousState = window.history.state;
+    window.history.replaceState({ resumeIntake: true }, "");
+    try {
+      render(<Onboarding />);
+      const field = await screen.findByRole("textbox", { name: "¿Hay algo más que tu coach deba saber?" });
+      expect(field).toHaveValue("Entreno temprano");
+      expect(screen.queryByRole("button", { name: "Continuar evaluación" })).toBeNull();
+    } finally {
+      window.history.replaceState(previousState, "");
+    }
+  });
+
   it("conserva respuestas compatibles y vuelve a la primera pregunta modificada", async () => {
     setManagedUser({ weight: 60 });
     const unchanged = { key: "goal", label: "¿Cuál es tu objetivo?", type: "short_text", required: true };

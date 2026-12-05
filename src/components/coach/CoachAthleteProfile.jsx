@@ -211,7 +211,8 @@ export function CoachAthleteSummary({
     (restDay
       ? "Descanso y recuperación"
       : plannedName || "Sin sesión programada");
-  const intakeSubmitted = overview.athlete.coachIntake?.status === "submitted";
+  const intakeSubmitted = overview.athlete.coachIntake?.status === "submitted" &&
+    Boolean(overview.athlete.coachIntake?.submittedAt);
   const live = activePlan?.status === "active";
   const planWeek = activePlan?.startDate
     ? Math.max(
@@ -291,7 +292,7 @@ export function CoachAthleteSummary({
                 : "Pendiente del alumno"
             }
             onClick={onReviewIntake}
-            actionLabel="Ver evaluación del alumno"
+            actionLabel={intakeSubmitted ? "Ver evaluación del alumno" : "Ver estado de la evaluación del alumno"}
           />
           <AthletePhotoCard
             image="/images/nutrition/lunch.webp"

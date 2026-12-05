@@ -7553,7 +7553,13 @@ export default function RegisterTraining({
                       window.sessionStorage.setItem(QUICK_PLAN_INTENT_KEY, "1");
                       onNavigate?.("rutinas");
                     }}
-                    onExtendPlan={handleExtendCompletedPlan}
+                    onExtendPlan={
+                      latestCompletedTrainingPlan?.coachId ||
+                      (authUser?.role === "Cliente" &&
+                        authUser?.trainingMode === "coach_managed")
+                        ? undefined
+                        : handleExtendCompletedPlan
+                    }
                     onStart={handleStartPlanRoutine}
                     onAdvance={handleAdvancePlanCycle}
                     advancing={advancingPlanCycle}

@@ -1,7 +1,14 @@
 import { expect, test } from "@playwright/test";
 
-for (const status of ["active", "completed"]) {
-  test(`extender una planificación ${status} conserva su identidad`, async ({
+for (const { status, fromCoach = false } of [
+  { status: "active" },
+  { status: "completed" },
+  { status: "paused", fromCoach: true },
+]) {
+  const title = fromCoach
+    ? "el atleta independiente consulta el plan pausado de su antiguo coach"
+    : `extender una planificación ${status} conserva su identidad`;
+  test(title, async ({
     page,
   }, testInfo) => {
     await page.clock.setFixedTime(new Date("2026-10-20T16:00:00Z"));
@@ -9,13 +16,18 @@ for (const status of ["active", "completed"]) {
       id: "extension-user",
       _id: "extension-user",
       name: "Atleta",
-      role: "Admin",
+      role: fromCoach ? "Cliente" : "Admin",
+      ...(fromCoach && {
+        trainingMode: "independent",
+        onboarding: { status: "completed" },
+      }),
       isActive: true,
     };
     let plan = {
       _id: "same-plan",
       name: "Mes 1",
       athleteId: user.id,
+      coachId: fromCoach ? "former-coach" : null,
       status,
       level: "intermediate",
       goal: "Fuerza",
@@ -106,6 +118,13 @@ for (const status of ["active", "completed"]) {
       await page.getByRole("button", { name: /Ver historial/ }).click();
       await page.getByRole("button", { name: /Mes 1/ }).click();
     }
+    if (fromCoach) {
+      await expect(page.getByRole("heading", { name: "Mes 1" })).toBeVisible();
+      await expect(page.getByText("Planificación asignada por un coach. Solo lectura.")).toBeVisible();
+      await expect(page.getByLabel("Opciones de la planificación", { exact: true })).toHaveCount(0);
+      expect(writes).toEqual([]);
+      return;
+    }
     await page
       .getByLabel("Opciones de la planificación", { exact: true })
       .click();
@@ -114,12 +133,16 @@ for (const status of ["active", "completed"]) {
       .click();
     const modal = page.getByRole("dialog", { name: "Extender planificación" });
     await expect(modal).toBeVisible();
-    await modal.getByRole("spinbutton").fill("2");
+    const weeks = modal.getByRole("spinbutton", { name: "Semanas adicionales" });
+    await weeks.fill("1");
+    await expect(modal.getByRole("button", { name: "Restar una semana" })).toBeDisabled();
+    await modal.getByRole("button", { name: "Añadir una semana" }).click();
+    await expect(weeks).toHaveValue("2");
     await expect(
-      modal.getByText(/La planificación terminará el/),
+      modal.locator("[aria-live=polite]"),
     ).toContainText(status === "active" ? "8 nov" : "2 nov");
     await modal
-      .getByRole("button", { name: "Extender planificación", exact: true })
+      .getByRole("button", { name: "Extender", exact: true })
       .click();
     await expect(modal).not.toBeVisible();
     await expect(

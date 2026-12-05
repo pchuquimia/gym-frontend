@@ -11,8 +11,8 @@
 }
 .training-workspace__header h1 {
   margin: 0;
-  font-size: clamp(1.65rem, 6.8vw, 2rem);
-  font-weight: 650;
+  font-size: clamp(1.75rem, 4vw, 2rem);
+  font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.04em;
 }
@@ -47,7 +47,7 @@
   background: transparent !important;
   color: var(--text-muted) !important;
   font-size: 0.8125rem;
-  font-weight: 550;
+  font-weight: 500;
   box-shadow: none !important;
 }
 .routines-shell--library
@@ -68,7 +68,7 @@
 }
 .training-workspace__section-heading h2 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.25rem;
   font-weight: 600;
   letter-spacing: -0.025em;
 }
@@ -80,7 +80,7 @@
   min-height: 44px;
   padding: 0 2px;
   font-size: 0.8125rem;
-  font-weight: 550;
+  font-weight: 500;
   color: var(--text);
 }
 .training-plan-overview {
@@ -114,7 +114,7 @@
   color: #3e6445;
   background: #e5eee2;
   font-size: 0.6875rem;
-  font-weight: 550;
+  font-weight: 500;
 }
 .dark .training-plan-overview__status {
   color: #b8d8b6;
@@ -122,7 +122,7 @@
 }
 .training-plan-overview h3 {
   margin: 7px 0 4px;
-  font-size: 1.4rem;
+  font-size: 1rem;
   line-height: 1.15;
   font-weight: 600;
   letter-spacing: -0.025em;
@@ -131,7 +131,7 @@
 .training-plan-overview__summary p,
 .training-plan-overview__notice {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--text-muted);
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -146,7 +146,7 @@
   justify-content: space-between;
   gap: 12px;
   font-size: 0.8125rem;
-  font-weight: 550;
+  font-weight: 500;
 }
 .training-plan-overview [role="progressbar"] {
   margin-top: 10px;
@@ -209,7 +209,7 @@
   background: var(--text);
   color: var(--card);
   font-size: 0.8125rem;
-  font-weight: 550;
+  font-weight: 500;
 }
 .training-plan-overview__notice {
   margin-top: 16px;
@@ -233,7 +233,7 @@
 .training-routine-group header p,
 .training-routine-group header > span {
   margin: 4px 0 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--text-muted);
 }
 .training-routine-list {
@@ -284,7 +284,7 @@
   display: block;
   margin-top: 6px;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.45;
 }
 .training-routine-row__menu {

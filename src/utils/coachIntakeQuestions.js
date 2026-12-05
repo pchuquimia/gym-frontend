@@ -1,3 +1,21 @@
+export const coachIntakeDraftKey = (accountId, coachId) =>
+  accountId && coachId
+    ? `rirfit_onboarding_draft:coach:${encodeURIComponent(accountId)}:${encodeURIComponent(coachId)}`
+    : null;
+
+export const hasIntakeDraftProgress = (draft) =>
+  Boolean(draft && (draft.intakeQuestionIndex > 0 || Object.keys(draft.intakeAnswers || {}).length));
+
+export const hasSavedIntakeDraft = (user) => {
+  const key = coachIntakeDraftKey(user?.id || user?._id, user?.assignedTrainerId || user?.coachIntake?.coachId);
+  if (!key) return false;
+  try {
+    return hasIntakeDraftProgress(JSON.parse(window.localStorage.getItem(key)));
+  } catch {
+    return false;
+  }
+};
+
 export const visibleIntakeQuestions = (questions, answers) =>
   (Array.isArray(questions) ? questions : []).filter(
     (question) => question && (!question.visibleWhen ||

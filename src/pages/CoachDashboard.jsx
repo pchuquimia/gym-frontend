@@ -364,7 +364,7 @@ function AthleteIntakeReview({ athlete, hasPlan, onBack, onCreatePlan }) {
   const healthSummary =
     athlete?.profile?.healthNotes ||
     healthAnswers.map(intakeAnswerText).filter(Boolean).join(" · ") ||
-    "Sin restricciones declaradas";
+    (submitted ? "Sin restricciones declaradas" : "Por confirmar en la evaluación");
   const equipmentSummary =
     equipmentAnswers.map(intakeAnswerText).filter(Boolean).join(" · ") ||
     "Por confirmar";
@@ -407,7 +407,9 @@ function AthleteIntakeReview({ athlete, hasPlan, onBack, onCreatePlan }) {
               Resumen para planificar
             </h2>
             <p className="mt-2 text-sm leading-6 text-[color:var(--text-muted)]">
-              Datos base y respuestas proporcionadas por el alumno.
+              {submitted
+                ? "Datos base y respuestas proporcionadas por el alumno."
+                : "El alumno todavía no ha enviado sus respuestas. Los datos de su perfil están disponibles abajo."}
             </p>
           </header>
 
@@ -1486,13 +1488,17 @@ export default function CoachDashboard({
       : null;
   }, [coachAthlete, user]);
   const activeAthleteId = String(activeSession?.ownerId || "");
-  const [selectedId, setSelectedId] = useState(() => {
+  const [selectedId, updateSelectedId] = useState(() => {
     if (activeSession) return activeAthleteId;
     if (pageId !== "coach_athletes" || typeof window === "undefined") {
       return "";
     }
     return window.sessionStorage.getItem("rirfit_coach_selected_athlete") || "";
   });
+  const selectedIdRef = useRef(selectedId);
+  const pendingPlanRef = useRef(null);
+  const [overviewError, setOverviewError] = useState("");
+  const [overviewAttempt, setOverviewAttempt] = useState(0);
   const [overview, setOverview] = useState(null);
   const [search, setSearch] = useState("");
   const [athleteFilter, setAthleteFilter] = useState("all");
@@ -1533,6 +1539,29 @@ export default function CoachDashboard({
   const [intakeReviewOpen, setIntakeReviewOpen] = useState(false);
   const [planAssignedNotice, setPlanAssignedNotice] = useState("");
   const [planCreationSource, setPlanCreationSource] = useState("");
+
+  const selectionVersion = useRef(0);
+  const setSelectedId = useCallback((id) => {
+    if (selectedIdRef.current === id) return;
+    selectedIdRef.current = id;
+    pendingPlanRef.current = null;
+    selectionVersion.current += 1;
+    setCreatingPlan(false);
+    setEditingPlan(null);
+    setPlanDraft(null);
+    setDraftLoading(false);
+    setIntakeReviewOpen(false);
+    setPlanDetailMode(false);
+    setInitialPlanTemplateId("");
+    setPlanAssignedNotice("");
+    setPlanCreationSource("");
+    setOverview(null);
+    setOverviewError("");
+    setAthleteView("summary");
+    setSelectedPlanId("");
+    setReportResult(null);
+    updateSelectedId(id);
+  }, []);
 
   useEffect(() => {
     onSelectCoachAthleteRef.current = onSelectCoachAthlete;
@@ -1773,11 +1802,10 @@ export default function CoachDashboard({
       setPlanCreationSource("");
       return;
     }
-    setAthleteView("summary");
-    setSelectedPlanId("");
-    setReportResult(null);
+
     let active = true;
     const controller = new AbortController();
+    setOverviewError("");
     setLoadingOverview(true);
     api
       .getCoachAthleteOverview(selectedId, { signal: controller.signal })
@@ -1789,17 +1817,14 @@ export default function CoachDashboard({
       .catch((err) => {
         if (!active) return;
         setOverview(null);
-        setSelectedId("");
-        onSelectCoachAthleteRef.current(null);
-        loadAthletes({ silent: true });
-        toast.error(err.message || "El atleta ya no está disponible");
+        setOverviewError(err.message || "No se pudo cargar el perfil del alumno.");
       })
       .finally(() => active && setLoadingOverview(false));
     return () => {
       active = false;
       controller.abort();
     };
-  }, [loadAthletes, selectedId]);
+  }, [overviewAttempt, selectedId]);
 
   useEffect(() => {
     if (
@@ -2015,28 +2040,24 @@ export default function CoachDashboard({
     { activate = false, notifyAthlete = true } = {},
   ) => {
     try {
-      let saved = editingPlan
-        ? await api.updateCoachPlan(
-            selectedId,
-            editingPlan._id || editingPlan.id,
-            { ...payload, branch: "general" },
-          )
-        : await api.createCoachPlan(selectedId, {
-            ...payload,
-            branch: "general",
-          });
+      const athleteId = selectedId;
+      const version = selectionVersion.current;
+      const existingPlanId = editingPlan?._id || editingPlan?.id || pendingPlanRef.current;
+      const fields = { ...payload, branch: "general" };
+      let saved = existingPlanId
+        ? await api.updateCoachPlan(athleteId, existingPlanId, fields)
+        : await api.createCoachPlan(athleteId, fields);
+      if (selectionVersion.current !== version) return saved;
+      const planId = String(saved._id || saved.id);
+      pendingPlanRef.current = planId;
       if (activate) {
-        saved = await api.updateCoachPlanStatus(
-          selectedId,
-          saved._id || saved.id,
-          "active",
-          notifyAthlete,
-        );
+        saved = await api.updateCoachPlanStatus(athleteId, planId, "active", notifyAthlete);
       }
-      const data = await api.getCoachAthleteOverview(selectedId);
-      setOverview(data);
-      setSelectedPlanId(String(saved._id || saved.id));
-      await loadAthletes({ silent: true });
+      if (selectionVersion.current !== version) return saved;
+      pendingPlanRef.current = null;
+      setSelectedPlanId(planId);
+      setOverviewAttempt((attempt) => attempt + 1);
+      void loadAthletes({ silent: true });
       setCreatingPlan(false);
       setEditingPlan(null);
       setPlanDraft(null);
@@ -2235,12 +2256,15 @@ export default function CoachDashboard({
 
   const generatePlanDraft = async () => {
     if (!canUseAssistedPlans || !selectedId || draftLoading) return;
+    const athleteId = selectedId;
+    const version = selectionVersion.current;
     try {
       setDraftLoading(true);
       const result = await api.generateCoachPlanDraft(
-        selectedId,
+        athleteId,
         activeTrainingPlan?.frequencyTarget || 3,
       );
+      if (selectionVersion.current !== version) return;
       setPlanDraft(result);
       setCreatingPlan(true);
       toast.success("Borrador preparado", {
@@ -2249,9 +2273,10 @@ export default function CoachDashboard({
           "Revisa y ajusta la propuesta antes de guardarla.",
       });
     } catch (err) {
+      if (selectionVersion.current !== version) return;
       toast.error(err.message || "No se pudo preparar el borrador");
     } finally {
-      setDraftLoading(false);
+      if (selectionVersion.current === version) setDraftLoading(false);
     }
   };
 
@@ -2707,6 +2732,14 @@ export default function CoachDashboard({
                   onNavigate={onNavigate}
                 />
               )}
+            </div>
+          ) : overviewError && !loadingOverview ? (
+            <div>
+              <Button variant="ghost" onClick={() => setSelectedId("")}>Volver a alumnos</Button>
+              <CoachDataError
+                message={overviewError}
+                onRetry={() => setOverviewAttempt((attempt) => attempt + 1)}
+              />
             </div>
           ) : loadingOverview || !overview ? (
             <div className="min-h-96 border-y border-[color:var(--border)]">
@@ -3336,6 +3369,8 @@ export default function CoachDashboard({
           }}
           onSave={savePlan}
           onClose={() => {
+            if (pendingPlanRef.current) setOverviewAttempt((attempt) => attempt + 1);
+            pendingPlanRef.current = null;
             setCreatingPlan(false);
             setInitialPlanTemplateId("");
             setEditingPlan(null);

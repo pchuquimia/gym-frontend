@@ -1,3 +1,4 @@
+import { hasSavedIntakeDraft } from "../../utils/coachIntakeQuestions";
 import { useRef } from "react";
 import {
   ArrowRight,
@@ -59,6 +60,7 @@ function WeekDay({ day }) {
     >
       <span>{isValid ? WEEKDAY_LABELS[date.getDay()] : day.label}</span>
       <strong>{isValid ? date.getDate() : ""}</strong>
+      {day.trained && <span className="sr-only">Entrenamiento registrado</span>}
       <i aria-hidden="true">{day.trained ? <Check /> : null}</i>
     </div>
   );
@@ -116,8 +118,10 @@ function ManagedOnboarding({
   stage,
   coach,
   submittedAt,
+  hasDraft,
   planning,
   onStartEvaluation,
+  onOpenScheduledPlan,
 }) {
   const pending = stage === "evaluation_pending";
   const scheduled = stage === "plan_scheduled";
@@ -127,7 +131,7 @@ function ManagedOnboarding({
       ? "Tu plan está listo"
       : "Tu coach está preparando tu plan";
   const description = pending
-    ? "Responde unas preguntas para que tu planificación parta de tu situación real."
+    ? hasDraft ? "Retoma el borrador guardado en este dispositivo." : "Unas preguntas para preparar tu plan."
     : scheduled
       ? `${planning?.name || "Tu nueva planificación"} comenzará${planning?.startDate ? ` el ${new Date(planning.startDate).toLocaleDateString("es-BO", { day: "numeric", month: "long", timeZone: "UTC" })}` : " pronto"}.`
       : `${coach?.name || "Tu coach"} ya recibió tu evaluación y está definiendo tus entrenamientos.`;
@@ -157,20 +161,26 @@ function ManagedOnboarding({
           </span>
           <h2>{title}</h2>
           <p>
-            {pending ? "Unas preguntas para preparar tu plan." : description}
+            {description}
           </p>
           <div className="managed-start__footer">
             <small>
               <Clock3 size={13} />
-              {pending ? "5–7 min" : formatSubmittedAt(submittedAt)}
+              {pending ? (hasDraft ? "En curso" : "5–7 min") : formatSubmittedAt(submittedAt)}
             </small>
+            {scheduled && planning?.id && onOpenScheduledPlan && (
+              <button type="button" className="managed-start__action"
+                onClick={() => onOpenScheduledPlan(planning.id)}>
+                Ver planificación <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            )}
             {pending && (
               <button
                 type="button"
                 onClick={onStartEvaluation}
                 className="managed-start__action"
               >
-                Comenzar evaluación <ArrowRight size={16} />
+                {hasDraft ? "Continuar evaluación" : "Comenzar evaluación"} <ArrowRight size={16} />
               </button>
             )}
           </div>
@@ -206,7 +216,7 @@ function WorkoutMission({ task, onOpen, readOnly }) {
       onClick={onOpen}
       disabled={readOnly}
       aria-label={actionLabel}
-      className={`daily-workout ${isCompleted ? "is-complete" : ""} ${isRest ? "is-rest" : ""}`}
+      className={`daily-workout ${isCompleted ? "is-complete" : ""} ${isRest ? "is-rest" : ""} ${task.type === "empty" ? "is-chooser" : ""}`}
     >
       <span className="daily-workout__photo">
         <img
@@ -440,6 +450,7 @@ export default function MobileDailyPlan({
   readOnly = false,
   onOpenProfile,
   onStartEvaluation,
+  onOpenScheduledPlan,
   onOpenPlan,
   onTryStarterRoutine,
   onCreateRoutine,
@@ -473,6 +484,7 @@ export default function MobileDailyPlan({
   ).length;
   const isDailyWorkspace =
     !starterStage && (!journeyStage || journeyStage === "plan_assigned");
+  const showTrackingReminder = isDailyWorkspace || Boolean(starterStage && !isManagedAthlete);
   const openTracking = (type) => {
     if (type === "weight") {
       onOpenWeighIn?.();
@@ -480,6 +492,45 @@ export default function MobileDailyPlan({
     }
     onOpenTrackingMission?.(type);
   };
+
+  const trackingSection = dailyTracking.length > 0 && (
+    <section
+      className="daily-tasks"
+      aria-labelledby="mobile-daily-plan-tracking-title"
+    >
+      <header className="daily-tasks__heading">
+        <h2
+          ref={trackingHeadingRef}
+          tabIndex={-1}
+          id="mobile-daily-plan-tracking-title"
+          className="daily-tasks__title"
+        >
+          Bienestar y progreso
+        </h2>
+        {isManagedAthlete && (
+          <span
+            role="status"
+            aria-label="Estado de los registros asignados"
+            className="daily-tasks__summary"
+          >
+            {completedTracking === 1
+              ? "1 registro guardado hoy"
+              : `${completedTracking} registros guardados hoy`}
+          </span>
+        )}
+      </header>
+      <div className="daily-tasks__cards">
+        {dailyTracking.map((task) => (
+          <TrackingRegistration
+            key={task.id || task.type}
+            task={task}
+            onOpen={() => openTracking(task.type)}
+            readOnly={readOnly}
+          />
+        ))}
+      </div>
+    </section>
+  );
 
   return (
     <section
@@ -505,7 +556,7 @@ export default function MobileDailyPlan({
         </div>
       ) : null}
 
-      {isDailyWorkspace && pendingTrackingCount > 0 && (
+      {showTrackingReminder && pendingTrackingCount > 0 && (
         <div role="status" className="daily-tracking-reminder">
           <button
             type="button"
@@ -523,14 +574,17 @@ export default function MobileDailyPlan({
       )}
 
       {starterStage ? (
-        <StarterExperience
-          stage={starterStage}
-          readOnly={readOnly}
-          onTryStarterRoutine={onTryStarterRoutine}
-          onCreateRoutine={onCreateRoutine}
-          onStartWorkout={onOpenWorkout}
-          onOpenLibrary={onOpenLibrary}
-        />
+        <>
+          <StarterExperience
+            stage={starterStage}
+            readOnly={readOnly}
+            onTryStarterRoutine={onTryStarterRoutine}
+            onCreateRoutine={onCreateRoutine}
+            onStartWorkout={onOpenWorkout}
+            onOpenLibrary={onOpenLibrary}
+          />
+          {!isManagedAthlete && trackingSection}
+        </>
       ) : journeyStage && journeyStage !== "plan_assigned" ? (
         <div
           className={`managed-dashboard ${nutritionContent ? "has-meals" : ""}`}
@@ -540,8 +594,10 @@ export default function MobileDailyPlan({
               stage={journeyStage}
               coach={coach}
               submittedAt={user?.coachIntake?.submittedAt}
+              hasDraft={journeyStage === "evaluation_pending" && hasSavedIntakeDraft(user)}
               planning={planningContext}
               onStartEvaluation={onStartEvaluation}
+              onOpenScheduledPlan={onOpenScheduledPlan}
             />
           </div>
           {nutritionContent}
@@ -578,44 +634,7 @@ export default function MobileDailyPlan({
                 )}
               />
             )}
-            {dailyTracking.length > 0 && (
-              <section
-                className="daily-tasks"
-                aria-labelledby="mobile-daily-plan-tracking-title"
-              >
-                <header className="daily-tasks__heading">
-                  <h2
-                    ref={trackingHeadingRef}
-                    tabIndex={-1}
-                    id="mobile-daily-plan-tracking-title"
-                    className="daily-tasks__title"
-                  >
-                    Bienestar y progreso
-                  </h2>
-                  {isManagedAthlete && (
-                    <span
-                      role="status"
-                      aria-label="Estado de los registros asignados"
-                      className="daily-tasks__summary"
-                    >
-                      {completedTracking === 1
-                        ? "1 registro guardado hoy"
-                        : `${completedTracking} registros guardados hoy`}
-                    </span>
-                  )}
-                </header>
-                <div className="daily-tasks__cards">
-                  {dailyTracking.map((task) => (
-                    <TrackingRegistration
-                      key={task.id || task.type}
-                      task={task}
-                      onOpen={() => openTracking(task.type)}
-                      readOnly={readOnly}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
+            {trackingSection}
           </div>
         </div>
       )}

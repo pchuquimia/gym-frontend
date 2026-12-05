@@ -233,6 +233,7 @@ export function DashboardBootstrapProvider({
   const value = useMemo(
     () => ({
       enabled,
+      today,
       data,
       isLoading: enabled && coreLoading,
       activityLoading: enabled && activityLoading,
@@ -265,6 +266,7 @@ export function DashboardBootstrapProvider({
       historyFetching,
       historyLoading,
       refetch,
+      today,
     ],
   );
   return (

@@ -202,7 +202,13 @@ export default function ActivePlanWorkoutPlanner({
   }
 
   if (!plan) {
-    if (scheduledPlan) {
+    const standaloneRoutines = allowStandalone
+      ? (routines || []).filter(
+          (routine) => routine.isAvailableForTraining !== false &&
+            !routine.isArchived && getRoutineExerciseCount(routine) > 0,
+        )
+      : [];
+    if (scheduledPlan && !standaloneRoutines.length) {
       return (
         <section className="training-schedule-state overflow-hidden rounded-3xl bg-[color:var(--card)]">
           <div className="bg-[#171817] px-6 py-7 text-white dark:bg-[#d8ff00] dark:text-black">
@@ -233,7 +239,7 @@ export default function ActivePlanWorkoutPlanner({
       );
     }
 
-    if (completedPlan) {
+    if (completedPlan && !standaloneRoutines.length) {
       const hasContinuation = Boolean(continuationPlan);
       return (
         <section className="training-schedule-state overflow-hidden rounded-[1.75rem] border border-[color:var(--border)] bg-[color:var(--card)]">
@@ -280,22 +286,24 @@ export default function ActivePlanWorkoutPlanner({
               ) : null}
             </div>
 
-            <div className="grid shrink-0 gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={hasContinuation ? onOpenPlans : onExtendPlan}
-                className="h-12 rounded-xl bg-[color:var(--text)] px-5 text-sm font-medium text-[color:var(--bg)] transition hover:opacity-85"
-              >
-                {hasContinuation
-                  ? "Revisar continuación"
-                  : "Extender planificación"}
-              </button>
+            <div className={`grid shrink-0 gap-2 ${hasContinuation || onExtendPlan ? "sm:grid-cols-2" : ""}`}>
+              {hasContinuation || onExtendPlan ? (
+                <button
+                  type="button"
+                  onClick={hasContinuation ? onOpenPlans : onExtendPlan}
+                  className="h-12 rounded-xl bg-[color:var(--text)] px-5 text-sm font-medium text-[color:var(--bg)] transition hover:opacity-85"
+                >
+                  {hasContinuation
+                    ? "Revisar continuación"
+                    : "Extender planificación"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={onOpenPlans}
                 className="h-12 rounded-xl border border-[color:var(--border)] px-5 text-sm font-medium text-[color:var(--text)] transition hover:bg-[color:var(--surface-subtle)]"
               >
-                Ver todas
+                Ver planificaciones
               </button>
             </div>
           </div>
@@ -303,11 +311,6 @@ export default function ActivePlanWorkoutPlanner({
       );
     }
 
-    const standaloneRoutines = allowStandalone
-      ? (routines || []).filter(
-          (routine) => getRoutineExerciseCount(routine) > 0,
-        )
-      : [];
     if (standaloneRoutines.length) {
       return (
         <section
@@ -397,6 +400,11 @@ export default function ActivePlanWorkoutPlanner({
                 );
               })}
             </div>
+            {(scheduledPlan || completedPlan) && (
+              <button type="button" onClick={onOpenPlans} className="free-training__save-note underline">
+                Ver planificaciones
+              </button>
+            )}
             <p className="free-training__save-note">
               Tus series, pesos y marcas se guardarán al terminar la sesión.
             </p>

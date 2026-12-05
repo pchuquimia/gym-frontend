@@ -269,7 +269,7 @@ for (const nextStep of ["probar", "guardar", "entrenar", "planificar"]) {
         .filter({ visible: true });
       await expect(reps).toBeInViewport();
       await training
-        .getByLabel("Peso en kilogramos, Prensa de piernas, serie 1")
+        .getByLabel("Peso de máquina en kilogramos, Prensa de piernas, serie 1")
         .filter({ visible: true })
         .fill("20");
       await reps.fill("10");
@@ -277,6 +277,8 @@ for (const nextStep of ["probar", "guardar", "entrenar", "planificar"]) {
         .getByRole("button", { name: "Completar Prensa de piernas, serie 1" })
         .filter({ visible: true })
         .click();
+      const minimizeTimer = page.getByRole("button", { name: "Minimizar temporizador" });
+      if (await minimizeTimer.isVisible()) await minimizeTimer.click();
       await expect(
         training
           .getByRole("button", {

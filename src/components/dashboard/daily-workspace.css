@@ -1202,3 +1202,12 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+.daily-workspace .daily-workout.is-chooser .daily-workout__photo {
+  height: clamp(104px, 31vw, 152px);
+}
+.daily-workspace .workout-series-card.is-empty .workout-series__empty {
+  min-height: 0;
+  margin: 0.625rem 0 0;
+  padding: 0;
+}

@@ -4373,10 +4373,10 @@ function SecondaryPlanRow({ plan, onOpen }) {
         loading="lazy"
       />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-[color:var(--text)] sm:text-base">
+        <span className="block truncate text-base font-semibold text-[color:var(--text)]">
           {plan.name}
         </span>
-        <span className="mt-1 block text-xs text-[color:var(--text-muted)]">
+        <span className="mt-1 block text-[0.8125rem] text-[color:var(--text-muted)]">
           {PLAN_STATUS_LABELS[plan.status] || plan.status}
           {Number(plan.durationWeeks) > 0
             ? ` · ${plan.durationWeeks} ${Number(plan.durationWeeks) === 1 ? "semana" : "semanas"}`
@@ -5045,7 +5045,7 @@ function RoutineDetailsModal({
         </button>
         <div className="absolute inset-x-0 bottom-0 z-10 px-5 pb-10 pt-16 sm:px-6 sm:pb-10">
           <p className="text-xs font-medium text-white/75">Rutina</p>
-          <h1 className="mt-1 line-clamp-2 text-3xl font-medium leading-none tracking-[-0.035em] text-white sm:text-4xl">
+          <h1 className="mt-1 line-clamp-2 text-[1.75rem] font-semibold leading-tight tracking-[-0.035em] text-white sm:text-[2rem]">
             {routine.name}
           </h1>
           <p className="mt-2 line-clamp-1 text-sm font-normal text-white/80">
@@ -5059,33 +5059,33 @@ function RoutineDetailsModal({
       <div className="routine-detail-body relative z-10 -mt-6 rounded-t-[1.75rem] bg-[color:var(--bg)] px-4 pb-5 pt-6 sm:px-5">
         <div className="routine-detail-stats mb-4 grid grid-cols-3 border-y border-[color:var(--border)] py-3 text-center">
           <div>
-            <p className="text-lg font-black">{exercises.length}</p>
-            <p className="text-[10px] font-black uppercase text-[color:var(--text-muted)]">
+            <p className="text-lg font-semibold tabular-nums">{exercises.length}</p>
+            <p className="text-xs font-medium text-[color:var(--text-muted)]">
               Ejercicios
             </p>
           </div>
           <div className="border-x border-[color:var(--border)]">
-            <p className="text-lg font-black">{totalSets}</p>
-            <p className="text-[10px] font-black uppercase text-[color:var(--text-muted)]">
+            <p className="text-lg font-semibold tabular-nums">{totalSets}</p>
+            <p className="text-xs font-medium text-[color:var(--text-muted)]">
               Series
             </p>
           </div>
           <div>
-            <p className="text-lg font-black">{estimatedMinutes}</p>
-            <p className="text-[10px] font-black uppercase text-[color:var(--text-muted)]">
+            <p className="text-lg font-semibold tabular-nums">{estimatedMinutes}</p>
+            <p className="text-xs font-medium text-[color:var(--text-muted)]">
               Minutos
             </p>
           </div>
         </div>
         <div className="routine-detail-heading mb-2 flex items-center justify-between gap-3">
-          <h4 className="text-xs font-black uppercase">Ejercicios</h4>
+          <h2 className="text-xl font-semibold">Ejercicios</h2>
           <div className="flex items-center gap-1.5">
             {routine.level ? (
-              <span className="border border-[color:var(--border)] px-2 py-1 text-[9px] font-black uppercase text-[color:var(--text-muted)]">
+              <span className="border border-[color:var(--border)] px-2 py-1 text-xs font-medium text-[color:var(--text-muted)]">
                 {ROUTINE_LEVEL_LABELS[routine.level] || routine.level}
               </span>
             ) : null}
-            <span className="theme-accent-soft border px-2 py-1 text-[9px] font-black uppercase">
+            <span className="theme-accent-soft border px-2 py-1 text-xs font-medium">
               {routine.exerciseOrderMode === "muscle_blocks"
                 ? "Por bloques"
                 : "Orden libre"}
@@ -5116,11 +5116,11 @@ function RoutineDetailsModal({
                   />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="line-clamp-2 text-[18px] font-medium leading-[1.2] tracking-[-0.015em]">
-                    {exercise.name}
+                  <p className="line-clamp-2 text-base font-semibold leading-snug tracking-[-0.015em]">
+                    {exercise.name || "Ejercicio"}
                   </p>
                   {exercise.muscle ? (
-                    <p className="mt-1.5 truncate text-sm font-normal leading-5 text-[color:var(--text-muted)] sm:text-base">
+                    <p className="mt-1 truncate text-[0.8125rem] font-normal leading-5 text-[color:var(--text-muted)]">
                       {exercise.muscle}
                     </p>
                   ) : null}
@@ -5308,6 +5308,7 @@ function Routines({
   const [deletingPlan, setDeletingPlan] = useState(false);
   const [planToExtend, setPlanToExtend] = useState(null);
   const [extensionWeeks, setExtensionWeeks] = useState(4);
+  const extensionPreview = planToExtend ? getPlanExtensionPreview(planToExtend, extensionWeeks) : null;
   const [extendingPlan, setExtendingPlan] = useState(false);
   const [advancingCycle, setAdvancingCycle] = useState(false);
   const [templateProcessingId, setTemplateProcessingId] = useState("");
@@ -5363,6 +5364,7 @@ function Routines({
     enabled: Boolean(user?.id || user?._id),
     staleTime: 30 * 1000,
   });
+  const canManageActivePlan = !isManagedClient && !activePlan?.coachId;
   const missingPlanRoutines = useMemo(() => {
     if (activePlan?.integrity) {
       return activePlan.integrity.missingSlots?.length || 0;
@@ -5444,17 +5446,16 @@ function Routines({
         getDateTimestamp(b.updatedAt) - getDateTimestamp(a.updatedAt),
     );
   }, [visibleTrainingPlans]);
-  const secondaryTrainingPlans = useMemo(
-    () =>
-      orderedTrainingPlans.filter(
-        (plan) =>
-          getEntityId(plan) !== getEntityId(currentActivePlan) &&
-          !["completed", "cancelled"].includes(plan.status),
-      ),
-    [currentActivePlan, orderedTrainingPlans],
+  const isHistoricalTrainingPlan = (plan) =>
+    ["completed", "cancelled"].includes(plan.status) ||
+    (Boolean(plan.coachId) && plan.status !== "active");
+  const secondaryTrainingPlans = orderedTrainingPlans.filter(
+    (plan) =>
+      getEntityId(plan) !== getEntityId(currentActivePlan) &&
+      !isHistoricalTrainingPlan(plan),
   );
-  const historicalTrainingPlans = orderedTrainingPlans.filter((plan) =>
-    ["completed", "cancelled"].includes(plan.status),
+  const historicalTrainingPlans = orderedTrainingPlans.filter(
+    isHistoricalTrainingPlan,
   );
   const routineAssignmentById = useMemo(() => {
     const map = new Map();
@@ -5643,13 +5644,14 @@ function Routines({
   }, [quickPlanIntent, refreshPlans, user?.id, user?._id]);
 
   useEffect(() => {
-    if (isCoach || plansLoading || planToExtend) return;
+    if (isCoach || isManagedClient || plansLoading || planToExtend) return;
     const requestedPlanId = consumeTrainingPlanExtension();
     if (!requestedPlanId) return;
     const completedPlan = trainingPlans.find(
       (plan) =>
         (String(plan._id || plan.id) === requestedPlanId ||
           plan.mergedPlanIds?.includes(requestedPlanId)) &&
+        !plan.coachId &&
         ["active", "completed", "paused", "scheduled"].includes(plan.status),
     );
     if (!completedPlan) {
@@ -5660,7 +5662,7 @@ function Routines({
     setActivePlan(completedPlan);
     setPlanToExtend(completedPlan);
     setExtensionWeeks(4);
-  }, [isCoach, planToExtend, plansLoading, trainingPlans]);
+  }, [isCoach, isManagedClient, planToExtend, plansLoading, trainingPlans]);
 
   useEffect(() => {
     reloadRoutines({ silent: hadRoutinesOnEntryRef.current });
@@ -6730,23 +6732,20 @@ function Routines({
           }
         >
           <div className="min-w-0">
-            <p className="theme-accent-text text-[11px] font-black uppercase tracking-[0.14em]">
-              {activePlan
-                ? "Detalle de planificación"
-                : "Gestión de entrenamiento"}
-            </p>
-            <h1 className="mt-1 text-[24px] font-black leading-[0.95] text-[color:var(--text)] sm:text-3xl">
-              {activePlan ? activePlan.name : "Rutinas y planificación"}
-            </h1>
-            {!activePlan ? (
-              <p className="mt-1.5 text-xs font-semibold text-[color:var(--text-muted)]">
-                {workspaceView === "plans"
-                  ? isCoach
-                    ? `${planTemplates.length} plantillas de planificación`
-                    : `${visibleTrainingPlans.length} ${visibleTrainingPlans.length === 1 ? "planificación" : "planificaciones"}`
-                  : `${routines.length} ${routines.length === 1 ? "rutina" : "rutinas"}`}
-              </p>
-            ) : null}
+            {!activePlan && (
+              <>
+                <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em]">
+                  Rutinas y planificación
+                </h1>
+                <p className="mt-1.5 text-[0.8125rem] text-[color:var(--text-muted)]">
+                  {workspaceView === "plans"
+                    ? isCoach
+                      ? `${planTemplates.length} plantillas de planificación`
+                      : `${visibleTrainingPlans.length} ${visibleTrainingPlans.length === 1 ? "planificación" : "planificaciones"}`
+                    : `${routines.length} ${routines.length === 1 ? "rutina" : "rutinas"}`}
+                </p>
+              </>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {canReturnToTraining ? (
@@ -7040,22 +7039,22 @@ function Routines({
             />
           ) : (
             <section className="rounded-3xl bg-[color:var(--card)] px-4 py-5">
-              <p className="text-xs text-[color:var(--text-muted)]">
-                Estado actual
-              </p>
-              <h2 className="mt-1 text-xl font-medium text-[color:var(--text)]">
+              <h2 className="text-xl font-semibold leading-tight text-[color:var(--text)]">
                 Sin plan activo
               </h2>
-              <p className="mt-1 text-sm text-[color:var(--text-muted)]">
-                Abre una planificación para completarla, programarla o
-                activarla.
+              <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-[color:var(--text-muted)]">
+                {secondaryTrainingPlans.length
+                  ? "Elige una planificación personal para activarla o programarla."
+                  : isManagedClient
+                    ? "Aquí verás el plan que active tu coach."
+                    : "Puedes crear un plan personal o entrenar con tus rutinas."}
               </p>
             </section>
           )}
           {secondaryTrainingPlans.length ? (
             <div>
               <div className="mb-2 flex items-center justify-between gap-3 px-1">
-                <h2 className="text-base font-medium">
+                <h2 className="text-xl font-semibold">
                   {currentActivePlan
                     ? "Otras planificaciones"
                     : "Tus planificaciones"}
@@ -7149,7 +7148,7 @@ function Routines({
               >
                 {PLAN_STATUS_LABELS[activePlan.status] || "Planificación"}
               </Badge>
-              {!isManagedClient || user?.role === "Admin" ? (
+              {canManageActivePlan || user?.role === "Admin" ? (
                 <details className="overflow-menu relative shrink-0">
                   <summary
                     className="overflow-menu-trigger overflow-menu-trigger--overlay touch-manipulation cursor-pointer list-none [&::-webkit-details-marker]:hidden"
@@ -7158,7 +7157,7 @@ function Routines({
                     <MoreVertical className="h-5 w-5" />
                   </summary>
                   <div className="overflow-menu-panel absolute right-0 top-12 z-50 w-52 max-w-[calc(100vw-2rem)]">
-                    {!isManagedClient &&
+                    {canManageActivePlan &&
                     !["completed", "cancelled"].includes(activePlan.status) ? (
                       <button
                         type="button"
@@ -7174,7 +7173,7 @@ function Routines({
                         <Pencil className="h-4 w-4" /> Editar planificación
                       </button>
                     ) : null}
-                    {!isManagedClient &&
+                    {canManageActivePlan &&
                     ["draft", "paused"].includes(activePlan.status) ? (
                       <button
                         type="button"
@@ -7195,7 +7194,7 @@ function Routines({
                             : "Activar planificación"}
                       </button>
                     ) : null}
-                    {!isManagedClient &&
+                    {canManageActivePlan &&
                     ["active", "scheduled"].includes(activePlan.status) ? (
                       <button
                         type="button"
@@ -7210,7 +7209,7 @@ function Routines({
                         <Pause className="h-4 w-4" /> Desactivar planificación
                       </button>
                     ) : null}
-                    {!isManagedClient &&
+                    {canManageActivePlan &&
                     ["active", "completed", "paused", "scheduled"].includes(
                       activePlan.status,
                     ) ? (
@@ -7228,7 +7227,7 @@ function Routines({
                         planificación
                       </button>
                     ) : null}
-                    {!isManagedClient ? (
+                    {canManageActivePlan || user?.role === "Admin" ? (
                       <button
                         type="button"
                         onClick={(event) => {
@@ -7251,7 +7250,7 @@ function Routines({
             </div>
             <div className="absolute inset-x-0 bottom-0 z-10 px-5 pb-10 pt-16 sm:px-6 sm:pb-10 md:pb-7">
               <p className="text-xs font-medium text-white/75">Planificación</p>
-              <h1 className="mt-1 truncate text-3xl font-medium leading-none tracking-[-0.035em] text-white sm:text-4xl">
+              <h1 className="mt-1 line-clamp-2 break-words text-[1.75rem] font-semibold leading-tight tracking-[-0.035em] text-white sm:text-[2rem]">
                 {activePlan.name}
               </h1>
               <p className="mt-2 text-sm font-normal text-white/80">
@@ -7261,11 +7260,16 @@ function Routines({
               </p>
             </div>
           </div>
+          {activePlan.coachId && !isManagedClient ? (
+            <p className="mx-4 mt-4 text-sm text-[color:var(--text-muted)] md:mx-0">
+              Planificación asignada por un coach. Solo lectura.
+            </p>
+          ) : null}
           <TrainingPlanSchedule
             plan={activePlan}
             routines={routines}
             trainings={trainings}
-            isManagedClient={isManagedClient}
+            isManagedClient={!canManageActivePlan}
             onChooseRoutine={setPlanDayChoice}
             onOpenRoutine={setViewingRoutine}
             onDuplicateRoutine={handleDuplicateRoutine}
@@ -7656,70 +7660,68 @@ function Routines({
         <Modal
           title="Extender planificación"
           subtitle={planToExtend.name}
+          size="small"
+          dialogClassName="sm:max-w-md"
           onClose={() => !extendingPlan && setPlanToExtend(null)}
           footer={
-            <div className="flex w-full justify-end gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setPlanToExtend(null)}
-                disabled={extendingPlan}
-              >
+            <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-2">
+              <Button variant="outline" onClick={() => setPlanToExtend(null)} disabled={extendingPlan}>
                 Cancelar
               </Button>
-              <Button
-                onClick={extendTrainingPlan}
-                disabled={
-                  extendingPlan ||
-                  !Number.isInteger(Number(extensionWeeks)) ||
-                  Number(extensionWeeks) < 1 ||
-                  Number(extensionWeeks) > 52
-                }
-              >
-                {extendingPlan ? "Guardando..." : "Extender planificación"}
+              <Button onClick={extendTrainingPlan} disabled={extendingPlan || !extensionPreview}>
+                {extendingPlan ? "Guardando…" : "Extender"}
               </Button>
             </div>
           }
         >
-          <div className="space-y-5 py-2">
-            <p className="text-sm leading-relaxed text-[color:var(--text-muted)]">
-              Añade semanas a esta misma planificación. Se conservarán la fecha
-              de inicio, las rutinas y todos tus entrenamientos.
-            </p>
-            <div className="divide-y divide-[color:var(--detail-row-divider)] overflow-hidden rounded-2xl bg-[color:var(--card)]">
-              <label className="grid min-h-[72px] grid-cols-[112px_minmax(0,1fr)] items-center gap-3 px-4">
-                <span className="text-sm font-medium">Añadir</span>
-                <span className="flex items-center justify-end gap-2">
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min="1"
-                    max="52"
-                    value={extensionWeeks}
-                    onChange={(event) => setExtensionWeeks(event.target.value)}
-                    className="h-11 w-16 bg-transparent text-right text-sm font-medium outline-none"
-                  />
-                  <span className="text-sm text-[color:var(--text-muted)]">
-                    semanas
-                  </span>
-                </span>
-              </label>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label htmlFor="plan-extension-weeks" className="text-sm font-medium">
+              Semanas adicionales
+            </label>
+            <div className="inline-flex items-center rounded-control border border-[color:var(--border)] bg-[color:var(--card)]">
+              <button
+                type="button"
+                aria-label="Restar una semana"
+                disabled={extendingPlan || Number(extensionWeeks) <= 1}
+                onClick={() => setExtensionWeeks(Math.max(1, Number(extensionWeeks) - 1))}
+                className="h-11 w-11 rounded-control text-lg hover:bg-[color:var(--surface-subtle)] disabled:opacity-40"
+              >
+                −
+              </button>
+              <input
+                id="plan-extension-weeks"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="52"
+                value={extensionWeeks}
+                disabled={extendingPlan}
+                onChange={(event) => setExtensionWeeks(event.target.value)}
+                className="h-11 w-12 [appearance:textfield] bg-transparent text-center text-base font-semibold tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+              <button
+                type="button"
+                aria-label="Añadir una semana"
+                disabled={extendingPlan || Number(extensionWeeks) >= 52}
+                onClick={() => setExtensionWeeks(Math.min(52, Number(extensionWeeks) + 1))}
+                className="h-11 w-11 rounded-control text-lg hover:bg-[color:var(--surface-subtle)] disabled:opacity-40"
+              >
+                +
+              </button>
             </div>
-            {getPlanExtensionPreview(planToExtend, extensionWeeks) ? (
-              <p className="text-xs text-[color:var(--text-muted)]">
-                La planificación terminará el{" "}
-                <span className="font-semibold text-[color:var(--text)]">
-                  {formatPlanDate(
-                    getPlanExtensionPreview(planToExtend, extensionWeeks)
-                      .endDate,
-                  )}
-                </span>
-                .{" "}
-                {planToExtend.status === "completed"
-                  ? "Se reactivará esta misma planificación."
-                  : "Se mantendrá su estado actual."}
-              </p>
-            ) : null}
           </div>
+          <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-[color:var(--border)] pt-3 text-sm" aria-live="polite">
+            <span className="text-[color:var(--text-muted)]">Nueva fecha de fin</span>
+            <strong className="font-semibold">
+              {extensionPreview ? formatPlanDate(extensionPreview.endDate) : "—"}
+            </strong>
+          </div>
+          {!extensionPreview && (
+            <p className="mt-2 text-sm text-[color:var(--text-muted)]">Ingresa entre 1 y 52 semanas.</p>
+          )}
+          {planToExtend.status === "completed" && (
+            <p className="mt-2 text-sm text-[color:var(--text-muted)]">Al extenderla, la planificación se reactivará.</p>
+          )}
         </Modal>
       ) : null}
       {deletePlanConfirmOpen ? (

@@ -977,8 +977,9 @@ export default function CoachPlanModal({
     try {
       await onSave(payload(), { activate, notifyAthlete });
     } catch (error) {
+      setConfirming(false);
       setSaveError(
-        error?.response?.data?.message ||
+        error?.response?.data?.message || error?.message ||
           "No se pudo guardar el plan. Inténtalo de nuevo.",
       );
     } finally {

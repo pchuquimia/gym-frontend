@@ -15,7 +15,7 @@ import { toast } from "../utils/toast";
 import { useAuth } from "../context/AuthContext";
 import OperationLoader from "../components/system/OperationLoader";
 import CoachIntakeQuestionnaire from "../components/coach/CoachIntakeQuestionnaire";
-import { reconcileIntakeDraft, visibleIntakeQuestions } from "../utils/coachIntakeQuestions";
+import { coachIntakeDraftKey, hasIntakeDraftProgress, reconcileIntakeDraft, visibleIntakeQuestions } from "../utils/coachIntakeQuestions";
 import IndependentOnboarding from "../components/auth/IndependentOnboarding";
 import { CREATE_ROUTINE_INTENT_KEY } from "../utils/appNavigation";
 import { normalizeUsername, validateUsername } from "../utils/authValidation";
@@ -177,9 +177,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
   const independent = accountType === "athlete" && !isManagedAthlete;
   const profileStep = independent ? 1 : 2;
   const draftKey = isManagedAthlete
-    ? accountId && coachId
-      ? `${DRAFT_KEY}:coach:${encodeURIComponent(accountId)}:${encodeURIComponent(coachId)}`
-      : null
+    ? coachIntakeDraftKey(accountId, coachId)
     : DRAFT_KEY;
   const [form, setForm] = useState(() =>
     readDraft(
@@ -207,7 +205,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
   const [focusRequest, setFocusRequest] = useState(null);
   const [intakeQuestions, setIntakeQuestions] = useState([]);
   const [resumeIntake, setResumeIntake] = useState(
-    () => isManagedAthlete && (form.intakeQuestionIndex > 0 || Object.keys(form.intakeAnswers).length > 0),
+    () => isManagedAthlete && !window.history.state?.resumeIntake && hasIntakeDraftProgress(form),
   );
   const [draftSaved, setDraftSaved] = useState(false);
   const [exitingWithDraft, setExitingWithDraft] = useState(false);

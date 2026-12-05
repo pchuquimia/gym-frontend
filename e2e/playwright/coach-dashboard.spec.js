@@ -372,6 +372,12 @@ test("crear planificación ofrece dos entradas visuales y permite personalizar u
   if (testInfo.project.name.includes("mobile"))
     await page.setViewportSize({ width: 360, height: 800 });
   await setup(page, "coach_athletes", {
+    overview: {
+      athlete: athletes[19],
+      plans: [],
+      routines: [{ _id: "torso-base", name: "Torso base", exercises: [] }],
+      followUpRecords: { checkIns: [] },
+    },
     workflowSettings: {
       followUp: {
         weight: {
@@ -508,6 +514,8 @@ test("crear planificación ofrece dos entradas visuales y permite personalizar u
       animations: "disabled",
     });
   }
+  await dialog.getByRole("button", { name: "Seleccionar rutina para Martes" }).click();
+  await dialog.getByRole("button", { name: "Elegir rutina Torso base" }).click();
   await dialog.getByRole("button", { name: /Revisar planificación/ }).click();
   await dialog.getByRole("button", { name: /5 de 6 tareas activas/ }).click();
   await expect(
@@ -536,15 +544,35 @@ test("crear planificación ofrece dos entradas visuales y permite personalizar u
   }
   await dialog.getByRole("switch", { name: "Activar Peso" }).click();
   await dialog.getByRole("button", { name: /Volver a revisión/ }).click();
-  const saved = page.waitForRequest(
-    (request) =>
-      request.method() === "POST" &&
-      request.url().includes("/api/coach/athletes/athlete-20/plans"),
+  let creations = 0;
+  let activations = 0;
+  let savedPlan;
+  const endpoint = "**/api/coach/athletes/athlete-20/plans";
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    creations += 1;
+    savedPlan = route.request().postDataJSON();
+    return route.fulfill({ json: { ...savedPlan, _id: "retry-plan", status: "draft" } });
+  });
+  await page.route(`${endpoint}/retry-plan`, (route) =>
+    route.fulfill({ json: { ...savedPlan, _id: "retry-plan", status: "draft" } }),
   );
-  await dialog
-    .getByRole("button", { name: "Guardar borrador", exact: true })
-    .click();
-  const savedPlan = (await saved).postDataJSON();
+  await page.route(`${endpoint}/retry-plan/status`, (route) => {
+    activations += 1;
+    return activations === 1
+      ? route.fulfill({ status: 503, json: { message: "No se pudo activar" } })
+      : route.fulfill({ json: { ...savedPlan, _id: "retry-plan", status: "active" } });
+  });
+  const assign = async () => {
+    await dialog.getByRole("button", { name: "Crear planificación", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: /^Confirmar/ }).click();
+  };
+  await assign();
+  await expect(dialog.getByRole("alert")).toContainText("No se pudo activar");
+  await assign();
+  await expect(dialog).toHaveCount(0);
+  expect(creations).toBe(1);
+  expect(activations).toBe(2);
   expect(savedPlan.weeklySchedule.map((day) => day.type)).toEqual([
     "rest",
     "training",
@@ -715,7 +743,13 @@ test("el listado completo pagina veinte alumnos y permite abrir al último desde
     .filter({ visible: true });
   await search.fill("Alumno 20");
   await expect(rows).toHaveCount(1);
+  const failOverview = (route) => route.fulfill({ status: 503, json: { message: "Falló la conexión" } });
+  await page.route("**/api/coach/athletes/athlete-20/overview", failOverview);
   await rows.first().click();
+  await expect(page.getByRole("alert")).toContainText("Falló la conexión");
+  await page.unroute("**/api/coach/athletes/athlete-20/overview", failOverview);
+  await page.getByRole("button", { name: "Reintentar carga" }).click();
+
   await expect(
     page.getByRole("tablist", { name: /Informacion del (alumno|atleta)/ }),
   ).toBeVisible();
@@ -726,7 +760,7 @@ test("el listado completo pagina veinte alumnos y permite abrir al último desde
     page.getByRole("region", { name: "Ficha del alumno" }),
   ).toContainText("athlete20@example.invalid");
   await expect(
-    page.getByRole("button", { name: "Ver evaluación del alumno" }),
+    page.getByRole("button", { name: "Ver estado de la evaluación del alumno" }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "Seguimiento", exact: true }).click();
   await expect(

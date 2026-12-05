@@ -60,6 +60,20 @@ describe("MobileDailyPlan", () => {
     expect(onOpenWeighIn).toHaveBeenCalledOnce();
   });
 
+  it("muestra los seguimientos personales antes del primer entrenamiento", async () => {
+    const onOpenWeighIn = vi.fn();
+    renderPlan({
+      user: { role: "Cliente", trainingMode: "independent" },
+      starterStage: "no_routine",
+      trackingMissions: [{ id: "personal-weight", type: "weight", title: "Peso", personal: true }],
+      onOpenWeighIn,
+    });
+    await userEvent.click(screen.getByRole("button", { name: "1 registro pendiente hoy" }));
+    expect(screen.getByRole("heading", { name: "Bienestar y progreso" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: /pendiente: peso/i }));
+    expect(onOpenWeighIn).toHaveBeenCalledOnce();
+  });
+
   it("avisa solo de los registros pendientes de hoy y quita el aviso cuando se guardan", async () => {
     const user = { role: "Cliente", trainingMode: "independent" };
     const weight = { id: "personal-weight", type: "weight", title: "Peso", personal: true, dueToday: true };
@@ -294,6 +308,21 @@ describe("MobileDailyPlan", () => {
     await userEvent.click(screen.getByRole("button", { name: "Abrir perfil" }));
 
     expect(onOpenProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it("ofrece continuar la evaluación solo al dueño del borrador", () => {
+    const key = "rirfit_onboarding_draft:coach:alumno:coach";
+    window.localStorage.setItem(key, JSON.stringify({ intakeAnswers: { goal: "Fuerza" } }));
+    const user = { id: "alumno", role: "Cliente", assignedTrainerId: "coach" };
+    try {
+      const current = renderPlan({ journeyStage: "evaluation_pending", user });
+      expect(screen.getByRole("button", { name: "Continuar evaluación" })).toBeVisible();
+      current.unmount();
+      renderPlan({ journeyStage: "evaluation_pending", user: { ...user, id: "otro" } });
+      expect(screen.getByRole("button", { name: "Comenzar evaluación" })).toBeVisible();
+    } finally {
+      window.localStorage.removeItem(key);
+    }
   });
 
   it("prioriza la evaluacion al aceptar la invitacion", () => {
@@ -625,7 +654,8 @@ describe("MobileDailyPlan", () => {
     expect(screen.queryByRole("button", { name: /Hidratación/ })).toBeNull();
   });
 
-  it("distingue un borrador de un plan programado", () => {
+  it("distingue un borrador de un plan programado", async () => {
+    const onOpenScheduledPlan = vi.fn();
     const { rerender } = renderPlan({
       journeyStage: "plan_drafting",
       planningContext: { status: "draft", name: "Bloque inicial" },
@@ -638,8 +668,10 @@ describe("MobileDailyPlan", () => {
         <MobileDailyPlan
           {...baseProps}
           journeyStage="plan_scheduled"
+          onOpenScheduledPlan={onOpenScheduledPlan}
           planningContext={{
             status: "scheduled",
+            id: "future-plan",
             name: "Bloque inicial",
             startDate: "2026-09-14T00:00:00.000Z",
           }}
@@ -648,6 +680,8 @@ describe("MobileDailyPlan", () => {
     );
     expect(screen.getByText("Tu plan está listo")).toBeVisible();
     expect(screen.getByText(/Bloque inicial comenzará/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Ver planificación" }));
+    expect(onOpenScheduledPlan).toHaveBeenCalledWith("future-plan");
   });
 
   it("muestra la gráfica de series sin el bloque de Tu actividad", () => {

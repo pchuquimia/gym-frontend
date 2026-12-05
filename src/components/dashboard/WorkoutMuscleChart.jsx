@@ -191,9 +191,10 @@ export default function WorkoutSeriesCard({ rows = [], date, onOpenDetails }) {
       isWeekStart: weekIndex > 0 && dayIndex === 0,
     })),
   );
+  const hasSeries = visible.some((day) => day.completedSets > 0);
   return (
     <section
-      className="workout-series-card"
+      className={`workout-series-card ${hasSeries ? "" : "is-empty"}`}
       aria-labelledby="workout-series-preview-title"
     >
       <div className="workout-series-card__heading">
@@ -202,7 +203,7 @@ export default function WorkoutSeriesCard({ rows = [], date, onOpenDetails }) {
         </div>
         {onOpenDetails && <ChevronRight aria-hidden="true" />}
       </div>
-      {visible.some((day) => day.completedSets > 0) ? (
+      {hasSeries ? (
         <>
           <div
             className="workout-series__weeks"

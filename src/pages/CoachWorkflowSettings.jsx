@@ -756,8 +756,8 @@ export default function CoachWorkflowSettings({ onBack, onNavigate }) {
 
   const save = async () => {
     if (saving) return;
-    if (!enabledQuestions) {
-      toast.error("Activa al menos una pregunta para el alumno");
+    if (!settings.intakeQuestions.some((question) => question.enabled && !question.visibleWhen && question.key !== "home_equipment")) {
+      toast.error("Activa al menos una pregunta que puedan responder todos los alumnos");
       setTab("evaluation");
       return;
     }

@@ -12,8 +12,10 @@ describe("ActivePlanWorkoutPlanner", () => {
       <ActivePlanWorkoutPlanner
         plan={null}
         allowStandalone
+        completedPlan={{ id: "finished", name: "Bloque terminado" }}
         routines={[
           { id: "first-routine", name: "Mi rutina", exerciseCount: 3 },
+          { id: "archived", name: "Rutina archivada", exerciseCount: 3, isArchived: true },
         ]}
         trainings={[]}
         loading={false}
@@ -34,7 +36,9 @@ describe("ActivePlanWorkoutPlanner", () => {
       screen.getByRole("button", { name: /Organiza tus entrenamientos/ }),
     );
     expect(onCreateQuickPlan).toHaveBeenCalledOnce();
-    expect(onOpenPlans).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Rutina archivada/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Ver planificaciones" }));
+    expect(onOpenPlans).toHaveBeenCalledOnce();
   });
 
   it("mantiene la invitación a crear un plan cuando el modo libre está desactivado", () => {

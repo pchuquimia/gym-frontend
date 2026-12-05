@@ -48,6 +48,8 @@ export default function PlanProgressFocus({ owner, planId, onNavigate, onBack }:
   });
   const plans = plansQuery.data || EMPTY_PLANS;
   const plan = plans.find((item) => item._id === planId);
+  const scheduled = plan?.status === "scheduled";
+  const weekdays = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
   const today = todayKey();
   const range = plan ? rangeForPlan(plan, today) : null;
   const from = range?.from || "";
@@ -80,14 +82,14 @@ export default function PlanProgressFocus({ owner, planId, onNavigate, onBack }:
   const comparisonProgress = otherPlans.find((item) =>
     item.plan._id === comparisonPlanId && item.progress?.comparisons,
   )?.progress;
-  const loading = trainingsQuery.isPending || plansQuery.isPending;
-  const error = trainingsQuery.isError || plansQuery.isError;
+  const loading = plansQuery.isPending || (!scheduled && trainingsQuery.isPending);
+  const error = plansQuery.isError || (!scheduled && trainingsQuery.isError);
   const handleReturn = () => onBack ? onBack("dashboard") : onNavigate("dashboard");
 
   return (
     <main className="dashboard-shell plan-progress-page mx-auto w-full max-w-md pb-28 text-[color:var(--text)] md:max-w-5xl md:pb-20 xl:max-w-6xl" aria-label="Progreso de la planificación">
       <MobilePageHeader
-        title="Progreso del plan"
+        title={scheduled ? "Tu planificación" : "Progreso del plan"}
         variant="detail"
         onBack={handleReturn}
       />
@@ -116,6 +118,21 @@ export default function PlanProgressFocus({ owner, planId, onNavigate, onBack }:
         </div>
       ) : !plan ? (
         <div className="plan-progress-state" role="alert">Esta planificación ya no está disponible.</div>
+      ) : scheduled ? (
+        <section className="plan-progress-card" aria-label="Entrenamientos programados">
+          <h3>Entrenamientos programados</h3>
+          <p className="mt-2 text-sm text-[color:var(--text-muted)]">
+            Podrás registrar tus entrenamientos desde el {dateLabel(plan.startDate)}.
+          </p>
+          <ul className="mt-4 divide-y divide-[color:var(--border)]">
+            {(plan.weeklySchedule || []).filter((slot) => slot.type === "training").map((slot, index) => (
+              <li key={slot.slotId} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+                <strong>{plan.scheduleMode === "fixed" ? weekdays[slot.dayIndex - 1] || `Día ${slot.dayIndex}` : `Sesión ${index + 1}`}</strong>
+                <span>{slot.focus || "Entrenamiento"}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : !range || range.from > range.to ? (
         <div className="plan-progress-state">El seguimiento aparecerá cuando comience la planificación.</div>
       ) : currentProgress ? (

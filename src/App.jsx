@@ -436,6 +436,9 @@ function App() {
       if (page === "ejercicio_analitica") {
         nextState.analyticsExercise = options.analyticsExercise || null;
       }
+      if (page === "onboarding" && options.resumeIntake) {
+        nextState.resumeIntake = true;
+      }
       if (page === "plan_progreso") {
         nextState.progressPlanId = String(options.progressPlanId || "");
       }

@@ -1,3 +1,4 @@
+import { hasSavedIntakeDraft } from "../utils/coachIntakeQuestions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1793,7 +1794,7 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
     error: routinesError,
   } = useRoutines();
   const { theme } = useThemeMode();
-  const systemTodayKey = useMemo(() => getISODateKey(new Date()), []);
+  const systemTodayKey = dashboardBootstrap.today || getISODateKey(new Date());
   const [loadedActivePlan, setLoadedActivePlan] = useState(null);
   const activePlan = dashboardBootstrap.enabled
     ? dashboardBootstrap.data?.activePlan || null
@@ -1958,11 +1959,12 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
     todayWeighInData && !todayWeighInData.summary?.completedToday;
 
   const saveQuickWeight = async (weightKg) => {
+    const dateKey = getISODateKey(new Date());
     const saved = await api.saveWeighIn({
-      dateKey: systemTodayKey,
+      dateKey,
       weightKg,
     });
-    queryClient.setQueryData(todayWeighInKey, (previous = {}) => ({
+    queryClient.setQueryData(["weigh-ins", "today", "self", dateKey], (previous = {}) => ({
       ...previous,
       entries: [saved],
       summary: {
@@ -2982,7 +2984,7 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
         ? "Elige tu entrenamiento de hoy"
         : "Crea tu primera rutina",
       description: hasRoutines
-        ? "No hay una rutina asignada para hoy. Puedes elegir una de tus rutinas disponibles."
+        ? "Elige una de tus rutinas disponibles para entrenar hoy."
         : "Prepara una rutina para empezar a registrar tu progreso.",
       meta: hasRoutines ? [formatSessionCount(weekData.sessions)] : [],
       primaryLabel: hasRoutines ? "Elegir rutina" : "Crear rutina",
@@ -3312,7 +3314,8 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
         trackingMissions={mobileTrackingMissions}
         workoutSeries={workoutSeries}
         onOpenProfile={() => onNavigate("perfil")}
-        onStartEvaluation={() => onNavigate("onboarding")}
+        onStartEvaluation={() => onNavigate("onboarding", { resumeIntake: hasSavedIntakeDraft(authUser) })}
+        onOpenScheduledPlan={(id) => onNavigate("plan_progreso", { progressPlanId: id })}
         onOpenPlan={() =>
           onNavigate("plan_progreso", {
             progressPlanId: mobileActivePlanContext?.id,
