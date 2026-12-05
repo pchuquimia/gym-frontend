@@ -6,7 +6,6 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Check,
   ChevronDown,
-  Ellipsis,
   Repeat2,
   Settings2,
   Trash2,
@@ -139,6 +138,8 @@ export default function ExerciseCard({
   const [showOptions, setShowOptions] = useState(false);
   const optionsPanelId = useId();
   const [removal, setRemoval] = useState(null);
+  const [removeSeriesHere, setRemoveSeriesHere] = useState(false);
+  const canRemoveSeries = (showSeriesRemoval || removeSeriesHere) && !readOnly;
   const optionsButtonRef = useRef(null);
   const removalTriggerRef = useRef(null);
   const [detailExercise, setDetailExercise] = useState(null);
@@ -203,16 +204,14 @@ export default function ExerciseCard({
   };
 
   const handleToggleOpen = () => {
+    setRemoveSeriesHere(false);
     setShowOptions(false);
     if (!open && !readOnly && !isComplete) onActivate?.();
     onToggleOpen?.();
   };
 
   const handleOptions = () => {
-    if (!open) {
-      onToggleOpen?.();
-    }
-    setShowOptions(!open || !showOptions);
+    setShowOptions((current) => !current);
   };
 
   const requestSetRemoval = (set, index, trigger) => {
@@ -305,6 +304,28 @@ export default function ExerciseCard({
     };
   }, [currentImageSrc, exercise.id]);
 
+  const optionsButton =
+    open && !readOnly ? (
+      <button
+        ref={optionsButtonRef}
+        data-exercise-options
+        type="button"
+        onClick={handleOptions}
+        className="training-exercise-card__options"
+        aria-label={`Opciones de ${exercise.name}`}
+        aria-expanded={showOptions}
+        aria-controls={optionsPanelId}
+        title="Opciones"
+      >
+        Opciones
+        <ChevronDown
+          size={12}
+          className={showOptions ? "rotate-180" : ""}
+          aria-hidden="true"
+        />
+      </button>
+    ) : null;
+
   return (
     <motion.div
       data-exercise-id={exercise.id}
@@ -376,7 +397,7 @@ export default function ExerciseCard({
                 {exercise.name}
               </p>
             </button>
-            {(hasVariants ||
+            {((open && !readOnly) || hasVariants ||
               (open && hasStoredHistory) ||
               setupNote ||
               isComplete ||
@@ -429,6 +450,20 @@ export default function ExerciseCard({
                     </div>
                   )}
                 </div>
+                {optionsButton && (
+                  <div className="flex items-center gap-1">
+                    {optionsButton}
+                    <button
+                      type="button"
+                      className="grid size-11 shrink-0 place-items-center rounded-control text-[color:var(--text-muted)] transition-colors hover:bg-[color:var(--danger-soft)] hover:text-[color:var(--danger)] focus-visible:outline-2 focus-visible:outline-[color:var(--focus-ring)]"
+                      aria-label="Quitar de la sesión"
+                      title="Quitar ejercicio"
+                      onClick={requestExerciseRemoval}
+                    >
+                      <Trash2 size={18} strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
                 {setupNote && (
                   <div
                     className="training-exercise-card__setup flex min-w-0 items-start gap-1.5 text-xs text-[color:var(--text-muted)]"
@@ -462,21 +497,6 @@ export default function ExerciseCard({
                 className={`h-5 w-5 transition-transform ${open ? "rotate-180" : ""}`}
               />
             </button>
-            {!readOnly && (
-              <button
-                ref={optionsButtonRef}
-                type="button"
-                data-exercise-options
-                className="training-exercise-card__options grid h-11 w-11 place-items-center rounded-xl text-[color:var(--text-muted)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--text)]"
-                aria-label={`Opciones de ${exercise.name}`}
-                aria-expanded={open && showOptions}
-                aria-controls={open && showOptions ? optionsPanelId : undefined}
-                title="Opciones"
-                onClick={handleOptions}
-              >
-                <Ellipsis size={20} aria-hidden="true" />
-              </button>
-            )}
           </div>
         </div>
 
@@ -491,7 +511,7 @@ export default function ExerciseCard({
             >
               <div
                 className="training-exercise-card__sets order-1 space-y-2 px-2 py-3 sm:px-3"
-                data-removing-series={showSeriesRemoval && !readOnly}
+                data-removing-series={canRemoveSeries}
               >
                 <AnimatePresence initial={false}>
                   {showOptions && !readOnly && (
@@ -503,16 +523,6 @@ export default function ExerciseCard({
                       id={optionsPanelId}
                     >
                       <div className="training-exercise-card__settings">
-                        <div className="training-exercise-card__menu">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            onClick={requestExerciseRemoval}
-                          >
-                            <Trash2 size={16} aria-hidden="true" />
-                            Quitar de la sesión
-                          </Button>
-                        </div>
                         <div className="training-exercise-card__switches">
                           <ExerciseOptionSwitch
                             label="Formato"
@@ -540,7 +550,7 @@ export default function ExerciseCard({
                           className="training-exercise-card__setting"
                           title="Ajuste del equipo"
                         >
-                          <span>Ajuste del equipo</span>
+                          <span>Ajuste</span>
                           <input
                             type="text"
                             value={exercise.setupNote || ""}
@@ -550,10 +560,19 @@ export default function ExerciseCard({
                             maxLength={240}
                             enterKeyHint="done"
                             autoComplete="off"
-                            placeholder="Ej. asiento 3"
+                            placeholder="Asiento…"
                             aria-label={`Ajuste de ${exercise.name}`}
                           />
                         </label>
+                        <button
+                          type="button"
+                          aria-label="Quitar series"
+                          aria-pressed={canRemoveSeries}
+                          className="exercise-inline-remove"
+                          onClick={() => setRemoveSeriesHere((current) => !current)}
+                        >
+                          Quitar
+                        </button>
                       </div>
                     </motion.div>
                   )}
@@ -569,7 +588,7 @@ export default function ExerciseCard({
                     className="training-exercise-card__set-table-header"
                     style={{
                       "--training-set-actions-width":
-                        showSeriesRemoval && !readOnly ? "4.75rem" : "2.75rem",
+                        canRemoveSeries ? "4.75rem" : "2.75rem",
                     }}
                     aria-hidden="true"
                   >
@@ -578,7 +597,7 @@ export default function ExerciseCard({
                     <span>Kg</span>
                     <span>Reps</span>
                     <span
-                      className={showSeriesRemoval && !readOnly
+                      className={canRemoveSeries
                         ? "training-exercise-card__done-label"
                         : undefined}
                     >
@@ -611,7 +630,7 @@ export default function ExerciseCard({
                           onToggleEntry(set.id, entryId)
                         }
                         onRemove={
-                          showSeriesRemoval && !readOnly
+                          canRemoveSeries
                             ? (trigger) => requestSetRemoval(set, idx + 1, trigger)
                             : undefined
                         }

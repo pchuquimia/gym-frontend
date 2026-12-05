@@ -1148,6 +1148,31 @@ const makeReferenceTraining = (_id, date, weightKg, overrides = {}) => ({
   ...overrides,
 });
 
+test("las opciones de cada ejercicio solo aparecen al desplegarlo y permiten editar el ajuste del equipo", async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openTraining(page, testInfo, {
+    editingSeries: true, exerciseConfig: { supportsUnilateral: true },
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  const exercise = page.locator('[data-exercise-id="squat"]:visible');
+  const options = exercise.getByRole("button", { name: "Opciones de Sentadilla" });
+  await expect(options).toHaveCount(0);
+  await exercise.getByRole("button", { name: "Expandir Sentadilla" }).first().click();
+  await options.click();
+  const panel = exercise.locator(".training-exercise-card__settings");
+  await expect(panel).toBeVisible();
+  const note = panel.getByRole("textbox", { name: "Ajuste de Sentadilla" });
+  await note.fill("Asiento 3");
+  await options.click();
+  await expect(panel).toHaveCount(0);
+  await options.click();
+  await expect(note).toHaveValue("Asiento 3");
+  await exercise.getByRole("button", { name: "Contraer Sentadilla" }).first().click();
+  await expect(options).toHaveCount(0);
+  await exercise.getByRole("button", { name: "Expandir Sentadilla" }).first().click();
+  await expect(panel).toHaveCount(0);
+});
+
 test("el historial conserva el nombre y permite leer cada entrada de una biserie", async ({ page }, testInfo) => {
   const name = "Remo sentado con agarre amplio en polea";
   const training = makeReferenceTraining("biserie", "2026-10-25", 137.5);
@@ -1432,6 +1457,7 @@ test("al cambiar la ejecución no precarga series pendientes de esa modalidad", 
     pendingHistory: true,
     movementChange: true,
   });
+  await page.getByRole("button", { name: "Expandir Sentadilla" }).first().click();
   await page.getByRole("button", { name: "Opciones de Sentadilla" }).click();
   const unilateral = page.getByRole("group", { name: "Ejecución", exact: true })
     .getByRole("button", { name: "Unilateral", exact: true });
@@ -1486,6 +1512,7 @@ test("protege las series antes de cambiar entre ejecución bilateral y unilatera
     editingSeries: true,
     movementChange: true,
   });
+  await page.getByRole("button", { name: "Expandir Sentadilla" }).first().click();
   await page.getByRole("button", { name: "Opciones de Sentadilla" }).click();
   const execution = page.getByRole("group", { name: "Ejecución", exact: true });
   const unilateral = execution.getByRole("button", { name: "Unilateral", exact: true });
@@ -1628,7 +1655,7 @@ test("quita series y ejercicios según los datos ingresados y puede deshacer", a
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openTraining(page, testInfo, { plannedDay: 4, editingSeries: true });
   const controls = page.getByRole("group", { name: "Controles de Sentadilla" });
-  const options = controls.getByRole("button", { name: "Opciones de Sentadilla" });
+  const options = page.getByRole("button", { name: "Opciones de Sentadilla" });
   const removeSet = (index) =>
     page.getByRole("button", { name: `Quitar serie ${index} de Sentadilla` });
   const weight = (index) =>
@@ -1765,6 +1792,7 @@ test("editar una sesión mixta conserva las entradas y las series individuales",
 
 test("al volver a Bi o Tri recupera las entradas mientras se edita", async ({ page }, testInfo) => {
   await openTraining(page, testInfo, { editingSeries: true });
+  await page.getByRole("button", { name: "Expandir Sentadilla" }).first().click();
   await page.getByRole("button", { name: "Opciones de Sentadilla" }).first().click();
   const format = page.getByRole("group", { name: "Formato" });
   const select = (name) => format.getByRole("button", { name, exact: true }).click();
@@ -1779,6 +1807,7 @@ test("al volver a Bi o Tri recupera las entradas mientras se edita", async ({ pa
     return snapshot?.exercises[0]?.sets[0]?.hiddenEntries?.map((entry) => entry.reps);
   })).toEqual(["12", "9"]);
   await page.reload();
+  await page.getByRole("button", { name: "Expandir Sentadilla" }).first().click();
   await page.getByRole("button", { name: "Opciones de Sentadilla" }).first().click();
   await select("Biserie");
   await expect(reps(2)).toHaveValue("12");

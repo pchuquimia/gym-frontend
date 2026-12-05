@@ -218,7 +218,7 @@ describe("ExerciseCard", () => {
       screen.getByRole("textbox", { name: "Ajuste de Press en máquina" }),
     );
   });
-  it("abre las opciones desde la tarjeta contraída y las oculta en solo lectura", () => {
+  it("oculta las opciones en la tarjeta contraída y en solo lectura", () => {
     const onToggleOpen = vi.fn();
     const onActivate = vi.fn();
     const { rerender } = render(
@@ -229,8 +229,8 @@ describe("ExerciseCard", () => {
         onActivate={onActivate}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Opciones de/ }));
-    expect(onToggleOpen).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: /Opciones de/ })).not.toBeInTheDocument();
+    expect(onToggleOpen).not.toHaveBeenCalled();
     expect(onActivate).not.toHaveBeenCalled();
     rerender(
       <ExerciseCard
