@@ -1413,6 +1413,7 @@ export default function RegisterTraining({
   const [removedExerciseIds, setRemovedExerciseIds] = useState([]);
   exercisesRef.current = exercises;
   const [showExercisePicker, setShowExercisePicker] = useState(false);
+  const [optionalExerciseSelection, setOptionalExerciseSelection] = useState(null);
   const [isOrderingExercises, setIsOrderingExercises] = useState(false);
   const [showSeriesRemoval, setShowSeriesRemoval] = useState(false);
   const [exerciseSearch, setExerciseSearch] = useState("");
@@ -5929,29 +5930,28 @@ export default function RegisterTraining({
     );
   };
 
-  const handleAddExtraExercise = (exercise) => {
-    if (!exercise) return;
-    if (exercisesRef.current.some((ex) => ex.id === exercise.id)) {
-      toast.message("Este ejercicio ya esta en la sesion.");
-      return;
-    }
-    restoreRemovedExercise(exercise.id);
-    const clone = JSON.parse(JSON.stringify(exercise));
+  const handleAddExtraExercises = (selection) => {
+    if (!selection.length) return;
+    selection.forEach(({ id }) => restoreRemovedExercise(id));
     setExercises((prev) => {
-      if (prev.some((ex) => ex.id === clone.id)) return prev;
-      const appendedOrder = prev.length + 1;
-      return applyExerciseOrder([
-        ...prev,
-        {
-          ...clone,
+      const addedIds = new Set(prev.map(({ id }) => id));
+      const next = [...prev];
+      for (const exercise of selection) {
+        if (addedIds.has(exercise.id)) continue;
+        addedIds.add(exercise.id);
+        const appendedOrder = next.length + 1;
+        next.push({
+          ...JSON.parse(JSON.stringify(exercise)),
           isExtra: true,
           order: appendedOrder,
           plannedOrder: appendedOrder,
           actualOrder: appendedOrder,
-        },
-      ]);
+        });
+      }
+      return next.length === prev.length ? prev : applyExerciseOrder(next);
     });
-    toast.success("Ejercicio extra agregado.");
+    setOptionalExerciseSelection(null);
+    toast.success(selection.length === 1 ? "Ejercicio agregado" : `${selection.length} ejercicios agregados`);
   };
 
   const handleRestoreRoutineExercise = (exercise) => {
@@ -6791,6 +6791,12 @@ export default function RegisterTraining({
     historyRecentBySet,
     historySeriesTypeMap,
   ]);
+  const selectedOptionalExercises = optionalExerciseSelection
+    ? extraExerciseOptions.filter(
+        (option) => optionalExerciseSelection.has(option.id) &&
+          !exercises.some((exercise) => exercise.id === option.id),
+      )
+    : [];
 
   const missingRoutineExercises = useMemo(() => {
     const routineExercises = selectedRoutine?.raw?.exercises || [];
@@ -8364,8 +8370,12 @@ export default function RegisterTraining({
                   )}
 
                   {!isHistoryReadOnly && extraExerciseOptions.length > 0 && (
-                    <details className="training-extra-options group max-w-full overflow-hidden rounded-[1.25rem] border border-[color:var(--border)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
-                      <summary className="training-extra-options__header">
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => setOptionalExerciseSelection(new Set())}
+                      className="training-extra-options training-extra-options__header w-full overflow-hidden rounded-[1.25rem] border border-dashed border-[color:var(--border-strong)]"
+                    >
                         <span className="training-extra-options__copy">
                           <span
                             className="training-extra-options__expand"
@@ -8387,55 +8397,7 @@ export default function RegisterTraining({
                             loading="eager"
                           />
                         </span>
-                      </summary>
-                      <div className="training-extra-options__grid min-w-0 divide-y divide-[color:var(--detail-row-divider)] border-t border-[color:var(--detail-row-divider)]">
-                        {extraExerciseOptions.map((ex) => {
-                          const alreadyAdded = exercises.some(
-                            (item) => item.id === ex.id,
-                          );
-                          const extraThumb = getExerciseImageUrl(ex, {
-                            width: 192,
-                            height: 192,
-                          });
-                          return (
-                            <div
-                              key={`extra-${ex.id}`}
-                              className="training-extra-option grid min-h-[4.75rem] min-w-0 grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2.5"
-                            >
-                              <div className="training-extra-option__thumbnail h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[color:var(--surface-subtle)]">
-                                <ExerciseThumbnail
-                                  src={extraThumb}
-                                  alt=""
-                                  fallback={(ex.name || "?")
-                                    .charAt(0)
-                                    .toUpperCase()}
-                                  className="h-full w-full text-xs font-black"
-                                />
-                              </div>
-                              <div className="training-extra-option__copy min-w-0 flex-1">
-                                <p className="text-sm font-semibold text-[color:var(--text)] truncate">
-                                  {ex.name}
-                                </p>
-                                <p className="truncate text-xs text-[color:var(--text-muted)]">
-                                  {ex.muscle || "Sin grupo"} •{" "}
-                                  {ex.sets?.length || 0} series
-                                </p>
-                              </div>
-                              <Button
-                                size="sm"
-                                variant={alreadyAdded ? "ghost" : "outline"}
-                                className="training-extra-option__action h-9 rounded-full px-3 text-xs"
-                                disabled={alreadyAdded}
-                                onClick={() => handleAddExtraExercise(ex)}
-                                aria-label={`${alreadyAdded ? "Añadido" : "Añadir"} ${ex.name}`}
-                              >
-                                {alreadyAdded ? "Añadido" : "Añadir"}
-                              </Button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </details>
+                      </button>
                   )}
 
                   {!isHistoryReadOnly ? (
@@ -8462,6 +8424,75 @@ export default function RegisterTraining({
           </section>
         </div>
       </div>
+
+      {optionalExerciseSelection && !isHistoryReadOnly && (
+        <Modal
+          title="Ejercicios opcionales"
+          subtitle="Selecciona los ejercicios que quieras agregar a esta sesión."
+          size="small"
+          portal
+          overlayClassName="!place-items-center !p-4"
+          dialogClassName="!max-h-[85dvh] !rounded-2xl"
+          onClose={() => setOptionalExerciseSelection(null)}
+          contentClassName="!py-1"
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setOptionalExerciseSelection(null)}>
+                Cancelar
+              </Button>
+              <Button
+                disabled={!selectedOptionalExercises.length}
+                onClick={() => handleAddExtraExercises(selectedOptionalExercises)}
+              >
+                {selectedOptionalExercises.length
+                  ? `Agregar (${selectedOptionalExercises.length})`
+                  : "Agregar"}
+              </Button>
+            </>
+          }
+        >
+          <div className="divide-y divide-[color:var(--detail-row-divider)]">
+            {extraExerciseOptions.map((exercise) => {
+              const added = exercises.some((item) => item.id === exercise.id);
+              return (
+                <label
+                  key={exercise.id}
+                  className={`grid min-h-[70px] grid-cols-[44px_minmax(0,1fr)_24px] items-center gap-3 rounded-lg px-2 py-2 ${added ? "" : "cursor-pointer hover:bg-[color:var(--surface-subtle)]"}`}
+                >
+                  <ExerciseThumbnail
+                    src={getExerciseImageUrl(exercise, { width: 192, height: 192 })}
+                    alt=""
+                    fallback={(exercise.name || "?").charAt(0).toUpperCase()}
+                    className="h-11 w-11 overflow-hidden rounded-lg bg-[color:var(--surface-subtle)] text-xs font-semibold"
+                  />
+                  <span className="min-w-0">
+                    <span className="block break-words text-sm font-semibold">{exercise.name}</span>
+                    <span className="block text-xs text-[color:var(--text-muted)]">
+                      {added ? "Ya agregado" : `${exercise.muscle || "Sin grupo"} · ${exercise.sets?.length || 0} series`}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    aria-label={exercise.name}
+                    checked={added || optionalExerciseSelection.has(exercise.id)}
+                    disabled={added}
+                    className="h-5 w-5 accent-[color:var(--text)]"
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setOptionalExerciseSelection((current) => {
+                        const next = new Set(current);
+                        if (checked) next.add(exercise.id);
+                        else next.delete(exercise.id);
+                        return next;
+                      });
+                    }}
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </Modal>
+      )}
 
       {showExercisePicker && (
         <Modal

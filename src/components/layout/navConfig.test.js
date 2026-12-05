@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  canSeeNavItem,
   coachSections,
   managedClientSections,
   sections,
   navLinks,
 } from "./navConfig";
 
-const visibleFor = (role) =>
+const visibleFor = (role, assignedTrainerId) =>
   sections
     .map((section) => ({
       heading: section.heading,
       ids: section.items
-        .filter((item) => !item.roles || item.roles.includes(role))
+        .filter((item) => canSeeNavItem(item, { role, assignedTrainerId }))
         .map((item) => item.id),
     }))
     .filter((section) => section.ids.length);
@@ -21,14 +22,31 @@ describe("configuracion del menu lateral", () => {
     expect(navLinks.find((item) => item.id === "coach_messages").roles).toEqual(
       expect.arrayContaining(["Cliente", "Admin", "Entrenador"]),
     );
-    expect(visibleFor("Cliente").flatMap((section) => section.ids)).toContain(
-      "coach_messages",
-    );
+    expect(
+      visibleFor("Cliente", "coach").flatMap((section) => section.ids),
+    ).toContain("coach_messages");
     expect(
       managedClientSections.flatMap((section) =>
-        section.items.map((item) => item.id),
+        section.items
+          .filter((item) =>
+            canSeeNavItem(item, {
+              role: "Cliente",
+              assignedTrainerId: "coach",
+            }),
+          )
+          .map((item) => item.id),
       ),
     ).toContain("coach_messages");
+  });
+  it("oculta Mensajes sin vínculo en ambos menús del atleta", () => {
+    for (const menu of [sections, managedClientSections]) {
+      expect(
+        menu
+          .flatMap(({ items }) => items)
+          .filter((item) => canSeeNavItem(item, { role: "Cliente" }))
+          .map((item) => item.id),
+      ).not.toContain("coach_messages");
+    }
   });
   it("muestra primero la navegacion personal y despues las herramientas elevadas", () => {
     const adminSections = visibleFor("Admin");

@@ -20,20 +20,27 @@ const formatInitialWeight = (value) => {
   return String(Math.round(numericValue * 100) / 100);
 };
 
-const formatLogDate = () =>
+const formatLogDate = (dateKey) =>
   new Intl.DateTimeFormat("es-BO", {
     day: "numeric",
     month: "short",
     year: "numeric",
-  }).format(new Date());
+  }).format(dateKey ? new Date(`${dateKey}T12:00:00`) : new Date());
 
 export default function QuickWeightModal({
   currentWeight,
   open,
   onClose,
   onSave,
+  dateKey,
+  minDate,
+  maxDate,
+  onDateChange,
+  initialNote,
+  editing = false,
 }) {
   const [weight, setWeight] = useState("");
+  const [note, setNote] = useState("");
   const [phase, setPhase] = useState("idle");
   const [error, setError] = useState("");
   const inputRef = useRef(null);
@@ -58,7 +65,9 @@ export default function QuickWeightModal({
   useEffect(() => {
     if (!open) return undefined;
     const resetTimer = window.setTimeout(() => {
+      if (phaseRef.current === "saving") return;
       setWeight(formatInitialWeight(currentWeight));
+      setNote(initialNote || "");
       phaseRef.current = "idle";
       setPhase("idle");
       setError("");
@@ -78,7 +87,11 @@ export default function QuickWeightModal({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [currentWeight, open]);
+  }, [currentWeight, dateKey, initialNote, open]);
+
+  useEffect(() => {
+    if (!open) phaseRef.current = "idle";
+  }, [open]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -86,7 +99,9 @@ export default function QuickWeightModal({
     changePhase("saving");
     setError("");
     try {
-      await onSave(numericWeight);
+      await (onDateChange
+        ? onSave(numericWeight, note)
+        : onSave(numericWeight));
       onCloseRef.current();
     } catch (requestError) {
       changePhase("idle");
@@ -100,7 +115,9 @@ export default function QuickWeightModal({
   const dialogLabel =
     phase === "saving"
       ? "Guardando pesaje"
-      : "Registrar peso";
+      : editing
+        ? "Editar pesaje"
+        : "Registrar peso";
 
   return createPortal(
     <AnimatePresence>
@@ -118,7 +135,10 @@ export default function QuickWeightModal({
             initial={reduceMotion ? { opacity: 0 } : { x: 30, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             exit={reduceMotion ? { opacity: 0 } : { x: 20, opacity: 0 }}
-            transition={{ duration: reduceMotion ? 0.12 : 0.28, ease: "easeOut" }}
+            transition={{
+              duration: reduceMotion ? 0.12 : 0.28,
+              ease: "easeOut",
+            }}
             className="mx-auto flex h-[100dvh] w-full max-w-xl flex-col overflow-hidden"
           >
             <header className="relative grid h-[72px] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-[color:var(--detail-row-divider)] px-5 sm:px-7">
@@ -159,8 +179,14 @@ export default function QuickWeightModal({
                   <motion.span
                     aria-hidden="true"
                     className="mt-8 h-0.5 w-24 origin-left bg-[#181918] dark:bg-[#e2ff00]"
-                    animate={reduceMotion ? undefined : { scaleX: [0.2, 1, 0.2] }}
-                    transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+                    animate={
+                      reduceMotion ? undefined : { scaleX: [0.2, 1, 0.2] }
+                    }
+                    transition={{
+                      duration: 1.1,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                    }}
                   />
                 </motion.div>
               ) : (
@@ -179,15 +205,31 @@ export default function QuickWeightModal({
                       </h2>
                       <div className="mt-8 flex min-h-16 items-center justify-between gap-4 rounded-[22px] bg-[color:var(--card)] px-5">
                         <span className="text-base font-medium">Fecha</span>
-                        <time className="text-sm font-medium text-[color:var(--text-muted)]">
-                          {formatLogDate()}
-                        </time>
+                        {onDateChange ? (
+                          <input
+                            aria-label="Fecha del pesaje"
+                            type="date"
+                            value={dateKey}
+                            min={minDate}
+                            max={maxDate}
+                            onChange={(event) =>
+                              onDateChange(event.target.value)
+                            }
+                            className="min-w-0 rounded-lg bg-transparent px-2 py-2 text-base text-[color:var(--text)]"
+                          />
+                        ) : (
+                          <time className="text-sm font-medium text-[color:var(--text-muted)]">
+                            {formatLogDate(dateKey)}
+                          </time>
+                        )}
                       </div>
                     </div>
 
                     <div className="flex min-h-[180px] flex-1 flex-col items-center justify-center px-6 py-8">
                       <label className="block w-full max-w-[280px] text-center">
-                        <span className="sr-only">Peso actual en kilogramos</span>
+                        <span className="sr-only">
+                          Peso actual en kilogramos
+                        </span>
                         <span className="flex items-end justify-center border-b border-[color:var(--detail-row-divider)] pb-3">
                           <input
                             ref={inputRef}
@@ -202,7 +244,9 @@ export default function QuickWeightModal({
                             placeholder="0"
                             className="min-w-0 max-w-[205px] bg-transparent text-right text-[62px] font-semibold leading-none tracking-[-0.065em] tabular-nums outline-none placeholder:text-[color:var(--border-strong)] focus:outline-none focus-visible:outline-none focus-visible:ring-0 sm:text-[70px]"
                           />
-                          <span className="mb-1.5 ml-3 text-2xl font-semibold">kg</span>
+                          <span className="mb-1.5 ml-3 text-2xl font-semibold">
+                            kg
+                          </span>
                         </span>
                       </label>
                       <p
@@ -215,6 +259,18 @@ export default function QuickWeightModal({
                             : "")}
                       </p>
                     </div>
+                    {onDateChange && (
+                      <label className="mx-5 mb-6 grid gap-2 text-sm font-medium sm:mx-7">
+                        Nota opcional
+                        <input
+                          type="text"
+                          maxLength={160}
+                          value={note}
+                          onChange={(event) => setNote(event.target.value)}
+                          className="min-h-12 rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 text-base"
+                        />
+                      </label>
+                    )}
                   </div>
 
                   <footer className="shrink-0 border-t border-[color:var(--detail-row-divider)] bg-[color:var(--bg)] px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:px-7">
@@ -223,7 +279,7 @@ export default function QuickWeightModal({
                       disabled={!validWeight}
                       className="min-h-14 w-full rounded-xl bg-[#181918] px-6 text-sm font-semibold uppercase tracking-[0.02em] text-white transition disabled:cursor-not-allowed disabled:bg-[color:var(--border)] disabled:text-[color:var(--text-muted)] dark:bg-[#e2ff00] dark:text-black"
                     >
-                      Agregar
+                      {editing ? "Guardar cambios" : "Agregar"}
                     </button>
                   </footer>
                 </motion.form>
@@ -242,6 +298,12 @@ QuickWeightModal.propTypes = {
   onClose: PropTypes.func.isRequired,
   onSave: PropTypes.func.isRequired,
   open: PropTypes.bool.isRequired,
+  dateKey: PropTypes.string,
+  minDate: PropTypes.string,
+  maxDate: PropTypes.string,
+  onDateChange: PropTypes.func,
+  initialNote: PropTypes.string,
+  editing: PropTypes.bool,
 };
 
 QuickWeightModal.defaultProps = {

@@ -125,9 +125,19 @@ for (const { status, fromCoach = false } of [
       expect(writes).toEqual([]);
       return;
     }
-    await page
-      .getByLabel("Opciones de la planificación", { exact: true })
-      .click();
+    const header = page.locator(".plan-detail-header");
+    await expect(header.getByRole("heading", { name: "Mes 1" })).toBeVisible();
+    await expect(header.getByRole("button", { name: "Volver a planificaciones" })).toBeVisible();
+    await expect(page.locator(".mobile-bottom-nav")).toHaveCount(0);
+    const options = header.getByLabel("Opciones de la planificación", { exact: true });
+    await options.click();
+    const menu = header.locator(".overflow-menu-panel");
+    await expect(menu).toBeVisible();
+    expect(await menu.evaluate((element) => {
+      const { left, right, bottom, x, y, width, height } = element.getBoundingClientRect();
+      return left >= 0 && right <= window.innerWidth && bottom <= window.innerHeight &&
+        element.contains(document.elementFromPoint(x + width / 2, y + height - 8));
+    })).toBe(true);
     await page
       .getByRole("button", { name: "Extender planificación", exact: true })
       .click();

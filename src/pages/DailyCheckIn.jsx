@@ -17,10 +17,7 @@ import {
 import { toast } from "../utils/toast";
 import MobilePageHeader from "../components/layout/MobilePageHeader";
 import OperationLoader from "../components/system/OperationLoader";
-import PremiumGate from "../components/shared/PremiumGate";
-import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
-import { hasPremiumFeature, PREMIUM_FEATURES } from "../utils/premium";
 import { upsertDashboardCheckIn } from "../utils/dashboardBootstrapCache";
 
 const todayKey = () => {
@@ -188,11 +185,7 @@ function ScaleField({ field, value, onChange, index, reduceMotion }) {
 
 export default function DailyCheckIn({ onNavigate, onBack }) {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
   const reduceMotion = useReducedMotion();
-  const canUseCheckIn =
-    user?.trainingMode === "coach_managed" ||
-    hasPremiumFeature(user, PREMIUM_FEATURES.DAILY_CHECKIN);
   const [form, setForm] = useState(emptyForm);
   const [latest, setLatest] = useState(null);
   const [recommendation, setRecommendation] = useState("");
@@ -202,10 +195,6 @@ export default function DailyCheckIn({ onNavigate, onBack }) {
   const isToday = latest?.dateKey === todayKey();
 
   useEffect(() => {
-    if (!canUseCheckIn) {
-      setLoading(false);
-      return undefined;
-    }
     api
       .getLatestCheckIn()
       .then(({ checkIn }) => {
@@ -221,7 +210,7 @@ export default function DailyCheckIn({ onNavigate, onBack }) {
       )
       .finally(() => setLoading(false));
     return undefined;
-  }, [canUseCheckIn]);
+  }, []);
 
   const status = useMemo(
     () => stateCopy[latest?.readinessState] || null,
@@ -280,27 +269,6 @@ export default function DailyCheckIn({ onNavigate, onBack }) {
     }
     onNavigate?.("dashboard");
   };
-
-  if (!canUseCheckIn) {
-    return (
-      <main className="daily-checkin-page text-[color:var(--text)]">
-        <MobilePageHeader
-          title="Check-in diario"
-          variant="detail"
-          onBack={handleBack}
-          className="daily-checkin__mobile-header"
-        />
-        <div className="daily-checkin__gate">
-          <PremiumGate
-            plan="Athlete Pro"
-            title="Recuperación inteligente"
-            description="Registra tu estado diario y recibe una recomendación de carga basada en sueño, energía y molestias."
-            onNavigate={onNavigate}
-          />
-        </div>
-      </main>
-    );
-  }
 
   if (loading) {
     return (

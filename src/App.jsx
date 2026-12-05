@@ -7,6 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { nutritionDayQuery } from "./components/nutrition/nutritionDayQuery";
+import {
+  nutritionDate,
+  nutritionTimezone,
+} from "./components/nutrition/nutritionUtils";
 import "./App.css";
 import MainLayout from "./components/layout/MainLayout";
 import Login from "./pages/Login";
@@ -29,6 +35,7 @@ import {
   readActiveTrainingSnapshot,
 } from "./utils/activeTraining";
 import {
+  canUseCoachMessages,
   getUserHome,
   isCoachManagedClient,
   needsCoachIntake,
@@ -79,7 +86,6 @@ const CoachManagement = lazy(() => import("./pages/CoachManagement"));
 const WeightTracking = lazy(() => import("./pages/WeightTracking"));
 const DailyCheckIn = lazy(() => import("./pages/DailyCheckIn"));
 const HydrationTracker = lazy(() => import("./pages/HydrationTracker"));
-const BillingCenter = lazy(() => import("./pages/BillingCenter"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
 const CoachInvitation = lazy(() => import("./pages/CoachInvitation"));
 
@@ -124,7 +130,6 @@ const PAGES = {
   pesajes: { label: "Seguimiento de peso", component: WeightTracking },
   check_in: { label: "Estado diario", component: DailyCheckIn },
   hidratacion: { label: "Reto de hidratación", component: HydrationTracker },
-  planes: { label: "Planes y Premium", component: BillingCenter },
   onboarding: { label: "Configuracion inicial", component: Onboarding },
 };
 
@@ -166,7 +171,6 @@ const COACH_ALLOWED_PAGES = new Set([
   "medidas",
   "evaluacion_final",
   "perfil",
-  "planes",
   "onboarding",
 ]);
 const COACH_ATHLETE_CONTEXT_PAGES = new Set([
@@ -179,6 +183,7 @@ const COACH_ATHLETE_CONTEXT_PAGES = new Set([
 ]);
 const MANAGED_CLIENT_ALLOWED_PAGES = new Set([
   "progreso",
+  "data_intelligence",
   "plan_progreso",
   "dashboard",
   "coach_messages",
@@ -196,7 +201,6 @@ const MANAGED_CLIENT_ALLOWED_PAGES = new Set([
   "admin_sesiones",
   "fotos",
   "perfil",
-  "planes",
 ]);
 const EXERCISE_CONTEXT_PAGES = new Set([
   "registrar",
@@ -278,13 +282,23 @@ const getActiveTrainingOwnerId = () => {
 
 function App() {
   const { user, isAuthenticated, loading, refreshUser } = useAuth();
+  const athleteNutritionEnabled =
+    isAuthenticated && user?.role === "Cliente" && Boolean(user.assignedTrainerId);
+  const athleteNutrition = useQuery({
+    ...nutritionDayQuery(user, nutritionDate(), nutritionTimezone()),
+    enabled: athleteNutritionEnabled,
+    refetchOnWindowFocus: true,
+  });
+  const hasNutritionPlan =
+    athleteNutritionEnabled &&
+    Boolean(athleteNutrition.data?.plan || athleteNutrition.data?.nextPlanStartsOn);
   const [activePage, setActivePage] = useState(() => {
     if (typeof localStorage === "undefined") return "login";
     const routePage = pageFromPath();
     if (routePage && routePage !== "login") return routePage;
     if (hasActiveTrainingSnapshot()) return "registrar";
     const stored = localStorage.getItem("active_page");
-    return stored || routePage || "login";
+    return (stored === "planes" ? "dashboard" : stored) || routePage || "login";
   });
   const [coachAthlete, setCoachAthlete] = useState(readCoachAthlete);
   const navigationIndexRef = useRef(
@@ -373,6 +387,10 @@ function App() {
   };
 
   const handleNavigate = (page, options = {}) => {
+    if (page === "coach_messages" && !canUseCoachMessages(user)) {
+      sessionStorage.removeItem("rirfit_message_peer");
+      return;
+    }
     const snapshot = page === "registrar" ? readActiveTrainingSnapshot() : null;
     const hasInaccessibleTraining = Boolean(
       isActiveTrainingSnapshot(snapshot) &&
@@ -504,10 +522,11 @@ function App() {
       const routePage = pageFromPath();
       const storedPage = localStorage.getItem("active_page");
       const historyPage = getAppHistoryPage(event.state);
-      const nextPage =
+      const requestedPage =
         isAuthenticated && routePage === "login"
           ? historyPage || storedPage || getUserHome(user)
           : historyPage || routePage || storedPage || "login";
+      const nextPage = requestedPage === "planes" ? getUserHome(user) : requestedPage;
       const nextIndex = getAppHistoryIndex(event.state);
       navigationIndexRef.current = nextIndex;
       setRestoreScrollY(getAppHistoryScroll(event.state));
@@ -532,6 +551,31 @@ function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePage, coachAthlete, isAuthenticated, user?.role]);
+
+  const unavailableMessages =
+    isAuthenticated &&
+    activePage === "coach_messages" &&
+    !canUseCoachMessages(user);
+  const viewingAthleteNutrition =
+    isAuthenticated && user?.role === "Cliente" && activePage === "nutricion";
+  const checkingNutrition =
+    viewingAthleteNutrition && athleteNutritionEnabled && athleteNutrition.isPending;
+  const unavailableNutrition =
+    viewingAthleteNutrition &&
+    (!athleteNutritionEnabled || (athleteNutrition.isSuccess && !hasNutritionPlan));
+
+  useEffect(() => {
+    if (unavailableNutrition) handleNavigate(getUserHome(user), { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unavailableNutrition]);
+
+  useEffect(() => {
+    if (unavailableMessages) {
+      sessionStorage.removeItem("rirfit_message_peer");
+      handleNavigate(getUserHome(user), { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unavailableMessages]);
 
   useEffect(() => {
     if (PUBLIC_PAGES.has(activePage) || activePage === "invitation") return;
@@ -724,7 +768,12 @@ function App() {
     );
   }
 
-  if (AUTH_ONLY_PAGES.has(activePage)) {
+  if (
+    AUTH_ONLY_PAGES.has(activePage) ||
+    unavailableMessages ||
+    checkingNutrition ||
+    unavailableNutrition
+  ) {
     return (
       <OperationLoader active mode="screen" title="Preparando tu espacio" />
     );
@@ -751,6 +800,7 @@ function App() {
           <UserProvider enabled={activePage !== "onboarding"}>
             <MainLayout
               activePage={activePage}
+              hasNutritionPlan={hasNutritionPlan}
               onNavigate={handleNavigate}
               coachAthlete={supervisedOwnerId ? coachAthlete : null}
               hideMobileNavigation={pageHidesMobileNavigation}
@@ -790,6 +840,8 @@ function App() {
                       <PageComponent
                         pageKey={pageEntry.label}
                         pageId={activePage}
+                        nutritionToday={athleteNutritionEnabled ? athleteNutrition.data?.plan : null}
+                        nutritionStartsOn={athleteNutritionEnabled ? athleteNutrition.data?.nextPlanStartsOn : null}
                         onNavigate={handleNavigate}
                         onBack={handleBack}
                         coachAthlete={coachAthlete}

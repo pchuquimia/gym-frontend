@@ -5,6 +5,11 @@ export const needsOnboarding = (user) =>
 export const isCoachManagedClient = (user) =>
   user?.role === "Cliente" && user?.trainingMode === "coach_managed";
 
+export const canUseCoachMessages = (user) =>
+  user?.role === "Cliente"
+    ? Boolean(user.assignedTrainerId)
+    : ["Admin", "Entrenador"].includes(user?.role);
+
 export const needsCoachIntake = (user) => {
   if (!isCoachManagedClient(user)) return false;
   const assignedCoachId = String(user?.assignedTrainerId || "");

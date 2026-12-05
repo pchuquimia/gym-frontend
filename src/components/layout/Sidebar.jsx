@@ -4,9 +4,12 @@ import { useUserProfile } from "../../context/UserContext";
 import Button from "../ui/button";
 import ThemeToggle from "../ThemeToggle";
 import ProfileAvatar from "../profile/ProfileAvatar";
-import { coachSections, managedClientSections, sections } from "./navConfig";
-
-const canSeeItem = (item, role) => !item.roles || item.roles.includes(role);
+import {
+  canSeeNavItem,
+  coachSections,
+  managedClientSections,
+  sections,
+} from "./navConfig";
 
 const mobileNavOrder = [
   "nutricion",
@@ -23,7 +26,6 @@ const mobileNavOrder = [
   "admin_sesiones",
   "fotos",
   "perfil",
-  "planes",
   "trainer",
   "coach_athletes",
   "coach_messages",
@@ -52,7 +54,6 @@ const mobileLabels = {
   admin_sesiones: "Historial",
   fotos: "Fotos",
   perfil: "Perfil",
-  planes: "Planes",
   editor_historial: "Editor",
   imagenes_ejercicios: "Imágenes",
 };
@@ -80,11 +81,6 @@ const mobileGroups = [
     title: "Historial",
     detail: "Sesiones y fotos",
     ids: ["admin_sesiones", "fotos"],
-  },
-  {
-    title: "Suscripción",
-    detail: "Plan y beneficios",
-    ids: ["planes"],
   },
   {
     title: "Coach",
@@ -119,11 +115,6 @@ const coachMobileGroups = [
       "admin_sesiones",
     ],
   },
-  {
-    title: "Suscripción",
-    detail: "Plan y beneficios",
-    ids: ["planes"],
-  },
 ];
 
 const managedClientMobileGroups = [
@@ -139,6 +130,7 @@ const managedClientMobileGroups = [
       "progreso",
       "ejercicio_analitica",
       "resumen_sesion",
+      "data_intelligence",
       "pesajes",
       "check_in",
     ],
@@ -148,11 +140,6 @@ const managedClientMobileGroups = [
     detail: "Sesiones y fotos",
     ids: ["admin_sesiones", "fotos"],
   },
-  {
-    title: "Suscripción",
-    detail: "Plan y beneficios",
-    ids: ["planes"],
-  },
 ];
 
 function Sidebar({
@@ -161,6 +148,7 @@ function Sidebar({
   forceVisible = false,
   onClose = null,
   messageUnread = 0,
+  hasNutritionPlan = false,
 }) {
   const { user, logout } = useAuth();
   const { profile } = useUserProfile();
@@ -183,6 +171,9 @@ function Sidebar({
       ? managedClientSections
       : sections;
   const visibleItems = visibleSections.flatMap((section) => section.items);
+  const canSeeItem = (item) =>
+    canSeeNavItem(item, user) &&
+    (item.id !== "nutricion" || user?.role !== "Cliente" || hasNutritionPlan);
   const visibleMobileGroups = isCoach
     ? coachMobileGroups
     : isManagedClient
@@ -207,7 +198,7 @@ function Sidebar({
       mobileNavOrder.map((id, index) => [id, index]),
     );
     const availableItems = visibleItems
-      .filter((item) => item.id !== "perfil" && canSeeItem(item, user?.role))
+      .filter((item) => item.id !== "perfil" && canSeeItem(item))
       .sort(
         (left, right) =>
           (mobileOrderById.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
@@ -369,9 +360,7 @@ function Sidebar({
 
       <nav className="desktop-sidebar__nav premium-drawer-nav">
         {visibleSections.map((section) => {
-          const items = section.items.filter((item) =>
-            canSeeItem(item, user?.role),
-          );
+          const items = section.items.filter(canSeeItem);
           if (!items.length) return null;
           return (
             <section key={section.heading} className="desktop-sidebar__section">

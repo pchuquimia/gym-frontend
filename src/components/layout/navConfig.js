@@ -13,10 +13,14 @@ import {
   Users,
   User,
   HeartPulse,
-  Crown,
   TrendingUp,
   Utensils,
 } from "lucide-react";
+import { canUseCoachMessages } from "../../utils/userFlow";
+
+export const canSeeNavItem = (item, user) =>
+  (!item.roles || item.roles.includes(user?.role)) &&
+  (item.id !== "coach_messages" || canUseCoachMessages(user));
 
 export const sections = [
   {
@@ -76,7 +80,6 @@ export const sections = [
         roles: ["Cliente"],
       },
       { id: "perfil", label: "Perfil y Ajustes", icon: User },
-      { id: "planes", label: "Planes y Premium", icon: Crown },
     ],
   },
   {
@@ -170,7 +173,6 @@ export const coachSections = [
     heading: "Cuenta",
     items: [
       { id: "perfil", label: "Perfil y ajustes", icon: User },
-      { id: "planes", label: "Planes y Premium", icon: Crown },
     ],
   },
 ];
@@ -194,6 +196,7 @@ export const managedClientSections = [
     heading: "Progreso",
     items: [
       { id: "progreso", label: "Progreso y planes", icon: TrendingUp },
+      { id: "data_intelligence", label: "Inteligencia de datos", icon: BrainCircuit },
       {
         id: "ejercicio_analitica",
         label: "Analítica por ejercicio",
@@ -223,7 +226,6 @@ export const managedClientSections = [
     heading: "Cuenta",
     items: [
       { id: "perfil", label: "Perfil y ajustes", icon: User },
-      { id: "planes", label: "Planes y Premium", icon: Crown },
     ],
   },
 ];

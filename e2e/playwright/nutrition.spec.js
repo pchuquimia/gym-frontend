@@ -83,8 +83,9 @@ async function setup(
   await page.clock.setFixedTime(new Date(`${today}T16:00:00Z`));
   const user = { ...userFor(role), ...overrides };
   const completions = new Map();
-  let storedPlan =
-    initialPlan || (role === "Cliente" ? structuredClone(nutritionPlan) : null);
+  let storedPlan = fixtures.noPlan
+    ? null
+    : initialPlan || (role === "Cliente" ? structuredClone(nutritionPlan) : null);
   let saved;
   let notifications = fixtures.notifications || [];
   await page.addInitScript(
@@ -221,7 +222,10 @@ async function setup(
             : done.filter((id) => id !== body.mealId),
         );
       return json({
-        plan: storedPlan,
+        plan: storedPlan?.startsOn <= dateKey ? storedPlan : null,
+        nextPlanStartsOn: dateKey === today && storedPlan?.startsOn > today
+          ? storedPlan.startsOn
+          : null,
         day: completions.has(dateKey)
           ? { completedMealIds: completions.get(dateKey) }
           : null,
@@ -273,6 +277,24 @@ const expectMealPhotos = async (card) => {
       .toBeGreaterThan(0);
   }
 };
+
+test("un atleta vinculado sin plan de comidas no tiene acceso a Alimentación", async ({ page }) => {
+  await setup(page, "Cliente", "nutricion", {}, null, { noPlan: true });
+  await expect(page.locator('[data-active-page="dashboard"]')).toBeVisible();
+  await expect(page.getByRole("region", { name: "Comidas de hoy" })).toHaveCount(0);
+  if (page.viewportSize()?.width < 1024) {
+    await page.getByRole("button", { name: "Más", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Menu principal" })).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: /Alimentación/ }).filter({ visible: true })).toHaveCount(0);
+});
+
+test("un plan de comidas asignado para mañana se puede consultar sin marcarlo", async ({ page }) => {
+  const tomorrow = "2026-10-29";
+  await setup(page, "Cliente", "nutricion", {}, { ...nutritionPlan, startsOn: tomorrow });
+  await expect(page.getByRole("heading", { name: "Mi alimentación" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Completar Desayuno" })).toBeDisabled();
+});
 
 test("dashboard del alumno con coach muestra comidas compactas y notificaciones desde la campana", async ({
   page,

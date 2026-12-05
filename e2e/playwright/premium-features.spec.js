@@ -1,15 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-const coachEntitlements = [
-  "daily_checkin",
-  "coach_portfolio",
-  "coach_alerts",
-  "weekly_reports",
-  "assisted_plans",
-  "load_recovery",
-  "exercise_progression",
-];
-
 const athlete = {
   _id: "a1",
   id: "a1",
@@ -25,20 +15,13 @@ const athlete = {
   profile: { goal: "Hipertrofia" },
 };
 
-const premiumCoach = {
+const coach = {
   _id: "c1",
   id: "c1",
   name: "Carlos Coach",
   email: "coach@example.com",
   role: "Entrenador",
   isActive: true,
-  subscription: {
-    plan: "coach_pro",
-    status: "active",
-    effectivePlan: "coach_pro",
-    isPremium: true,
-  },
-  entitlements: coachEntitlements,
 };
 
 const json = (route, body, status = 200) =>
@@ -49,51 +32,6 @@ const json = (route, body, status = 200) =>
   });
 
 async function mockApplication(page, { user, users = [], onRequest } = {}) {
-  let currentUser = user;
-  const billingPlans = {
-    free: {
-      id: "free",
-      name: "Free",
-      description: "Entrenamiento esencial.",
-      features: ["Registro de entrenamientos"],
-    },
-    athlete_pro: {
-      id: "athlete_pro",
-      name: "Athlete Pro",
-      description: "Recuperacion diaria.",
-      features: ["Check-in diario", "Recomendacion de carga"],
-    },
-    coach_pro: {
-      id: "coach_pro",
-      name: "Coach Pro",
-      description: "Control de atletas.",
-      features: ["Portfolio", "Informes semanales"],
-    },
-  };
-  const billingSummary = () => {
-    const recommendedPlan =
-      currentUser.role === "Entrenador"
-        ? "coach_pro"
-        : currentUser.role === "Cliente"
-          ? "athlete_pro"
-          : "free";
-    return {
-      subscription: currentUser.subscription || {
-        plan: "free",
-        status: "active",
-        effectivePlan: "free",
-        isPremium: false,
-      },
-      entitlements: currentUser.entitlements || [],
-      recommendedPlan,
-      canStartTrial:
-        currentUser.role !== "Admin" &&
-        !currentUser.subscription?.isPremium &&
-        !currentUser.subscription?.trialUsedAt,
-      trialDays: 14,
-      plans: [billingPlans.free, billingPlans[recommendedPlan]].filter(Boolean),
-    };
-  };
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -101,63 +39,10 @@ async function mockApplication(page, { user, users = [], onRequest } = {}) {
     const method = request.method();
     onRequest?.({ request, path, method });
 
-    if (path === "/api/auth/me") return json(route, { user: currentUser });
+    if (path === "/api/auth/me") return json(route, { user });
     if (path === "/api/auth/dev-admin")
       return json(route, { error: "disabled" }, 401);
     if (path === "/api/users" && method === "GET") return json(route, users);
-    if (path === "/api/billing/me") return json(route, billingSummary());
-    if (path === "/api/billing/trial" && method === "POST") {
-      const recommendedPlan =
-        currentUser.role === "Entrenador" ? "coach_pro" : "athlete_pro";
-      currentUser = {
-        ...currentUser,
-        subscription: {
-          plan: recommendedPlan,
-          status: "trialing",
-          effectivePlan: recommendedPlan,
-          isPremium: true,
-          trialEndsAt: "2026-08-31T12:00:00.000Z",
-          trialUsedAt: "2026-08-17T12:00:00.000Z",
-        },
-        entitlements:
-          recommendedPlan === "coach_pro"
-            ? coachEntitlements
-            : ["daily_checkin", "load_recovery", "exercise_progression"],
-      };
-      return json(route, { user: currentUser, billing: billingSummary() }, 201);
-    }
-    if (path === "/api/billing/cancel" && method === "POST") {
-      currentUser = {
-        ...currentUser,
-        subscription: {
-          ...currentUser.subscription,
-          status: "canceled",
-          effectivePlan: "free",
-          isPremium: false,
-        },
-        entitlements: [],
-      };
-      return json(route, { user: currentUser, billing: billingSummary() });
-    }
-    if (
-      /^\/api\/users\/[^/]+\/subscription$/.test(path) &&
-      method === "PATCH"
-    ) {
-      const body = request.postDataJSON();
-      const target = users.find((item) => path.includes(item.id || item._id));
-      return json(route, {
-        ...target,
-        subscription:
-          body.action === "set_free"
-            ? { plan: "free", status: "active", effectivePlan: "free" }
-            : {
-                plan: body.plan,
-                status: body.action === "start_trial" ? "trialing" : "active",
-                effectivePlan: body.plan,
-                isPremium: true,
-              },
-      });
-    }
     if (path === "/api/coach/portfolio") {
       return json(route, {
         summary: {
@@ -421,274 +306,87 @@ async function openAs(page, activePage, user, options = {}) {
   await page.goto("/");
 }
 
-test("Coach Pro prioriza atletas, genera informes y prepara un borrador", async ({
+test("el coach puede consultar su cartera sin pagar", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
-  await openAs(page, "trainer", premiumCoach);
-
+  await openAs(page, "coach_athletes", coach);
   await expect(
     page.getByRole("heading", { name: "Centro de control" }),
   ).toBeVisible();
-  await page
-    .getByRole("button")
-    .filter({ hasText: "7 dias sin entrenar" })
-    .click();
-  await expect(page.getByRole("heading", { name: "Ana Atleta" })).toBeVisible();
-  await page.getByRole("tab", { name: /Seguimiento/ }).click();
-  await expect(page.getByText("50%", { exact: true })).toBeVisible();
-
-  await page.getByRole("button", { name: "Crear borrador asistido" }).click();
-  const dialog = page.getByRole("dialog", { name: /Crear planificaci/ });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel("Nombre del plan")).toHaveValue(
-    "Plan Hipertrofia - Ana",
-  );
+  await expect(
+    page.getByRole("button", { name: /Ana Atleta 7 dias sin entrenar/ }),
+  ).toBeVisible();
 });
 
-test("Athlete Pro completa el check-in diario y recibe su recomendacion", async ({
+test("el atleta independiente puede guardar su estado diario sin pagar", async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
-  const user = {
+}) => {
+  await openAs(page, "check_in", {
     ...athlete,
     trainingMode: "independent",
-    subscription: {
-      plan: "athlete_pro",
-      status: "trialing",
-      effectivePlan: "athlete_pro",
-      isPremium: true,
-    },
-    entitlements: ["daily_checkin"],
-  };
-  await openAs(page, "check_in", user);
-
+    assignedTrainerId: null,
+  });
   await expect(
-    page.getByRole("heading", { name: "Estado diario" }),
+    page.getByRole("heading", { name: /te sientes hoy/ }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Guardar estado de hoy" }).click();
   await expect(
-    page.getByRole("heading", { name: "Listo para entrenar" }),
+    page.getByText("Estado de hoy guardado", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("82", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-active-page="dashboard"]')).toBeVisible();
 });
 
-test("Athlete Pro compara el dashboard con los mismos dias anteriores", async ({
-  page,
-}) => {
-  await openAs(page, "dashboard", {
-    ...athlete,
-    trainingMode: "independent",
-    subscription: {
-      plan: "athlete_pro",
-      status: "active",
-      effectivePlan: "athlete_pro",
-      isPremium: true,
-    },
-    entitlements: [
-      "daily_checkin",
-      "load_recovery",
-      "exercise_progression",
-    ],
-  });
-
-  const comparison = page.getByRole("heading", {
-    name: "Comparativa inteligente",
-  });
-  await expect(comparison).toBeVisible();
-  await expect(page.getByText("Mismos 1 dias", { exact: true })).toBeVisible();
-  await expect(page.getByText("104 kg", { exact: true })).toBeVisible();
-  await expect(page.getByText("84%", { exact: true })).toBeVisible();
-});
-
-test("el dashboard Free muestra el acceso Premium sin procesar inteligencia", async ({
-  page,
-}) => {
-  const requestedPaths = [];
-  await openAs(
+for (const trainingMode of ["independent", "coach_managed"]) {
+  test(`Datos muestra recomendaciones y ejercicios sin pagar en modo ${trainingMode}`, async ({
     page,
-    "dashboard",
-    {
+  }) => {
+    await openAs(page, "data_intelligence", {
       ...athlete,
-      trainingMode: "independent",
-      subscription: { plan: "free", status: "active", effectivePlan: "free" },
-      entitlements: [],
-    },
-    { onRequest: ({ path }) => requestedPaths.push(path) },
-  );
+      trainingMode,
+      assignedTrainerId: trainingMode === "coach_managed" ? "c1" : null,
+      coachIntake: {
+        coachId: "c1",
+        status: "submitted",
+        submittedAt: "2026-08-17T12:00:00Z",
+      },
+    });
+    await expect(
+      page.getByText(/Mantener la sesion planificada/),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Ejercicios", exact: true }).click();
+    await expect(page.getByText("Press banca")).toBeVisible();
+    await expect(page.getByText(/Prueba 82 kg/)).toBeVisible();
+  });
+}
 
-  await expect(
-    page.getByRole("heading", { name: "Comparativa inteligente" }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ver Premium" })).toBeVisible();
-  expect(requestedPaths).not.toContain("/api/analytics/intelligence");
-});
-
-test("una cuenta Free ve el limite Premium sin solicitar el portfolio", async ({
-  page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
-  const requestedPaths = [];
-  await openAs(
-    page,
-    "trainer",
-    {
-      ...premiumCoach,
-      subscription: { plan: "free", status: "active", effectivePlan: "free" },
-      entitlements: [],
-    },
-    { onRequest: ({ path }) => requestedPaths.push(path) },
-  );
-
-  await expect(
-    page.getByRole("heading", { name: "Centro de control premium" }),
-  ).toBeVisible();
-  expect(requestedPaths).not.toContain("/api/coach/portfolio");
-});
-
-test("el administrador inicia una prueba Premium de 14 dias", async ({
+test("el directorio de administración no ofrece gestionar Premium", async ({
   page,
 }) => {
-  const requests = [];
   const admin = {
-    _id: "admin1",
     id: "admin1",
     name: "Admin Principal",
-    email: "admin@example.com",
     role: "Admin",
     isActive: true,
-    entitlements: coachEntitlements,
   };
-  await openAs(page, "coach_admin", admin, {
-    users: [
-      admin,
-      { ...athlete, subscription: { plan: "free", status: "active" } },
-    ],
-    onRequest: ({ request, path, method }) => {
-      if (path === "/api/users/a1/subscription" && method === "PATCH") {
-        requests.push(request.postDataJSON());
-      }
-    },
-  });
-
+  await openAs(page, "coach_admin", admin, { users: [admin, athlete] });
   await page.getByRole("button", { name: "Directorio" }).click();
-  const actions = page.getByRole("button", { name: "Acciones para Ana Atleta" });
-  const manage = page.getByRole("button", { name: "Gestionar Premium" });
-  const premium = page.getByRole("dialog", { name: "Gestionar Premium" });
-  await actions.click();
-  await manage.click();
-  await expect(premium.getByRole("button", { name: "Cerrar" })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(premium).toHaveCount(0);
-  await expect(actions).toBeFocused();
-
-  await actions.click();
-  await manage.click();
-  await premium.getByRole("button", { name: "Iniciar prueba de 14 dias" }).click();
-
-  await expect.poll(() => requests.length).toBe(1);
-  expect(requests[0]).toMatchObject({
-    action: "start_trial",
-    plan: "athlete_pro",
-    trialDays: 14,
-  });
-  await expect(premium).toHaveCount(0);
-  await expect(actions).toBeFocused();
-  await actions.click();
-  await manage.click();
-  await expect(premium.getByText(/Plan actual: Athlete Pro.*Prueba/)).toBeVisible();
+  await page.getByRole("button", { name: "Acciones para Ana Atleta" }).click();
+  await expect(
+    page.getByRole("button", { name: "Gestionar Premium" }),
+  ).toHaveCount(0);
 });
 
-test("un atleta activa su prueba desde el centro de planes", async ({
+test("un acceso guardado al centro de suscripciones vuelve a Inicio", async ({
   page,
 }) => {
-  const freeAthlete = {
+  await openAs(page, "planes", {
     ...athlete,
     trainingMode: "independent",
     assignedTrainerId: null,
-    subscription: {
-      plan: "free",
-      status: "active",
-      effectivePlan: "free",
-      isPremium: false,
-      trialUsedAt: null,
-    },
-    entitlements: [],
-  };
-  await openAs(page, "planes", freeAthlete);
-
-  await expect(
-    page.getByRole("heading", { name: "Planes y Premium" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Probar gratis 14 dias" }).click();
-
-  await expect(
-    page.getByRole("heading", { name: "Athlete Pro" }).first(),
-  ).toBeVisible();
-  await expect(page.getByText("Prueba activa")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Cancelar Premium" }),
-  ).toBeVisible();
-
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Cancelar Premium" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Free" }).first(),
-  ).toBeVisible();
-  await expect(page.getByText("Cancelado")).toBeVisible();
-});
-
-test("Inteligencia Premium recomienda carga y progresion por ejercicio", async ({
-  page,
-}) => {
-  const user = {
-    ...athlete,
-    trainingMode: "independent",
-    assignedTrainerId: null,
-    subscription: {
-      plan: "athlete_pro",
-      status: "active",
-      effectivePlan: "athlete_pro",
-      isPremium: true,
-    },
-    entitlements: ["daily_checkin", "load_recovery", "exercise_progression"],
-  };
-  await openAs(page, "data_intelligence", user);
-
-  await expect(
-    page.getByRole("heading", { name: "Condicion optima" }),
-  ).toBeVisible();
-  await expect(page.getByText(/Mantener la sesion planificada/)).toBeVisible();
-  await expect(page.getByText("Carga estable")).toBeVisible();
-
-  await page.getByRole("button", { name: "Progreso", exact: true }).click();
-  await expect(page.getByText("Press banca")).toBeVisible();
-  await expect(page.getByText("Estancamiento")).toBeVisible();
-  await expect(page.getByText(/Prueba 82 kg/)).toBeVisible();
-});
-
-test("Inteligencia avanzada muestra el upgrade a una cuenta Free", async ({
-  page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-chromium");
-  await openAs(page, "data_intelligence", {
-    ...athlete,
-    trainingMode: "independent",
-    assignedTrainerId: null,
-    subscription: {
-      plan: "free",
-      status: "active",
-      effectivePlan: "free",
-      isPremium: false,
-    },
-    entitlements: [],
   });
-
+  await expect(page.locator('[data-active-page="dashboard"]')).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Decisiones de carga y recuperacion" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Tendencias", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Carga semanal" }),
-  ).toBeVisible();
+    page.getByRole("button", { name: /Planes y Premium/ }),
+  ).toHaveCount(0);
 });

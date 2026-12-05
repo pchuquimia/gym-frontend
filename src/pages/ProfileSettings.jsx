@@ -1094,22 +1094,6 @@ export default function ProfileSettings({ onNavigate }) {
           ) : null}
         </Section>
 
-        <section className="rounded-[1.5rem] border border-[color:var(--detail-module-border)] bg-[color:var(--card)] p-5 shadow-xs">
-          <h2 className="text-base font-semibold">Antes de continuar</h2>
-          <p className="mt-1 text-xs leading-5 text-[color:var(--text-muted)]">
-            Si pagas una suscripción mediante Apple, eliminar la cuenta no
-            cancela automáticamente la renovación en App Store.
-          </p>
-          <a
-            href="https://apps.apple.com/account/subscriptions"
-            target="_blank"
-            rel="noreferrer"
-            className="mt-2 inline-block text-xs font-semibold underline underline-offset-2"
-          >
-            Administrar suscripciones de Apple
-          </a>
-        </section>
-
         <form
           onSubmit={handleAccountDeletion}
           className="rounded-[1.5rem] border border-[color:var(--detail-module-border)] bg-[color:var(--card)] p-5 shadow-xs"
@@ -2020,10 +2004,6 @@ export default function ProfileSettings({ onNavigate }) {
             <SettingsRow
               title="Contraseña y sesiones"
               onClick={() => navigateView("security")}
-            />
-            <SettingsRow
-              title="Plan y suscripción"
-              onClick={() => onNavigate?.("planes")}
             />
             {!user?.isDemo && user?.role !== "Admin" ? (
               <SettingsRow

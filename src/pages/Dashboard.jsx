@@ -855,42 +855,7 @@ function PeriodComparisonPanel({
   comparison,
   loading,
   error,
-  locked,
-  onUpgrade,
 }) {
-  if (locked) {
-    return (
-      <section className="dashboard-pilot__card border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#181918] dark:text-[#f5f1e8]">
-                Semana actual vs anterior
-              </p>
-              <span className="border border-[#181918]/30 px-1.5 py-0.5 text-[9px] font-black uppercase text-[#181918] dark:border-[#f5f1e8]/30 dark:text-[#f5f1e8]">
-                Pro
-              </span>
-            </div>
-            <h2 className="mt-1 text-lg font-black uppercase text-[color:var(--text)]">
-              Comparativa inteligente
-            </h2>
-            <p className="mt-1 text-xs font-semibold text-[color:var(--text-muted)]">
-              Sesiones, trabajo, rendimiento, adherencia y recuperación frente a
-              los mismos días de la semana anterior.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onUpgrade}
-            className="h-10 shrink-0 bg-[#181918] px-4 text-xs font-black uppercase text-white dark:bg-[#f5f1e8] dark:text-black"
-          >
-            Ver Premium
-          </button>
-        </div>
-      </section>
-    );
-  }
-
   if (loading) {
     return (
       <section className="dashboard-pilot__card border border-[color:var(--border)] bg-[color:var(--card)] p-4">
@@ -1776,7 +1741,11 @@ function RecoveryInsightSection({ insights, isPostWorkout, isPlannedRestDay }) {
   );
 }
 
-function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
+function Dashboard({
+  onNavigate = () => {},
+  coachAthlete = null,
+  nutritionToday = null,
+}) {
   const queryClient = useQueryClient();
   const dashboardBootstrap = useDashboardBootstrap();
   const { user: authUser } = useAuth();
@@ -1836,6 +1805,7 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
     queryKey: [
       "athlete-notifications",
       authUser?.id || authUser?._id || "self",
+      String(authUser?.assignedTrainerId || ""),
     ],
     queryFn: api.getNotifications,
     enabled: authUser?.role === "Cliente",
@@ -3272,7 +3242,7 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
         planningContext={dashboardBootstrap.data?.planning || null}
         coach={managedCoach}
         nutritionContent={
-          authUser?.role === "Cliente" && authUser?.assignedTrainerId ? (
+          nutritionToday ? (
             <NutritionDiary compact onOpen={() => onNavigate("nutricion")} />
           ) : null
         }
@@ -3280,6 +3250,10 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
         notificationUnread={athleteNotificationsQuery.data?.unread || 0}
         onOpenNotification={(notification) => {
           if (notification.type === "coach_message" && notification.peerId) {
+            if (
+              notification.peerId !== String(authUser?.assignedTrainerId || "")
+            )
+              return;
             sessionStorage.setItem("rirfit_message_peer", notification.peerId);
             onNavigate("coach_messages");
           } else if (

@@ -14,7 +14,11 @@ vi.mock("../../context/AuthContext", () => ({
 describe("MobileNav", () => {
   it("muestra los mensajes sin leer directamente en Mensajes para el alumno", async () => {
     mockUseAuth.mockReturnValue({
-      user: { role: "Cliente", trainingMode: "coach_managed" },
+      user: {
+        role: "Cliente",
+        trainingMode: "coach_managed",
+        assignedTrainerId: "coach",
+      },
     });
     const openMenu = vi.fn();
     render(
@@ -140,7 +144,11 @@ describe("MobileNav", () => {
   it("prioriza plan y mensajes para el alumno vinculado a un coach", async () => {
     const onNavigate = vi.fn();
     mockUseAuth.mockReturnValue({
-      user: { role: "Cliente", trainingMode: "coach_managed" },
+      user: {
+        role: "Cliente",
+        trainingMode: "coach_managed",
+        assignedTrainerId: "coach",
+      },
     });
 
     render(<MobileNav activePage="dashboard" onNavigate={onNavigate} />);
@@ -155,6 +163,17 @@ describe("MobileNav", () => {
     await userEvent.click(screen.getByRole("button", { name: "Mensajes" }));
     expect(onNavigate).toHaveBeenCalledWith("coach_messages");
   });
+
+  it.each(["independent", "coach_managed"])(
+    "oculta Mensajes y su contador sin coach (%s)",
+    (trainingMode) => {
+      mockUseAuth.mockReturnValue({ user: { role: "Cliente", trainingMode } });
+      render(<MobileNav activePage="dashboard" messageUnread={2} />);
+      expect(screen.queryByRole("button", { name: /Mensajes/i })).toBeNull();
+      expect(screen.queryByLabelText("2 mensajes sin leer")).toBeNull();
+      expect(screen.getByRole("button", { name: "Biblioteca" })).toBeVisible();
+    },
+  );
 
   it("marca Mas como contexto activo en una pantalla secundaria", () => {
     mockUseAuth.mockReturnValue({

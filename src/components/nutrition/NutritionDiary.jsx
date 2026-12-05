@@ -17,6 +17,7 @@ import {
 } from "./nutritionUtils";
 import { useAuth } from "../../context/AuthContext";
 import { displayNutrient } from "./foodPresentation";
+import { nutritionDayQuery } from "./nutritionDayQuery";
 import "./nutritionDiary.css";
 
 const mealAppearance = (name, time) => {
@@ -62,10 +63,13 @@ export default function NutritionDiary({
   onOpen,
   readOnly = false,
   dayData,
+  initialDate,
 }) {
   const { user } = useAuth();
   const client = useQueryClient();
-  const [selectedDate, setSelectedDate] = useState(nutritionDate());
+  const [selectedDate, setSelectedDate] = useState(
+    () => initialDate || nutritionDate(),
+  );
   const [expanded, setExpanded] = useState("");
   const date = compact
     ? nutritionDate()
@@ -73,15 +77,9 @@ export default function NutritionDiary({
       ? dayData?.dateKey || nutritionDate()
       : selectedDate;
   const timezone = nutritionTimezone();
-  const key = ["nutrition-day", user?.id || user?._id, date, timezone];
   const query = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) =>
-      api.getNutritionDay({ dateKey: date, timezone }, { signal }),
+    ...nutritionDayQuery(user, date, timezone),
     enabled: !readOnly,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-    retry: 1,
   });
   const mutation = useMutation({
     mutationFn: ({ mealId, completed }) =>
@@ -94,7 +92,7 @@ export default function NutritionDiary({
       }),
     onSuccess: (data) =>
       client.setQueryData(
-        ["nutrition-day", user?.id || user?._id, data.dateKey, timezone],
+        nutritionDayQuery(user, data.dateKey, timezone).queryKey,
         data,
       ),
   });
@@ -121,6 +119,8 @@ export default function NutritionDiary({
     setExpanded("");
     mutation.reset();
   };
+  if (compact && !plan) return null;
+
   return (
     <section
       aria-label={

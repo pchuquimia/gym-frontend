@@ -4473,7 +4473,7 @@ export function TrainingPlanSchedule({
 
   return (
     <div className="plan-schedule mt-5">
-      <div className="plan-schedule__header flex items-start justify-between gap-3">
+      <div className="plan-schedule__header flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div>
           <p className="text-base font-medium text-[color:var(--text)]">
             {isConfiguring
@@ -4603,7 +4603,7 @@ export function TrainingPlanSchedule({
                 }
                 onOpenRoutine(routine);
               }}
-              className={`plan-schedule__day relative flex min-h-[72px] items-center gap-3 px-2 py-3 sm:px-3 ${
+              className={`plan-schedule__day relative flex min-h-[72px] min-w-0 items-center gap-2 px-2 py-3 sm:gap-3 sm:px-3 ${
                 isCurrent
                   ? "bg-[color:var(--card)] ring-1 ring-inset ring-[color:var(--accent)]"
                   : "bg-[color:var(--card)]"
@@ -6774,7 +6774,7 @@ function Routines({
         ) : null}
         <div
           className={
-            !activePlan && !isCoach
+            activePlan || !isCoach
               ? "hidden"
               : "hidden items-start justify-between gap-2 md:flex md:items-center md:gap-3"
           }
@@ -6806,17 +6806,7 @@ function Routines({
                 <RotateCcw className="h-4 w-4" />
               </button>
             ) : null}
-            {activePlan ? (
-              <button
-                type="button"
-                onClick={() => setActivePlan(null)}
-                className="inline-flex h-11 items-center gap-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] px-3 text-xs font-black"
-                aria-label="Volver a planificaciones"
-              >
-                <ArrowLeft className="h-5 w-5" />
-                <span>Todas ({visibleTrainingPlans.length})</span>
-              </button>
-            ) : !isManagedClient && isCoach ? (
+            {!isManagedClient && isCoach ? (
               <CoachCreateMenu
                 onCreateRoutine={handleCreateCoachRoutine}
                 onCreatePlan={handleCreateCoachPlan}
@@ -7174,32 +7164,18 @@ function Routines({
 
       {activePlan ? (
         <section className="plan-detail-summary pb-4">
-          <div className="plan-detail-hero relative h-[19rem] overflow-hidden bg-[#17130f] text-white sm:h-[22rem] md:h-[24rem] md:rounded-3xl">
-            <img
-              src={planningOverviewImage}
-              alt=""
-              className="absolute inset-0 h-full w-full object-cover object-center"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/35" />
-            <button
-              type="button"
-              onClick={() => setActivePlan(null)}
-              aria-label="Volver a planificaciones"
-              className="absolute left-4 top-4 z-10 grid h-11 w-11 place-items-center rounded-full bg-black/45 text-white backdrop-blur-md transition hover:bg-black/60 md:hidden"
-            >
-              <ArrowLeft className="h-6 w-6" strokeWidth={2.1} />
-            </button>
-            <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
-              <Badge
-                variant={activePlan.status}
-                className="!min-h-9 !rounded-full !border-white/20 !bg-white/90 !px-3 !text-[#171817] backdrop-blur-md"
-              >
-                {PLAN_STATUS_LABELS[activePlan.status] || "Planificación"}
-              </Badge>
-              {canManageActivePlan || user?.role === "Admin" ? (
+          <MobilePageHeader
+            title={activePlan.name}
+            variant="detail"
+            mobileOnly={false}
+            backLabel="Volver a planificaciones"
+            onBack={() => setActivePlan(null)}
+            className="plan-detail-header"
+            actions={
+              canManageActivePlan || user?.role === "Admin" ? (
                 <details className="overflow-menu relative shrink-0">
                   <summary
-                    className="overflow-menu-trigger overflow-menu-trigger--overlay touch-manipulation cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+                    className="overflow-menu-trigger touch-manipulation cursor-pointer list-none [&::-webkit-details-marker]:hidden"
                     aria-label="Opciones de la planificación"
                   >
                     <MoreVertical className="h-5 w-5" />
@@ -7216,7 +7192,7 @@ function Routines({
                           setEditingPlan(activePlan);
                           setPlanModalOpen(true);
                         }}
-                        className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium transition hover:bg-[color:var(--surface-subtle)]"
+                        className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium transition hover:bg-[color:var(--surface-subtle)]"
                       >
                         <Pencil className="h-4 w-4" /> Editar planificación
                       </button>
@@ -7232,7 +7208,7 @@ function Routines({
                             ?.removeAttribute("open");
                           activateTrainingPlan();
                         }}
-                        className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium transition hover:bg-[color:var(--surface-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium transition hover:bg-[color:var(--surface-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Play className="h-4 w-4" />
                         {missingPlanRoutines
@@ -7252,7 +7228,7 @@ function Routines({
                             ?.removeAttribute("open");
                           deactivateTrainingPlan();
                         }}
-                        className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium transition hover:bg-[color:var(--surface-subtle)]"
+                        className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium transition hover:bg-[color:var(--surface-subtle)]"
                       >
                         <Pause className="h-4 w-4" /> Desactivar planificación
                       </button>
@@ -7269,7 +7245,7 @@ function Routines({
                             ?.removeAttribute("open");
                           openPlanExtension(activePlan);
                         }}
-                        className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium transition hover:bg-[color:var(--surface-subtle)]"
+                        className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium transition hover:bg-[color:var(--surface-subtle)]"
                       >
                         <CalendarDays className="h-4 w-4" /> Extender
                         planificación
@@ -7284,7 +7260,7 @@ function Routines({
                             ?.removeAttribute("open");
                           setDeletePlanConfirmOpen(true);
                         }}
-                        className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                        className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
                       >
                         <Trash2 className="h-4 w-4" />
                         {activePlan.status === "draft"
@@ -7294,18 +7270,32 @@ function Routines({
                     ) : null}
                   </div>
                 </details>
-              ) : null}
-            </div>
-            <div className="absolute inset-x-0 bottom-0 z-10 px-5 pb-10 pt-16 sm:px-6 sm:pb-10 md:pb-7">
-              <p className="text-xs font-medium text-white/75">Planificación</p>
-              <h1 className="mt-1 line-clamp-2 break-words text-[1.75rem] font-semibold leading-tight tracking-[-0.035em] text-white sm:text-[2rem]">
-                {activePlan.name}
-              </h1>
-              <p className="mt-2 text-sm font-normal text-white/80">
+              ) : canReturnToTraining ? (
+                <button type="button" onClick={handleReturnToTraining} aria-label="Volver al entrenamiento" className="grid h-11 w-11 place-items-center rounded-full">
+                  <RotateCcw className="h-5 w-5" aria-hidden="true" />
+                </button>
+              ) : null
+            }
+          />
+          <div className="plan-detail-hero relative h-44 overflow-hidden rounded-2xl bg-[#17130f] text-white sm:h-56">
+            <img
+              src={planningOverviewImage}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/35" />
+            <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 px-4 pb-5 pt-8 sm:px-6">
+              <p className="min-w-0 break-words text-sm text-white/90">
                 {activePlan.goal || "Objetivo general"} ·{" "}
                 {activePlan.durationWeeks}{" "}
                 {Number(activePlan.durationWeeks) === 1 ? "semana" : "semanas"}
               </p>
+              <Badge
+                variant={activePlan.status}
+                className="!min-h-8 !rounded-full !border-white/20 !bg-white/90 !px-3 !text-[#171817]"
+              >
+                {PLAN_STATUS_LABELS[activePlan.status] || "Planificación"}
+              </Badge>
             </div>
           </div>
           <div className="plan-detail-content">

@@ -1,4 +1,5 @@
-import { navLinks } from "./navConfig";
+import { canSeeNavItem, navLinks } from "./navConfig";
+import { canUseCoachMessages } from "../../utils/userFlow";
 import { useAuth } from "../../context/AuthContext";
 import { motion, useReducedMotion } from "framer-motion";
 import {
@@ -190,15 +191,13 @@ function MobileNav({
     ? ["trainer", "coach_athletes", "rutinas", "coach_messages"]
     : user?.role === "Admin"
       ? ["dashboard", "registrar", "rutinas", "library"]
-      : user?.trainingMode === "coach_managed"
+      : user?.trainingMode === "coach_managed" && canUseCoachMessages(user)
         ? ["dashboard", "registrar", "rutinas", "coach_messages"]
         : ["dashboard", "registrar", "rutinas", "library"];
   const items = [
     ...primaryItemIds
       .map((id) => navLinks.find((link) => link.id === id))
-      .filter(
-        (item) => item && (!item.roles || item.roles.includes(user?.role)),
-      ),
+      .filter((item) => item && canSeeNavItem(item, user)),
     MORE_ITEM,
   ];
 
@@ -272,7 +271,8 @@ function MobileNav({
               >
                 {getMobileLabel(item, user)}
               </span>
-              {messageUnread > 0 &&
+              {canUseCoachMessages(user) &&
+              messageUnread > 0 &&
               (item.id === "coach_messages" ||
                 (opensMenu && !primaryItemIds.includes("coach_messages"))) ? (
                 <span

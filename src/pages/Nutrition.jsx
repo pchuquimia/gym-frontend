@@ -309,7 +309,7 @@ export default function Nutrition(props) {
         mobileOnly={false}
         className="nutrition-athlete-page__heading"
       />
-      <NutritionDiary />
+      <NutritionDiary initialDate={props.nutritionStartsOn} />
     </main>
   );
 }

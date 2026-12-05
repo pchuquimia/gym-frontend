@@ -1,5 +1,49 @@
 import { expect, test } from "@playwright/test";
 
+test("un atleta sin coach no ve Mensajes aunque sea su última pantalla", async ({
+  page,
+}) => {
+  const user = {
+    id: "athlete",
+    name: "Ana Alumna",
+    role: "Cliente",
+    trainingMode: "independent",
+    isActive: true,
+    onboarding: { status: "complete" },
+    profile: { language: "es" },
+    subscription: { plan: "free", effectivePlan: "free", status: "active" },
+  };
+  await page.addInitScript((athlete) => {
+    localStorage.setItem("active_page", "coach_messages");
+    localStorage.setItem("gym_auth_token", "e2e-only-token");
+    localStorage.setItem("gym_authenticated_user", JSON.stringify(athlete));
+  }, user);
+  const inboxRequests = [];
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.startsWith("/api/messages")) inboxRequests.push(path);
+    return route.fulfill({
+      json: path === "/api/auth/me" ? { user } : {},
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator('[data-active-page="dashboard"]')).toBeVisible();
+  if (page.viewportSize()?.width < 1024) {
+    const navigation = page.locator(".mobile-bottom-nav");
+    await expect(
+      navigation.getByRole("button", { name: /Mensajes/ }),
+    ).toHaveCount(0);
+    await navigation.getByRole("button", { name: "Más", exact: true }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Menu principal" }),
+    ).toBeVisible();
+  }
+  await expect(
+    page.getByRole("button", { name: /Mensajes/ }).filter({ visible: true }),
+  ).toHaveCount(0);
+  expect(inboxRequests).toEqual([]);
+});
+
 for (const trainingMode of ["coach_managed", "independent"]) {
   test(`el atleta ${trainingMode} recibe el aviso y tiene Mensajes en su menú`, async ({
     page,
@@ -83,7 +127,7 @@ for (const trainingMode of ["coach_managed", "independent"]) {
           return json({ updated: messages.length });
         }
         if (path === "/api/nutrition/day")
-          return json({ plan: null, day: null });
+          return json({ plan: { _id: "meal-plan", content: { meals: [] } }, day: null });
         if (path === "/api/auth/profile")
           return json({
             profile: user.profile,

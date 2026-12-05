@@ -3,9 +3,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, expect, it, vi } from "vitest";
 import { useMessageNotifications } from "./useMessageNotifications";
 
-const mocks = vi.hoisted(() => ({ inbox: vi.fn(), notify: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  inbox: vi.fn(),
+  notify: vi.fn(),
+  coachId: "coach",
+}));
 vi.mock("../context/AuthContext", () => ({
-  useAuth: () => ({ user: { id: "athlete", role: "Cliente" } }),
+  useAuth: () => ({
+    user: { id: "athlete", role: "Cliente", assignedTrainerId: mocks.coachId },
+  }),
 }));
 vi.mock("../services/api", () => ({
   api: { getMessageConversations: mocks.inbox },
@@ -35,6 +41,7 @@ const setup = (page = "dashboard") => {
 beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
+  mocks.coachId = "coach";
   mocks.inbox.mockResolvedValue({ conversations: [] });
 });
 
@@ -65,5 +72,18 @@ it("does not repeat an alert for messages already visible in the conversation pa
   const { result, rerender } = setup("coach_messages");
   await waitFor(() => expect(result.current).toBe(1));
   rerender({ activePage: "dashboard" });
+  expect(mocks.notify).not.toHaveBeenCalled();
+});
+
+it("stops showing cached unread messages when the athlete unlinks their coach", async () => {
+  mocks.inbox.mockResolvedValue({ conversations: [incoming()] });
+  const { result, rerender } = setup("coach_messages");
+  await waitFor(() => expect(result.current).toBe(1));
+  mocks.coachId = null;
+  mocks.inbox.mockClear();
+  rerender({ activePage: "dashboard" });
+  act(() => window.dispatchEvent(new Event("coach-messages-read")));
+  expect(result.current).toBe(0);
+  expect(mocks.inbox).not.toHaveBeenCalled();
   expect(mocks.notify).not.toHaveBeenCalled();
 });

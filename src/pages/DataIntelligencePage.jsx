@@ -2,11 +2,9 @@ import { useEffect, useState } from "react";
 import MobilePageHeader from "../components/layout/MobilePageHeader";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
 import OperationLoader from "../components/system/OperationLoader";
-import PremiumGate from "../components/shared/PremiumGate";
 import { useAuth } from "../context/AuthContext";
 import { useUserProfile } from "../context/UserContext";
 import { api } from "../services/api";
-import { hasPremiumFeature, PREMIUM_FEATURES } from "../utils/premium";
 
 const formatDate = (value) =>
   value
@@ -310,10 +308,6 @@ export default function DataIntelligencePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coachAthlete?.id]);
 
-  const canUseAdvanced =
-    hasPremiumFeature(user, PREMIUM_FEATURES.LOAD_RECOVERY) &&
-    hasPremiumFeature(user, PREMIUM_FEATURES.EXERCISE_PROGRESSION);
-
   return (
     <main className="dashboard-shell dashboard-pilot data-intelligence-page mx-auto w-full max-w-md space-y-6 px-[6px] pb-10 pt-0 text-[color:var(--text)] md:max-w-5xl md:space-y-4 md:px-0 xl:max-w-6xl 2xl:max-w-[1280px]">
       <MobilePageHeader
@@ -385,37 +379,15 @@ export default function DataIntelligencePage({
             Reintentar
           </button>
         </div>
-      ) : !data?.dataset?.sessions ? (
+      ) : !data?.dataset?.sessions || !data.advanced?.available ? (
         <EmptyData />
       ) : (
         <>
           {activeTab === "today" ? (
-            canUseAdvanced && data.advanced?.available ? (
-              <DecisionSupport decision={data.advanced.decisionSupport} />
-            ) : (
-              <PremiumGate
-                plan={user?.role === "Entrenador" ? "Coach Pro" : "Athlete Pro"}
-                title="Recomendación para hoy"
-                description="Combina tu actividad, estado diario y planificación para ayudarte a decidir cómo entrenar."
-                onNavigate={onNavigate}
-              />
-            )
-          ) : null}
-
-          {activeTab === "progression" ? (
-            canUseAdvanced && data.advanced?.available ? (
-              <ExerciseProgression
-                progression={data.advanced.exerciseProgression}
-              />
-            ) : (
-              <PremiumGate
-                plan={user?.role === "Entrenador" ? "Coach Pro" : "Athlete Pro"}
-                title="Progreso por ejercicio"
-                description="Compara tus sesiones y muestra dónde mejoras o necesitas revisar la carga."
-                onNavigate={onNavigate}
-              />
-            )
-          ) : null}
+            <DecisionSupport decision={data.advanced.decisionSupport} />
+          ) : (
+            <ExerciseProgression progression={data.advanced.exerciseProgression} />
+          )}
         </>
       )}
     </main>

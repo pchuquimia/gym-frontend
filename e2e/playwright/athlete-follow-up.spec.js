@@ -20,7 +20,7 @@ const photos = {
   views: ["front"],
 };
 
-async function openDashboard(page, missions) {
+async function openDashboard(page, missions, initialPage = "dashboard") {
   await page.clock.install({ time: new Date(`${today}T16:00:00Z`) });
   const user = {
     id: "athlete",
@@ -63,14 +63,14 @@ async function openDashboard(page, missions) {
     trainings: { summaries: [], details: [] },
     dailyMetrics: [],
   };
-  await page.addInitScript((user) => {
+  await page.addInitScript(({ user, initialPage }) => {
     localStorage.clear();
     sessionStorage.clear();
-    localStorage.setItem("active_page", "dashboard");
+    localStorage.setItem("active_page", initialPage);
     localStorage.setItem("gym_auth_token", "test-only");
     localStorage.setItem("gym_authenticated_user", JSON.stringify(user));
     sessionStorage.setItem("gym_dev_auto_login_disabled", "true");
-  }, user);
+  }, { user, initialPage });
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     let body = [];
@@ -111,6 +111,8 @@ async function openDashboard(page, missions) {
     else if (path === "/api/photos")
       body = { items: [], total: 0, page: 1, limit: 12 };
     else if (path === "/api/exercises") body = { items: [], total: 0 };
+    else if (path === "/api/weigh-ins" && initialPage === "pesajes")
+      return route.fallback();
     return route.fulfill({
       contentType: "application/json",
       body: JSON.stringify(body),
@@ -118,6 +120,39 @@ async function openDashboard(page, missions) {
   });
   await page.goto("/");
   return snapshot;
+}
+
+for (const [pageId, title] of [["medidas", "Medidas corporales"], ["pesajes", "Pesajes"]]) {
+  test(`${title} usa encabezado de detalle sin menú ni selector de tema`, async ({ page }) => {
+    let entry = { _id: "weigh-1", dateKey: "2026-10-28", weightKg: 70, note: "En ayunas" };
+    let saved;
+    await page.route("**/api/weigh-ins**", (route) => {
+      if (route.request().method() !== "GET") {
+        saved = route.request().postDataJSON();
+        entry = { ...entry, ...saved };
+        return route.fulfill({ json: entry });
+      }
+      return route.fulfill({ json: { entries: [entry], summary: { latest: entry, total: 1 } } });
+    });
+    await openDashboard(page, [], pageId);
+    const shell = page.locator(`[data-active-page="${pageId}"]`);
+    await expect(shell.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    await expect(shell.getByRole("button", { name: "Volver", exact: true })).toBeVisible();
+    await expect(shell.getByRole("button", { name: "Abrir menu principal" })).toHaveCount(0);
+    await expect(shell.getByRole("button", { name: /Activar modo/ }).filter({ visible: true })).toHaveCount(0);
+    await expect(shell.locator(".mobile-bottom-nav")).toHaveCount(0);
+    if (pageId === "pesajes") {
+      await shell.getByRole("button", { name: /Editar pesaje del/ }).click();
+      const dialog = page.getByRole("dialog", { name: "Editar pesaje" });
+      await expect(dialog.getByLabel("Fecha del pesaje")).toHaveValue(entry.dateKey);
+      await expect(dialog.getByLabel("Nota opcional")).toHaveValue(entry.note);
+      await dialog.getByLabel("Peso actual en kilogramos").fill("71,5");
+      await dialog.getByRole("button", { name: "Guardar cambios" }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(saved).toMatchObject({ dateKey: "2026-10-28", weightKg: 71.5, note: "En ayunas" });
+      await expect(shell.getByRole("heading", { name: "Historial reciente" })).toBeVisible();
+    }
+  });
 }
 
 test("el menú móvil contiene el foco y lo devuelve al cerrar", async ({

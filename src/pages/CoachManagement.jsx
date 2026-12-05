@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
-  Crown,
   Gauge,
   Loader2,
   MoreVertical,
@@ -22,7 +21,6 @@ import Button from "../components/ui/button";
 import OperationLoader from "../components/system/OperationLoader";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
-import { planLabel, subscriptionLabel } from "../utils/premium";
 
 const idOf = (item) => String(item?._id || item?.id || "");
 
@@ -48,7 +46,6 @@ export default function CoachManagement({ onNavigate }) {
   const [savingId, setSavingId] = useState("");
   const [openUserMenuId, setOpenUserMenuId] = useState("");
   const [roleChangeTarget, setRoleChangeTarget] = useState(null);
-  const [subscriptionTarget, setSubscriptionTarget] = useState(null);
   const [userToDelete, setUserToDelete] = useState(null);
 
   const loadUsers = async () => {
@@ -166,39 +163,6 @@ export default function CoachManagement({ onNavigate }) {
         : `${roleChangeTarget.user.name} ahora es un atleta independiente.`,
     );
     if (changed) setRoleChangeTarget(null);
-  };
-
-  const manageSubscription = async (action) => {
-    if (!subscriptionTarget) return;
-    const targetId = idOf(subscriptionTarget);
-    const plan =
-      subscriptionTarget.role === "Entrenador" ? "coach_pro" : "athlete_pro";
-    try {
-      setSavingId(targetId);
-      const updated = await api.updateUserSubscription(targetId, {
-        action,
-        plan,
-        trialDays: 14,
-        periodDays: 30,
-      });
-      setUsers((current) =>
-        current.map((item) =>
-          idOf(item) === targetId ? { ...item, ...updated } : item,
-        ),
-      );
-      const message =
-        action === "start_trial"
-          ? "Prueba Premium activada por 14 dias"
-          : action === "activate"
-            ? "Plan Premium activado por 30 dias"
-            : "La cuenta volvio al plan gratuito";
-      toast.success(message, { description: subscriptionTarget.name });
-      setSubscriptionTarget(null);
-    } catch (error) {
-      toast.error(error.message || "No se pudo actualizar la suscripcion");
-    } finally {
-      setSavingId("");
-    }
   };
 
   const deleteUser = async () => {
@@ -470,11 +434,10 @@ export default function CoachManagement({ onNavigate }) {
             </p>
           </div>
           <div className="mt-2 border border-[color:var(--border)] bg-[color:var(--card)]">
-            <div className="hidden grid-cols-[minmax(230px,1fr)_110px_150px_135px_80px_auto] gap-4 border-b border-[color:var(--border)] bg-[color:var(--bg)] px-4 py-2 text-[10px] font-black uppercase text-[color:var(--text-muted)] md:grid">
+            <div className="hidden grid-cols-[minmax(230px,1fr)_110px_150px_80px_auto] gap-4 border-b border-[color:var(--border)] bg-[color:var(--bg)] px-4 py-2 text-[10px] font-black uppercase text-[color:var(--text-muted)] md:grid">
               <span>Cuenta</span>
               <span>Rol</span>
               <span>Relacion</span>
-              <span>Plan</span>
               <span>Estado</span>
               <span>Mas</span>
             </div>
@@ -487,7 +450,7 @@ export default function CoachManagement({ onNavigate }) {
                 return (
                   <div
                     key={itemId}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 md:grid-cols-[minmax(230px,1fr)_110px_150px_135px_80px_auto] md:px-4"
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 md:grid-cols-[minmax(230px,1fr)_110px_150px_80px_auto] md:px-4"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <ProfileAvatar
@@ -517,9 +480,6 @@ export default function CoachManagement({ onNavigate }) {
                           : "Atleta independiente"
                         : "Gestiona su propia cartera"}
                     </p>
-                    <span className="hidden w-fit border border-[color:var(--border)] px-2 py-1 text-[9px] font-black uppercase md:inline-flex">
-                      {subscriptionLabel(item)}
-                    </span>
                     <Badge
                       className="hidden w-fit md:inline-flex"
                       variant={item.isActive ? "enabled" : "inactive"}
@@ -552,19 +512,6 @@ export default function CoachManagement({ onNavigate }) {
                               role="menu"
                               className="overflow-menu-panel absolute right-0 top-[calc(100%+0.5rem)] z-30 w-56"
                             >
-                              {item.role !== "Admin" ? (
-                                <button
-                                  type="button"
-                                  className="flex h-10 w-full items-center gap-2 px-3 text-left text-[12px] font-bold hover:bg-[color:var(--bg)]"
-                                  onClick={() => {
-                                    setOpenUserMenuId("");
-                                    setSubscriptionTarget(item);
-                                  }}
-                                >
-                                  <Crown className="h-4 w-4" />
-                                  Gestionar Premium
-                                </button>
-                              ) : null}
                               {item.role !== "Admin" ? (
                                 <button
                                   type="button"
@@ -671,85 +618,6 @@ export default function CoachManagement({ onNavigate }) {
                 className="theme-accent-solid h-11 px-4 text-sm font-black disabled:opacity-50"
               >
                 Confirmar
-              </button>
-            </div>
-          </div>
-        </ModalSurface>
-      ) : null}
-
-      {subscriptionTarget ? (
-        <ModalSurface
-          title="Gestionar Premium"
-          describedBy="manage-premium-account manage-premium-description"
-          onClose={() => setSubscriptionTarget(null)}
-          returnFocus={returnToUserActions}
-          overlayClassName={managementOverlay}
-        >
-          <div className={managementDialog}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-black uppercase text-[#181918] dark:text-[#e2ff00]">
-                  Suscripcion manual
-                </p>
-                <h2 className="mt-1 text-xl font-black uppercase">
-                  Gestionar Premium
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSubscriptionTarget(null)}
-                data-dialog-autofocus
-                className="grid h-10 w-10 place-items-center border border-[color:var(--border)]"
-                aria-label="Cerrar"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div
-              id="manage-premium-account"
-              className="mt-4 border border-[color:var(--border)] bg-[color:var(--bg)] p-3"
-            >
-              <p className="text-sm font-black">{subscriptionTarget.name}</p>
-              <p className="mt-1 text-[11px] font-semibold text-[color:var(--text-muted)]">
-                Plan actual: {subscriptionLabel(subscriptionTarget)} · Siguiente
-                plan:{" "}
-                {planLabel(
-                  subscriptionTarget.role === "Entrenador"
-                    ? "coach_pro"
-                    : "athlete_pro",
-                )}
-              </p>
-            </div>
-            <p
-              id="manage-premium-description"
-              className="mt-4 text-[12px] font-semibold leading-5 text-[color:var(--text-muted)]"
-            >
-              Esta activacion es interna. No genera ningun cobro y puede
-              revocarse en cualquier momento.
-            </p>
-            <div className="mt-5 grid gap-2">
-              <button
-                type="button"
-                onClick={() => manageSubscription("start_trial")}
-                disabled={Boolean(savingId)}
-                className="theme-accent-solid h-11 px-4 text-sm font-black disabled:opacity-50"
-              >
-                Iniciar prueba de 14 dias
-              </button>
-              <Button
-                variant="outline"
-                disabled={Boolean(savingId)}
-                onClick={() => manageSubscription("activate")}
-              >
-                Activar Premium por 30 dias
-              </Button>
-              <button
-                type="button"
-                onClick={() => manageSubscription("set_free")}
-                disabled={Boolean(savingId)}
-                className="h-10 text-[12px] font-black text-red-600 hover:bg-red-500/10 disabled:opacity-50 dark:text-red-300"
-              >
-                Cambiar al plan gratuito
               </button>
             </div>
           </div>

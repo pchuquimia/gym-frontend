@@ -4,6 +4,7 @@ export default function MobilePageHeader({
   title,
   variant = "main",
   onBack,
+  backLabel = "Volver",
   actions = null,
   mobileOnly = true,
   className = "",
@@ -18,7 +19,7 @@ export default function MobilePageHeader({
         <button
           type="button"
           onClick={() => onBack?.()}
-          aria-label="Volver"
+          aria-label={backLabel}
           className="grid h-11 w-11 place-items-center rounded-full text-[color:var(--text)] transition-colors hover:bg-[color:var(--surface-subtle)]"
         >
           <ArrowLeft className="h-6 w-6" strokeWidth={2.1} />

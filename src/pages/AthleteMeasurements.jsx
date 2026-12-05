@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Ruler, Save } from "lucide-react";
+import { Ruler, Save } from "lucide-react";
+import MobilePageHeader from "../components/layout/MobilePageHeader";
 import { toast } from "../utils/toast";
 import OperationLoader from "../components/system/OperationLoader";
 import { api } from "../services/api";
@@ -104,20 +105,12 @@ export default function AthleteMeasurements({
 
   return (
     <main className="mx-auto w-full max-w-3xl pb-16 text-[color:var(--text)]">
-      <header className="flex min-h-16 items-center border-b border-[color:var(--border)] px-2 md:px-0">
-        <button
-          type="button"
-          onClick={() => (onBack ? onBack() : onNavigate?.("dashboard"))}
-          className="grid h-11 w-11 place-items-center rounded-full"
-          aria-label="Volver"
-        >
-          <ArrowLeft className="h-6 w-6" />
-        </button>
-        <h1 className="flex-1 text-center font-sans text-lg font-semibold">
-          Medidas corporales
-        </h1>
-        <span className="w-11" />
-      </header>
+      <MobilePageHeader
+        title="Medidas corporales"
+        variant="detail"
+        mobileOnly={false}
+        onBack={() => (onBack ? onBack() : onNavigate?.("dashboard"))}
+      />
       <div className="px-3 pt-5 md:px-0">
         <section className="rounded-[28px] bg-[#181918] p-5 text-white dark:bg-[#e2ff00] dark:text-black">
           <Ruler className="h-7 w-7" />

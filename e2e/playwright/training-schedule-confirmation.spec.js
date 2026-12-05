@@ -21,6 +21,7 @@ async function openTraining(
     accountRestMode,
     includeRow = false,
     includeCurl = false,
+    optionalExercises = false,
     resumeWithCurlActive = false,
     cancelledDraft = false,
     editingSeries = false,
@@ -92,6 +93,10 @@ async function openTraining(
         reps: "8",
       },
       ...(sameDay ? [{ exerciseId: "row", name: "Remo", sets: 2 }] : []),
+      ...(optionalExercises ? [
+        { exerciseId: "extra-row", name: "Remo opcional", sets: 2, reps: "10", isExtra: true },
+        { exerciseId: "extra-curl", name: "Curl opcional", sets: 2, reps: "12", isExtra: true },
+      ] : []),
     ],
   };
   const plan = {
@@ -656,6 +661,34 @@ async function openTraining(
     releaseArchivedRequest,
   };
 }
+
+test("selecciona ejercicios opcionales en una ventana centrada antes de agregarlos", async ({ page }, testInfo) => {
+  await openTraining(page, testInfo, { editingSeries: true, optionalExercises: true });
+  const trigger = page.getByRole("button", { name: "Ejercicios opcionales", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Ejercicios opcionales", exact: true });
+  const rowCard = page.locator('[data-exercise-id="extra-row"]:visible');
+  const curlCard = page.locator('[data-exercise-id="extra-curl"]:visible');
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  const bounds = await dialog.boundingBox();
+  const viewport = page.viewportSize();
+  expect(Math.abs(bounds.x + bounds.width / 2 - viewport.width / 2)).toBeLessThan(3);
+  expect(Math.abs(bounds.y + bounds.height / 2 - viewport.height / 2)).toBeLessThan(3);
+  await expect(dialog.getByRole("button", { name: "Agregar", exact: true })).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: "Remo opcional" }).check();
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await expect(rowCard).toHaveCount(0);
+  await trigger.click();
+  await expect(dialog.getByRole("checkbox", { name: "Remo opcional" })).not.toBeChecked();
+  await dialog.getByRole("checkbox", { name: "Remo opcional" }).check();
+  await dialog.getByRole("checkbox", { name: "Curl opcional" }).check();
+  await dialog.getByRole("button", { name: "Agregar (2)", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(rowCard).toHaveCount(1);
+  await expect(curlCard).toHaveCount(1);
+  await trigger.click();
+  await expect(dialog.getByRole("checkbox", { name: "Remo opcional" })).toBeDisabled();
+});
 
 test("opciones del entrenamiento muestran ajustes y acciones claros", async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: "reduce" });

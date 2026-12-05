@@ -34,7 +34,6 @@ import { toast } from "../utils/toast";
 import Badge from "../components/ui/badge";
 import Button from "../components/ui/button";
 import OperationLoader from "../components/system/OperationLoader";
-import PremiumGate from "../components/shared/PremiumGate";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
 import CoachPlanModal from "../components/coach/CoachPlanModal";
 import CoachHome from "../components/coach/CoachHome";
@@ -58,7 +57,6 @@ import {
   canAccessActiveTraining,
   readActiveTrainingSnapshot,
 } from "../utils/activeTraining";
-import { hasPremiumFeature, PREMIUM_FEATURES } from "../utils/premium";
 
 const COACH_PLAN_ASSIGNMENT_KEY = "rirfit_coach_plan_assignment";
 const COACH_REQUESTED_VIEW_KEY = "rirfit_coach_requested_view";
@@ -1168,20 +1166,6 @@ function MobileAthleteHistoryView({
   );
 }
 
-const getBasicCoachAlert = (athlete) => {
-  if (!Number(athlete.routineCount || 0)) {
-    return "Necesita una rutina asignada";
-  }
-  if (!Number(athlete.trainingCount || 0)) {
-    return "Aún no registra entrenamientos";
-  }
-  const inactiveDays = daysSince(athlete.lastTraining?.date);
-  if (inactiveDays !== null && inactiveDays >= 7) {
-    return `Sin entrenar hace ${inactiveDays} días`;
-  }
-  return "";
-};
-
 function CoachInvitationPanel({
   invitation,
   invitationLoading,
@@ -1440,18 +1424,6 @@ export default function CoachDashboard({
   const { user } = useAuth();
   const { profile } = useUserProfile();
   const onSelectCoachAthleteRef = useRef(onSelectCoachAthlete);
-  const canUsePortfolio = hasPremiumFeature(
-    user,
-    PREMIUM_FEATURES.COACH_PORTFOLIO,
-  );
-  const canUseReports = hasPremiumFeature(
-    user,
-    PREMIUM_FEATURES.WEEKLY_REPORTS,
-  );
-  const canUseAssistedPlans = hasPremiumFeature(
-    user,
-    PREMIUM_FEATURES.ASSISTED_PLANS,
-  );
   const { routines: availableRoutines } = useRoutines();
   const [planCatalog, setPlanCatalog] = useState({ plans: [], routines: [] });
   const templates = useMemo(() => {
@@ -1581,30 +1553,9 @@ export default function CoachDashboard({
     async ({ silent = false } = {}) => {
       try {
         if (!silent) setLoading(true);
-        let nextAthletes;
-        if (canUsePortfolio) {
-          const data = await api.getCoachPortfolio();
-          setPortfolio(data);
-          nextAthletes = Array.isArray(data?.athletes) ? data.athletes : [];
-        } else {
-          setPortfolio(null);
-          const basicAthletes = await api.getCoachAthletes();
-          nextAthletes = basicAthletes.map((athlete) => {
-            const alert = getBasicCoachAlert(athlete);
-            const priority = !alert
-              ? "normal"
-              : !Number(athlete.routineCount || 0) ||
-                  !Number(athlete.trainingCount || 0) ||
-                  daysSince(athlete.lastTraining?.date) >= 14
-                ? "high"
-                : "medium";
-            return {
-              ...athlete,
-              priority,
-              alerts: alert ? [{ title: alert, severity: priority }] : [],
-            };
-          });
-        }
+        const data = await api.getCoachPortfolio();
+        setPortfolio(data);
+        const nextAthletes = Array.isArray(data?.athletes) ? data.athletes : [];
         setAthletes(nextAthletes);
         setOverview((current) => {
           if (!current?.athlete) return current;
@@ -1634,7 +1585,7 @@ export default function CoachDashboard({
         if (!silent) setLoading(false);
       }
     },
-    [canUsePortfolio],
+    [],
   );
 
   useEffect(() => {
@@ -1905,7 +1856,7 @@ export default function CoachDashboard({
   }, [athleteView, selectedId, historyAttempt]);
 
   useEffect(() => {
-    if (!canUseReports || athleteView !== "insights" || !selectedId) return;
+    if (athleteView !== "insights" || !selectedId) return;
     let active = true;
     setReportLoading(true);
     api
@@ -1919,7 +1870,7 @@ export default function CoachDashboard({
     return () => {
       active = false;
     };
-  }, [athleteView, canUseReports, selectedId, reportAttempt]);
+  }, [athleteView, selectedId, reportAttempt]);
 
   const filteredAthletes = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -2255,7 +2206,7 @@ export default function CoachDashboard({
   };
 
   const generatePlanDraft = async () => {
-    if (!canUseAssistedPlans || !selectedId || draftLoading) return;
+    if (!selectedId || draftLoading) return;
     const athleteId = selectedId;
     const version = selectionVersion.current;
     try {
@@ -2719,19 +2670,10 @@ export default function CoachDashboard({
 
           {!selectedId ? (
             <div className="hidden lg:block">
-              {canUsePortfolio ? (
-                <PortfolioOverview
-                  portfolio={portfolio}
-                  onSelectAthlete={setSelectedId}
-                />
-              ) : (
-                <PremiumGate
-                  plan="Coach Pro"
-                  title="Centro de control premium"
-                  description="Prioriza atletas, revisa adherencia y recibe alertas automaticas desde una sola vista."
-                  onNavigate={onNavigate}
-                />
-              )}
+              <PortfolioOverview
+                portfolio={portfolio}
+                onSelectAthlete={setSelectedId}
+              />
             </div>
           ) : overviewError && !loadingOverview ? (
             <div>
@@ -3287,23 +3229,14 @@ export default function CoachDashboard({
                       latestCheckIn={latestCheckIn}
                     />
                     <div className="hidden lg:block">
-                      {canUseReports ? (
-                        <WeeklyReportPanel
-                          report={weeklyReport}
-                          loading={reportLoading}
-                          onRefresh={() => setReportAttempt((attempt) => attempt + 1)}
-                          onCopy={copyWeeklyReport}
-                          onGenerateDraft={generatePlanDraft}
-                          draftLoading={draftLoading}
-                        />
-                      ) : (
-                        <PremiumGate
-                          plan="Coach Pro"
-                          title="Informes y planificacion asistida"
-                          description="Compara semanas, detecta riesgos y prepara borradores editables para cada atleta."
-                          onNavigate={onNavigate}
-                        />
-                      )}
+                      <WeeklyReportPanel
+                        report={weeklyReport}
+                        loading={reportLoading}
+                        onRefresh={() => setReportAttempt((attempt) => attempt + 1)}
+                        onCopy={copyWeeklyReport}
+                        onGenerateDraft={generatePlanDraft}
+                        draftLoading={draftLoading}
+                      />
                     </div>
                   </>
                 ) : null}

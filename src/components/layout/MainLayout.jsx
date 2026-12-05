@@ -26,6 +26,7 @@ function MainLayout({
   coachAthlete = null,
   onCoachContextExit,
   hideMobileNavigation = false,
+  hasNutritionPlan = false,
 }) {
   const [activeTraining, setActiveTraining] = useState(null);
   const pollRef = useRef(null);
@@ -38,6 +39,7 @@ function MainLayout({
   const useDashboardChrome = activePage === "dashboard";
   const useDailyCheckInChrome = activePage === "check_in";
   const useHydrationChrome = activePage === "hidratacion";
+  const useBodyTrackingChrome = ["medidas", "pesajes"].includes(activePage);
   const useNutritionChrome = activePage === "nutricion";
   const useCoachChrome =
     activePage === "trainer" ||
@@ -195,6 +197,7 @@ function MainLayout({
     hideMobileNavDuringTraining ||
     useHydrationChrome ||
     useProfileChrome ||
+    useBodyTrackingChrome ||
     useSessionSummaryChrome;
   const mobileContentSpacing = hideMobileNav
     ? "max-lg:pb-4 max-lg:pt-0"
@@ -249,14 +252,15 @@ function MainLayout({
       ) : null}
       <div
         className={
-          useOnboardingChrome
+          useOnboardingChrome || useBodyTrackingChrome
             ? "flex flex-1"
             : "desktop-app-grid grid flex-1 grid-cols-[272px_minmax(0,1fr)] max-lg:grid-cols-1"
         }
       >
-        {!useOnboardingChrome ? (
+        {!useOnboardingChrome && !useBodyTrackingChrome ? (
           <div className="desktop-sidebar-slot hidden min-w-0 lg:block">
             <Sidebar
+              hasNutritionPlan={hasNutritionPlan}
               activePage={activePage}
               onNavigate={handleNavigate}
               messageUnread={messageUnread}
@@ -271,6 +275,7 @@ function MainLayout({
               useDashboardChrome ||
               useDailyCheckInChrome ||
               useHydrationChrome ||
+              useBodyTrackingChrome ||
               useNutritionChrome ||
               useOnboardingChrome ||
               useProfileChrome ||
@@ -346,6 +351,7 @@ function MainLayout({
           <div className="premium-drawer mobile-drawer-panel absolute inset-x-0 bottom-0 mx-auto flex max-h-[min(88dvh,46rem)] w-full max-w-xl overflow-hidden rounded-t-[1.75rem] border border-b-0 border-[color:var(--drawer-border)] shadow-drawer">
             <Sidebar
               forceVisible
+              hasNutritionPlan={hasNutritionPlan}
               messageUnread={messageUnread}
               onClose={() => setShowDrawer(false)}
               activePage={activePage}
