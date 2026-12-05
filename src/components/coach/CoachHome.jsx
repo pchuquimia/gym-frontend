@@ -146,12 +146,10 @@ export default function CoachHome({
           fetchPriority="high"
         />
         <div className="coach-home__hero-content">
-          <span>ACOMPAÑA CADA PASO</span>
           <h2>
             {greeting}, {firstName}
           </h2>
           <div>
-            <p>Acompaña su progreso.</p>
             <button type="button" onClick={onInvite}>
               <UserPlus size={16} /> Invitar alumno
             </button>

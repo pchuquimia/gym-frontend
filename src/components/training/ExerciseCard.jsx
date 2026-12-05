@@ -120,6 +120,7 @@ export default function ExerciseCard({
   exercise,
   readOnly = false,
   showSeriesRemoval = false,
+  executionPosition,
   open = false,
   onToggleOpen,
   onAddSet,
@@ -379,6 +380,14 @@ export default function ExerciseCard({
               fallback={(exercise.name || "?").charAt(0).toUpperCase()}
               className="absolute inset-0 h-full w-full text-base font-black transition-transform group-hover:scale-105"
             />
+            {executionPosition != null && (
+              <span
+                className="absolute left-1 top-1 grid min-h-5 min-w-5 place-items-center rounded-md bg-black/85 px-1 text-xs font-semibold tabular-nums text-white"
+                title={`Posición ${executionPosition}`}
+              >
+                <span className="sr-only">Posición </span>{executionPosition}
+              </span>
+            )}
             {exercise.isExtra && (
               <span className="training-exercise-card__extra-label">Extra</span>
             )}
@@ -683,6 +692,7 @@ export default function ExerciseCard({
 ExerciseCard.propTypes = {
   readOnly: PropTypes.bool,
   showSeriesRemoval: PropTypes.bool,
+  executionPosition: PropTypes.number,
   exercise: PropTypes.shape({
     id: PropTypes.string.isRequired,
     name: PropTypes.string.isRequired,

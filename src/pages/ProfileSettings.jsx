@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -366,6 +367,79 @@ function SessionRow({ session }) {
         </p>
       </div>
     </div>
+  );
+}
+
+const personalTrackingFields = [
+  ["weight", "Peso"],
+  ["photos", "Fotos de progreso"],
+  ["measurements", "Medidas corporales"],
+];
+
+const personalTrackingFrequencies = [
+  [0, "Sin recordatorio"],
+  [1, "Cada día"],
+  [7, "Cada semana"],
+  [14, "Cada dos semanas"],
+  [30, "Cada 30 días"],
+];
+
+function PersonalTrackingSettings({ schedule, updateProfile }) {
+  const queryClient = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  const save = async (event) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const personalTrackingSchedule = Object.fromEntries(
+      personalTrackingFields.map(([key]) => [key, Number(values.get(key))]),
+    );
+    setSaving(true);
+    setNotice("");
+    setError("");
+    try {
+      await updateProfile({ personalTrackingSchedule });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard-bootstrap", "core"] });
+      setNotice("Frecuencias guardadas.");
+    } catch {
+      setError("No se pudieron guardar las frecuencias. Intenta de nuevo.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Section title="Bienestar y progreso">
+      <form onSubmit={save} className="px-5 py-4">
+        <p className="mb-3 text-sm text-[color:var(--text-muted)]">
+          Elige cuándo ver cada registro en tu inicio. La frecuencia cuenta desde tu último registro.
+        </p>
+        <fieldset disabled={saving} className="min-w-0 divide-y divide-[color:var(--border)]">
+          {personalTrackingFields.map(([key, label]) => (
+            <label key={key} className="flex min-h-14 flex-wrap items-center justify-between gap-2 py-2">
+              <span className="text-sm font-medium">{label}</span>
+              <select name={key} defaultValue={schedule?.[key] ?? 0}
+                onChange={() => { setNotice(""); setError(""); }}
+                className="min-h-11 max-w-full rounded-control border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-2 text-sm">
+                {personalTrackingFrequencies.map(([value, text]) => (
+                  <option key={value} value={value}>{text}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </fieldset>
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
+          {error && <p role="alert" className="text-sm text-[color:var(--danger)]">{error}</p>}
+          {notice && <p role="status" className="text-sm text-[color:var(--text-muted)]">{notice}</p>}
+          <button type="submit" disabled={saving}
+            className="theme-accent-solid min-h-11 rounded-control px-4 text-sm font-semibold disabled:opacity-50">
+            {saving ? "Guardando…" : "Guardar frecuencias"}
+          </button>
+        </div>
+      </form>
+    </Section>
   );
 }
 
@@ -1926,6 +2000,15 @@ export default function ProfileSettings({ onNavigate }) {
               />
             </Section>
           ) : null}
+          {(user?.role === "Admin" ||
+            (user?.role === "Cliente" && !user.assignedTrainerId &&
+              user.trainingMode !== "coach_managed")) && !profileLoading && profile && (
+              <PersonalTrackingSettings
+                key={user.id || user._id}
+                schedule={profile.personalTrackingSchedule}
+                updateProfile={updateProfile}
+              />
+            )}
           <Section title="Entrenamiento">
             <SettingsRow
               title="Lugares de entrenamiento"

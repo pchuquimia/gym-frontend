@@ -1153,7 +1153,7 @@ body {
 
 @keyframes drawer-panel-in {
   from {
-    transform: translate3d(-24px, 0, 0);
+    transform: translate3d(0, 20px, 0);
     opacity: 0.72;
   }
   to {
@@ -8723,27 +8723,29 @@ details.training-extra-options {
     padding-left: var(--mobile-page-gutter);
   }
 
+  :root:not(.dark) .training-active-overview [data-training-overview] {
+    padding: 0;
+    background: var(--surface);
+  }
+
   :root:not(.dark) .training-active-overview__visual {
+    position: relative;
+    z-index: auto;
+    width: 100%;
+    min-height: 152px;
+    aspect-ratio: 3 / 1;
     -webkit-mask-image: none;
     mask-image: none;
   }
 
-  :root:not(.dark) .training-active-overview__shade {
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--bg) 96%, transparent),
-      color-mix(in srgb, var(--bg) 82%, transparent) 48%,
-      color-mix(in srgb, var(--bg) 24%, transparent)
-    );
+  :root:not(.dark) .training-active-overview__shade,
+  :root:not(.dark) .training-active-overview__fade {
+    display: none;
   }
 
-  :root:not(.dark) .training-active-overview__fade {
-    background: linear-gradient(
-      to bottom,
-      transparent 40%,
-      color-mix(in srgb, var(--bg) 50%, transparent) 72%,
-      var(--bg) 100%
-    );
+  :root:not(.dark) .training-active-overview__content {
+    min-height: 0;
+    gap: 0.75rem;
   }
 
   :root:not(.dark) .training-active-overview__content,

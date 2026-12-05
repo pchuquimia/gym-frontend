@@ -330,7 +330,7 @@ function MainLayout({
         </div>
       </div>
 
-      {/* Off-canvas Drawer for mobile */}
+      {/* Mobile navigation sheet */}
       {showDrawer && (
         <ModalSurface
           title="Menu principal"
@@ -343,7 +343,7 @@ function MainLayout({
           dismissOnOutside
           overlayClassName="mobile-drawer-overlay fixed inset-0 z-50 bg-[color:var(--overlay)] backdrop-blur-[3px] lg:hidden"
         >
-          <div className="premium-drawer mobile-drawer-panel absolute inset-y-0 left-0 h-dvh w-[min(86vw,320px)] border-r border-[color:var(--drawer-border)] shadow-drawer">
+          <div className="premium-drawer mobile-drawer-panel absolute inset-x-0 bottom-0 mx-auto flex max-h-[min(88dvh,46rem)] w-full max-w-xl overflow-hidden rounded-t-[1.75rem] border border-b-0 border-[color:var(--drawer-border)] shadow-drawer">
             <Sidebar
               forceVisible
               messageUnread={messageUnread}

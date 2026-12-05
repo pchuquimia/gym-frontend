@@ -15,6 +15,7 @@ import { toast } from "../utils/toast";
 import { useAuth } from "../context/AuthContext";
 import OperationLoader from "../components/system/OperationLoader";
 import CoachIntakeQuestionnaire from "../components/coach/CoachIntakeQuestionnaire";
+import { reconcileIntakeDraft, visibleIntakeQuestions } from "../utils/coachIntakeQuestions";
 import IndependentOnboarding from "../components/auth/IndependentOnboarding";
 import { CREATE_ROUTINE_INTENT_KEY } from "../utils/appNavigation";
 import { normalizeUsername, validateUsername } from "../utils/authValidation";
@@ -56,6 +57,7 @@ const readDraft = (
   accountName = "",
   accountUsername = "",
   intakeCoachId = "",
+  draftKey = DRAFT_KEY,
 ) => {
   const initialDraft = {
     name: accountName && accountName !== "Atleta" ? accountName : "",
@@ -70,8 +72,8 @@ const readDraft = (
     intakeCoachId,
   };
   try {
-    const currentDraft = window.localStorage.getItem(DRAFT_KEY);
-    const legacyDraft = window.localStorage.getItem(LEGACY_DRAFT_KEY);
+    const currentDraft = draftKey ? window.localStorage.getItem(draftKey) : null;
+    const legacyDraft = draftKey === DRAFT_KEY ? window.localStorage.getItem(LEGACY_DRAFT_KEY) : null;
     const stored = JSON.parse(currentDraft || legacyDraft || "null");
     if (!currentDraft && legacyDraft) {
       window.localStorage.setItem(DRAFT_KEY, legacyDraft);
@@ -157,8 +159,16 @@ function ChoiceCard({ selected, icon: Icon, title, detail, onClick }) {
 }
 
 export default function Onboarding({ onNavigate = () => {} }) {
-  const { user, completeOnboarding, completeCoachOnboarding, logout } =
-    useAuth();
+  const auth = useAuth();
+  const { user } = auth;
+  const accountId = user?.id || user?._id || "";
+  const coachId = user?.assignedTrainerId || user?.coachIntake?.coachId || "";
+  return <OnboardingFlow key={JSON.stringify([accountId, coachId])}
+    auth={auth} accountId={accountId} coachId={coachId} onNavigate={onNavigate} />;
+}
+
+function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
+  const { user, completeOnboarding, completeCoachOnboarding, logout } = auth;
   const isManagedAthlete =
     user?.role === "Cliente" && user?.trainingMode === "coach_managed";
   const managedProfileAlreadyComplete =
@@ -166,12 +176,18 @@ export default function Onboarding({ onNavigate = () => {} }) {
   const accountType = user?.role === "Entrenador" ? "coach" : "athlete";
   const independent = accountType === "athlete" && !isManagedAthlete;
   const profileStep = independent ? 1 : 2;
+  const draftKey = isManagedAthlete
+    ? accountId && coachId
+      ? `${DRAFT_KEY}:coach:${encodeURIComponent(accountId)}:${encodeURIComponent(coachId)}`
+      : null
+    : DRAFT_KEY;
   const [form, setForm] = useState(() =>
     readDraft(
       user?.profile,
       independent && user?.name === user?.username ? "" : user?.name,
       user?.username,
-      user?.assignedTrainerId,
+      coachId,
+      draftKey,
     ),
   );
   const [step, setStep] = useState(() => {
@@ -190,8 +206,14 @@ export default function Onboarding({ onNavigate = () => {} }) {
   const [showOptional, setShowOptional] = useState(false);
   const [focusRequest, setFocusRequest] = useState(null);
   const [intakeQuestions, setIntakeQuestions] = useState([]);
+  const [resumeIntake, setResumeIntake] = useState(
+    () => isManagedAthlete && (form.intakeQuestionIndex > 0 || Object.keys(form.intakeAnswers).length > 0),
+  );
+  const [draftSaved, setDraftSaved] = useState(false);
+  const [exitingWithDraft, setExitingWithDraft] = useState(false);
   const [intakeLoading, setIntakeLoading] = useState(isManagedAthlete);
   const [intakeError, setIntakeError] = useState("");
+  const [intakeSubmissionError, setIntakeSubmissionError] = useState("");
   const [intakeSettingsVersion, setIntakeSettingsVersion] = useState("");
 
   const loadIntakeForm = useCallback(async () => {
@@ -204,19 +226,11 @@ export default function Onboarding({ onNavigate = () => {} }) {
       const nextVersion = String(data.version || "");
       setIntakeQuestions(questions);
       setIntakeSettingsVersion(nextVersion);
-      setForm((current) => {
-        const draftVersion = String(current.intakeSettingsVersion || "");
-        const versionChanged = Boolean(
-          draftVersion && nextVersion && draftVersion !== nextVersion,
-        );
-        return {
-          ...current,
-          intakeSettingsVersion: nextVersion,
-          ...(versionChanged
-            ? { intakeAnswers: {}, intakeQuestionIndex: 0 }
-            : {}),
-        };
-      });
+      setForm((current) => ({
+        ...current,
+        ...reconcileIntakeDraft(current, questions, nextVersion),
+        intakeSettingsVersion: nextVersion,
+      }));
       if (!questions.length) {
         setIntakeError("Tu coach todavía no tiene preguntas activas.");
       }
@@ -235,22 +249,48 @@ export default function Onboarding({ onNavigate = () => {} }) {
     loadIntakeForm();
   }, [loadIntakeForm]);
 
-  useEffect(() => {
+  const saveDraft = useCallback(() => {
+    if (!draftKey) return false;
     try {
-      window.localStorage.setItem(
-        DRAFT_KEY,
-        JSON.stringify({
-          ...form,
-          step,
-          ...(independent
-            ? { independentFlowVersion: INDEPENDENT_FLOW_VERSION }
-            : {}),
-        }),
-      );
+      window.localStorage.setItem(draftKey, JSON.stringify({
+        ...form,
+        step,
+        ...(independent ? { independentFlowVersion: INDEPENDENT_FLOW_VERSION } : {}),
+      }));
+      return true;
     } catch {
-      // The server submission remains available without local persistence.
+      return false;
     }
-  }, [form, independent, step]);
+  }, [draftKey, form, independent, step]);
+
+  useEffect(() => {
+    setDraftSaved(saveDraft());
+  }, [saveDraft]);
+
+  const clearDraft = () => {
+    try {
+      if (draftKey) window.localStorage.removeItem(draftKey);
+      if (draftKey === DRAFT_KEY) window.localStorage.removeItem(LEGACY_DRAFT_KEY);
+    } catch {
+      // A storage failure does not undo a successful submission.
+    }
+  };
+
+  const saveAndExitIntake = async () => {
+    if (saving || exitingWithDraft) return;
+    if (!saveDraft()) {
+      setIntakeSubmissionError("No pudimos guardar el borrador en este dispositivo. Mantén abierta la evaluación o envíala cuando termines.");
+      return;
+    }
+    setExitingWithDraft(true);
+    try {
+      await logout();
+    } catch {
+      // Auth closes the local session even when the server logout fails.
+    } finally {
+      onNavigate("login", { replace: true });
+    }
+  };
 
   const selectedGoal = useMemo(
     () => goals.find((goal) => goal.id === form.goal),
@@ -314,8 +354,7 @@ export default function Onboarding({ onNavigate = () => {} }) {
         name: form.name.trim(),
         username: normalizeUsername(form.username),
       });
-      window.localStorage.removeItem(DRAFT_KEY);
-      window.localStorage.removeItem(LEGACY_DRAFT_KEY);
+      clearDraft();
       onNavigate("trainer");
     } catch (error) {
       if (typeof window !== "undefined") {
@@ -341,6 +380,7 @@ export default function Onboarding({ onNavigate = () => {} }) {
     openStarter = false,
   ) => {
     if (saving) return;
+    setIntakeSubmissionError("");
     if (independent) setFocusRequest(null);
     if (!validateBody()) {
       if (isManagedAthlete) {
@@ -351,7 +391,8 @@ export default function Onboarding({ onNavigate = () => {} }) {
       setStep(profileStep);
       return;
     }
-    const missingAnswer = intakeQuestions.find((question) => {
+    const submittedQuestions = visibleIntakeQuestions(intakeQuestions, submittedAnswers);
+    const missingAnswer = submittedQuestions.find((question) => {
       if (!question.required) return false;
       const value = submittedAnswers?.[question.key];
       const primaryValue = intakePrimaryValue(question, value);
@@ -370,7 +411,7 @@ export default function Onboarding({ onNavigate = () => {} }) {
       setStep(3);
       return;
     }
-    const missingDetail = intakeQuestions.find((question) => {
+    const missingDetail = submittedQuestions.find((question) => {
       if (question.type !== "yes_no" || !question.detailRequired) return false;
       const value = submittedAnswers?.[question.key];
       return value?.value === "Sí" && String(value?.detail || "").trim() === "";
@@ -399,7 +440,7 @@ export default function Onboarding({ onNavigate = () => {} }) {
         healthNotes: form.healthNotes.trim(),
         ...(isManagedAthlete
           ? {
-              intakeAnswers: intakeQuestions.map((question) => ({
+              intakeAnswers: submittedQuestions.map((question) => ({
                 key: question.key,
                 value: serializeIntakeAnswer(
                   question,
@@ -410,8 +451,7 @@ export default function Onboarding({ onNavigate = () => {} }) {
             }
           : {}),
       });
-      window.localStorage.removeItem(DRAFT_KEY);
-      window.localStorage.removeItem(LEGACY_DRAFT_KEY);
+      clearDraft();
       if (isManagedAthlete) {
         toast.success("Formulario enviado", {
           description: "Tu coach ya puede revisar tus respuestas y preparar tu plan.",
@@ -431,11 +471,6 @@ export default function Onboarding({ onNavigate = () => {} }) {
       }
     } catch (error) {
       if (error.code === "INTAKE_FORM_UPDATED") {
-        setForm((value) => ({
-          ...value,
-          intakeAnswers: {},
-          intakeQuestionIndex: 0,
-        }));
         await loadIntakeForm();
         toast.error("Tu coach actualizó la evaluación", {
           description: "Revisa las preguntas nuevas antes de enviarla.",
@@ -452,6 +487,8 @@ export default function Onboarding({ onNavigate = () => {} }) {
           setShowUsername(true);
           setFocusRequest({ field: "username" });
         }
+      } else if (isManagedAthlete) {
+        setIntakeSubmissionError("No pudimos enviar la evaluación. Tus respuestas siguen aquí. Puedes volver a intentarlo.");
       } else {
         toast.error(error.message || "No se pudo guardar la configuracion");
       }
@@ -462,8 +499,7 @@ export default function Onboarding({ onNavigate = () => {} }) {
 
   const exit = async () => {
     await logout();
-    window.localStorage.removeItem(DRAFT_KEY);
-    window.localStorage.removeItem(LEGACY_DRAFT_KEY);
+    clearDraft();
     onNavigate("login");
   };
 
@@ -543,6 +579,25 @@ export default function Onboarding({ onNavigate = () => {} }) {
       );
     }
 
+    if (resumeIntake) {
+      return (
+        <main className="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-[color:var(--bg)] p-5 text-[color:var(--text)]">
+          <section className="w-full max-w-sm rounded-card border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+            <h1 className="text-xl font-semibold">Evaluación inicial</h1>
+            <p className="mt-2 text-sm text-[color:var(--text-muted)]">
+              {form.intakeReviewKeys?.length
+                ? "La evaluación cambió. Conservamos las respuestas compatibles para que puedas revisar lo que falta."
+                : "Tienes un borrador en este dispositivo. Retoma la evaluación donde la dejaste."}
+            </p>
+            <button type="button" onClick={() => setResumeIntake(false)}
+              className="theme-accent-solid mt-5 min-h-12 w-full rounded-control px-4 font-semibold">
+              Continuar evaluación
+            </button>
+          </section>
+        </main>
+      );
+    }
+
     return (
       <div className="fixed inset-0 z-40 overflow-y-auto bg-[color:var(--surface-subtle)] text-[color:var(--text)]">
         <CoachIntakeQuestionnaire
@@ -562,7 +617,12 @@ export default function Onboarding({ onNavigate = () => {} }) {
               : setStep(2)
           }
           onComplete={finish}
-          submitting={saving}
+          submitting={saving || exitingWithDraft}
+          draftSaved={draftSaved}
+          reviewKeys={form.intakeReviewKeys}
+          onSaveAndExit={saveAndExitIntake}
+          submissionError={intakeSubmissionError}
+          onClearSubmissionError={() => setIntakeSubmissionError("")}
         />
       </div>
     );

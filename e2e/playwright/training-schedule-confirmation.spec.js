@@ -20,6 +20,8 @@ async function openTraining(
     delayedDraft = false,
     accountRestMode,
     includeRow = false,
+    includeCurl = false,
+    resumeWithCurlActive = false,
     cancelledDraft = false,
     editingSeries = false,
     movementHistory = false,
@@ -162,6 +164,21 @@ async function openTraining(
       id: "row", name: "Remo sentado", muscle: "Espalda", weightBasis: "total",
       sets: [{ id: "row-1", entries: [{ id: "row-entry", kg: "40", reps: "8", done: false }] }],
     });
+  }
+  if (includeCurl) {
+    routine.exercises.push({ exerciseId: "curl", name: "Curl de bíceps", sets: 1 });
+    snapshot.exercises.push({
+      id: "curl", name: "Curl de bíceps", muscle: "Bíceps", weightBasis: "total",
+      sets: [{ id: "curl-1", entries: [{ id: "curl-entry", kg: "10", reps: "8", done: false }] }],
+    });
+  }
+  if (resumeWithCurlActive) {
+    snapshot.isRunning = true;
+    snapshot.activeExerciseId = "curl";
+    snapshot.timeEvents = [
+      { type: "session_start", at: "2026-10-29T15:30:00Z" },
+      { type: "exercise_selected", exerciseId: "curl", at: "2026-10-29T15:59:00Z" },
+    ];
   }
   if (routineBest) {
     exercise.name = "Remo sentado con agarre amplio en polea";
@@ -2178,3 +2195,23 @@ test("puede abrir la sesión guardada si falla la foto opcional", async ({
   await expect(page.locator('[data-page-view="resumen_sesion"]')).toBeVisible();
   expect(attempts).toHaveLength(1);
 });
+
+for (const resumeWithCurlActive of [false, true]) {
+  test(`las miniaturas muestran el orden real al empezar por el tercer ejercicio (${resumeWithCurlActive ? "reanudado" : "nuevo"})`, async ({ page }, testInfo) => {
+    await openTraining(page, testInfo, { includeRow: true, includeCurl: true, editingSeries: true, resumeWithCurlActive });
+    const cards = page.locator(".training-exercise-card:visible");
+    await expect(cards.nth(2)).toHaveAttribute("data-exercise-id", "curl");
+    await expect(cards.nth(2).getByTitle("Posición 3")).toBeVisible();
+    await page.getByRole("button", { name: "Expandir Curl de bíceps", exact: true }).first().click();
+    await expect(cards.first()).toHaveAttribute("data-exercise-id", "curl");
+    await expect(cards.first().getByTitle("Posición 1")).toBeVisible();
+    await expect(cards.nth(1)).toHaveAttribute("data-exercise-id", "squat");
+    await expect(cards.nth(2)).toHaveAttribute("data-exercise-id", "row");
+    await page.getByRole("button", { name: "Expandir Remo sentado", exact: true }).first().click();
+    await expect(cards.nth(1)).toHaveAttribute("data-exercise-id", "row");
+    await expect(cards.nth(1).getByTitle("Posición 2")).toBeVisible();
+    await page.reload();
+    await expect(cards.first()).toHaveAttribute("data-exercise-id", "curl");
+    await expect(cards.nth(1)).toHaveAttribute("data-exercise-id", "row");
+  });
+}

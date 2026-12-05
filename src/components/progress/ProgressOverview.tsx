@@ -19,7 +19,7 @@ interface Props {
   isLoading: boolean;
   planned: ReturnType<typeof planning>;
   summary: Totals;
-  prev: Totals;
+  prev: Totals | null;
   delta: number | null;
   records: RecordRow[];
   latestStrength: StrengthReading | null;
@@ -34,7 +34,7 @@ export default function ProgressOverview({
   records,
   latestStrength,
 }: Props) {
-  const sessionMaximum = Math.max(summary.sessions, prev.sessions, 1);
+  const sessionMaximum = Math.max(summary.sessions, prev?.sessions ?? 0, 1);
   const latestRecord = records.at(-1) || null;
   const recordMaximum = Math.max(
     latestRecord?.value || 0,
@@ -77,22 +77,24 @@ export default function ProgressOverview({
           </div>
           <strong>{number(summary.sessions, 0)}</strong>
           <p>{summary.activeDays} días con entrenamiento</p>
-          <div className="progress-comparison-bars" aria-hidden="true">
-            <div>
-              <span>Ahora</span>
-              <i
-                style={{
-                  width: `${(summary.sessions / sessionMaximum) * 100}%`,
-                }}
-              />
+          {prev && (
+            <div className="progress-comparison-bars" aria-hidden="true">
+              <div>
+                <span>Ahora</span>
+                <i
+                  style={{
+                    width: `${(summary.sessions / sessionMaximum) * 100}%`,
+                  }}
+                />
+              </div>
+              <div>
+                <span>Antes</span>
+                <i
+                  style={{ width: `${(prev.sessions / sessionMaximum) * 100}%` }}
+                />
+              </div>
             </div>
-            <div>
-              <span>Antes</span>
-              <i
-                style={{ width: `${(prev.sessions / sessionMaximum) * 100}%` }}
-              />
-            </div>
-          </div>
+          )}
         </article>
 
         <article className="progress-summary-card">
@@ -135,7 +137,7 @@ export default function ProgressOverview({
             <span className="progress-summary-icon">
               <Dumbbell size={19} aria-hidden="true" />
             </span>
-            <span>Última fuerza</span>
+            <span>1RM estimado</span>
           </div>
           <strong>
             {latestStrength ? `${number(latestStrength.value)} kg` : "—"}
@@ -189,7 +191,7 @@ export default function ProgressOverview({
                   ? "—"
                   : `${delta > 0 ? "+" : ""}${number(delta)}%`}
               </strong>
-              <p>Series frente al período anterior</p>
+              <p>{prev ? "Series frente al período anterior" : "Sin período anterior comparable"}</p>
             </>
           )}
         </article>

@@ -3011,6 +3011,9 @@ export default function RegisterTraining({
 
   const handleStartExerciseNow = (exerciseId, { silent = false } = {}) => {
     const now = Date.now();
+    setExercises((previous) =>
+      markExerciseStartedInPlace(previous, exerciseId),
+    );
     if (activeExerciseId === exerciseId && isRunning) {
       if (!silent) toast.message("Este ejercicio ya esta en curso.");
       return;
@@ -3019,11 +3022,6 @@ export default function RegisterTraining({
       updateAutoFlowTarget(null);
       updateAutoFlowPrompt(null);
     }
-    setExercises((prev) => {
-      const current = prev.find((ex) => ex.id === exerciseId);
-      if (!current) return prev;
-      return markExerciseStartedInPlace(prev, exerciseId);
-    });
     const wasResting = restEventOpenRef.current;
     restEventOpenRef.current = false;
     if (wasResting) {
@@ -6629,14 +6627,34 @@ export default function RegisterTraining({
     ? Math.min(100, Math.round((doneSets / totalSets) * 100))
     : 0;
   const selectorRoutine = selectedRoutine || null;
-  const groupedExercises = useMemo(
-    () =>
-      buildExerciseDisplayGroups(
-        exercises,
-        selectedRoutine?.raw?.exerciseOrderMode,
+  const { groupedExercises, exercisePositions } = useMemo(() => {
+    const hasExecutionOrder = isEditing || isHistoryReadOnly ||
+      exercises.some((exercise) => exercise.startedOrder);
+    const ordered = hasExecutionOrder
+      ? [...exercises].sort((left, right) => {
+          const leftOrder = (isEditing || isHistoryReadOnly)
+            ? getExerciseOrder(left)
+            : left.startedOrder;
+          const rightOrder = (isEditing || isHistoryReadOnly)
+            ? getExerciseOrder(right)
+            : right.startedOrder;
+          if (!leftOrder && !rightOrder) return 0;
+          return (leftOrder || Infinity) - (rightOrder || Infinity);
+        })
+      : exercises;
+    const groups = buildExerciseDisplayGroups(
+      ordered,
+      hasExecutionOrder ? "free" : selectedRoutine?.raw?.exerciseOrderMode,
+    );
+    return {
+      groupedExercises: groups,
+      exercisePositions: new Map(
+        groups.flatMap((group) => group.items).map((exercise, index) => [
+          exercise.id, index + 1,
+        ]),
       ),
-    [exercises, selectedRoutine?.raw?.exerciseOrderMode],
-  );
+    };
+  }, [exercises, isEditing, isHistoryReadOnly, selectedRoutine?.raw?.exerciseOrderMode]);
 
   const trackingExercise = useMemo(
     () => exercises.find((ex) => ex.id === trackingExerciseId) || null,
@@ -8136,6 +8154,7 @@ export default function RegisterTraining({
                           return (
                             <ExerciseCard
                               key={ex.id}
+                              executionPosition={exercisePositions.get(ex.id)}
                               readOnly={isHistoryReadOnly}
                               showSeriesRemoval={showSeriesRemoval}
                               open={expandedExerciseId === ex.id}
@@ -8230,6 +8249,7 @@ export default function RegisterTraining({
                           return (
                             <ExerciseCard
                               key={ex.id}
+                              executionPosition={exercisePositions.get(ex.id)}
                               readOnly={isHistoryReadOnly}
                               showSeriesRemoval={showSeriesRemoval}
                               open={expandedExerciseId === ex.id}

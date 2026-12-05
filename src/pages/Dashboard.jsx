@@ -29,7 +29,6 @@ import { useRoutines } from "../context/RoutineContext";
 import { useDashboardBootstrap } from "../context/DashboardBootstrapContext";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
-import { toast } from "../utils/toast";
 import { useThemeMode } from "../hooks/useThemeMode";
 import ThemeToggle from "../components/ThemeToggle";
 import MobileMenuButton from "../components/layout/MobileMenuButton";
@@ -1780,8 +1779,7 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
   const queryClient = useQueryClient();
   const dashboardBootstrap = useDashboardBootstrap();
   const { user: authUser } = useAuth();
-  const { profile, updateProfile } = useUserProfile();
-  const [savingOptionalRecords, setSavingOptionalRecords] = useState(false);
+  const { profile } = useUserProfile();
   const {
     trainings = [],
     exercises: catalogExercises = [],
@@ -1956,27 +1954,6 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
   const todayWeighInData = dashboardBootstrap.enabled
     ? dashboardBootstrap.data?.todayWeighIn
     : todayWeighInQuery.data;
-  const todayHydrationKey = [
-    "hydration",
-    "dashboard",
-    coachAthlete?.id || coachAthlete?._id || "self",
-    systemTodayKey,
-  ];
-  const todayHydrationQuery = useQuery({
-    queryKey: todayHydrationKey,
-    queryFn: () =>
-      api.getHydration({
-        athleteId: coachAthlete?.id || coachAthlete?._id || "",
-        date: systemTodayKey,
-        from: systemTodayKey,
-        to: systemTodayKey,
-      }),
-    staleTime: 15 * 1000,
-    enabled: !dashboardBootstrap.enabled,
-  });
-  const todayHydrationData = dashboardBootstrap.enabled
-    ? dashboardBootstrap.data?.todayHydration
-    : todayHydrationQuery.data?.summary;
   const needsDailyWeighIn =
     todayWeighInData && !todayWeighInData.summary?.completedToday;
 
@@ -3197,42 +3174,6 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
         ? ""
         : getRoutineDashboardImage(mobileRoutineName),
   };
-  const hydrationGoalMl = Math.max(
-    500,
-    Number(todayHydrationData?.goalMl) || 2500,
-  );
-  const hydrationTotalMl = Math.max(
-    0,
-    Number(todayHydrationData?.totalMl) || 0,
-  );
-  const mobileHydrationTask = {
-    hasData: hydrationTotalMl > 0,
-    completed:
-      Boolean(todayHydrationData?.completed) ||
-      hydrationTotalMl >= hydrationGoalMl,
-    progress: Math.min(
-      100,
-      Math.round((hydrationTotalMl / hydrationGoalMl) * 100),
-    ),
-    title: "Hidratación",
-    subtitle: `${hydrationTotalMl.toLocaleString("es-BO")} de ${hydrationGoalMl.toLocaleString("es-BO")} ml`,
-  };
-  const setHydrationTracking = async (enabled) => {
-    if (savingOptionalRecords) return;
-    setSavingOptionalRecords(true);
-    try {
-      await updateProfile({ hydrationTrackingEnabled: enabled });
-      await queryClient.invalidateQueries({
-        queryKey: ["dashboard-bootstrap", "core"],
-      });
-    } catch (error) {
-      toast.error(
-        error.message || "No se pudo actualizar el registro opcional",
-      );
-    } finally {
-      setSavingOptionalRecords(false);
-    }
-  };
   const mobileActivePlanContext = useMemo(() => {
     if (!activePlan) return null;
     const durationWeeks = Math.max(1, Number(activePlan.durationWeeks) || 1);
@@ -3368,10 +3309,6 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
           trainings: orderedTrainings,
         }}
         workoutTask={isPostPlanFollowUp ? null : mobileWorkoutTask}
-        hydrationTask={mobileHydrationTask}
-        hydrationTrackingEnabled={Boolean(profile?.hydrationTrackingEnabled)}
-        savingOptionalRecords={savingOptionalRecords}
-        onSetHydrationTracking={setHydrationTracking}
         trackingMissions={mobileTrackingMissions}
         workoutSeries={workoutSeries}
         onOpenProfile={() => onNavigate("perfil")}
@@ -3385,7 +3322,6 @@ function Dashboard({ onNavigate = () => {}, coachAthlete = null }) {
         onCreateRoutine={() => openFirstRoutineEditor()}
         onOpenLibrary={() => onNavigate("library")}
         onOpenWorkout={handleTodayPrimary}
-        onOpenHydration={() => onNavigate("hidratacion")}
         onOpenMuscleDetails={() => setWorkoutSeriesOpen(true)}
         onOpenTrackingMission={(type) => {
           if (type === "check_in") onNavigate("check_in");

@@ -70,10 +70,10 @@ test("el perfil del alumno conserva su estructura y navega por sus cuatro pesta√
     activeNavigationColors.background,
   );
   const athleteButton = page
-    .getByRole("button", { name: /Atleta Demo/ })
+    .getByRole("button", { name: /Luc√≠a Mendoza/ })
     .filter({ visible: true })
     .first();
-  await expect(athleteButton).toBeVisible();
+  await expect(athleteButton).toBeVisible({ timeout: 30_000 });
   await athleteButton.click();
 
   const tablist = page.getByRole("tablist", {

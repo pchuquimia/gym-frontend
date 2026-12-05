@@ -893,6 +893,10 @@ function MobileAthleteHistoryView({
   checkIns,
   activePlan,
   loading,
+  checkInsLoading,
+  trainingError,
+  checkInError,
+  onRetry,
   onOpenTraining,
 }) {
   const [showAllSessions, setShowAllSessions] = useState(false);
@@ -985,7 +989,12 @@ function MobileAthleteHistoryView({
           </span>
         </div>
 
-        {loading ? (
+        {trainingError ? (
+          <div className="mt-4">
+            <p role="alert">No se pudieron cargar los entrenamientos.</p>
+            <Button variant="ghost" onClick={onRetry}>Reintentar</Button>
+          </div>
+        ) : loading ? (
           <div className="mt-4 grid grid-cols-3 gap-3">
             {[0, 1, 2].map((item) => (
               <span
@@ -1024,123 +1033,134 @@ function MobileAthleteHistoryView({
         )}
       </section>
 
-      <section className="mt-4 border-t border-[color:var(--border)] pt-4">
-        <div className="flex items-center justify-between gap-4">
-          <h3 className="text-[23px] font-bold tracking-[-0.045em]">
-            Actividad semanal
-          </h3>
-          <span className="inline-flex items-center gap-2 text-[14px] text-[color:var(--text-muted)]">
-            <span className="h-3 w-3 rounded-full bg-[#181918] dark:bg-[#eeeae2]" />
-            Realizados
-          </span>
-        </div>
-        <div className="mt-2 grid grid-cols-[24px_minmax(0,1fr)] gap-2">
-          <div className="flex h-[88px] flex-col justify-between text-[11px] text-[color:var(--text-muted)]">
-            {chartTicks.map((tick) => (
-              <span key={tick}>{tick}</span>
-            ))}
-          </div>
-          <div className="relative h-[88px] border-b border-l border-[color:var(--border-strong)]">
-            {[0, 1, 2].map((line) => (
-              <span
-                key={line}
-                className="absolute left-0 right-0 h-px bg-[color:var(--border)]"
-                style={{ top: `${line * 33.333}%` }}
-              />
-            ))}
-            <div className="absolute inset-x-0 bottom-0 top-0 flex items-end justify-around px-3">
-              {weeklyCounts.map((count, index) => (
-                <div
-                  key={index}
-                  className="relative flex h-full w-12 items-end justify-center"
-                  title={`${weekLabels[index]}: ${count} entrenamientos`}
-                >
-                  <span
-                    className="w-9 rounded-t-[4px] bg-[#181918] dark:bg-[#eeeae2]"
-                    style={{
-                      height: `${count ? Math.max(8, (count / chartMax) * 68) : 0}px`,
-                    }}
-                  />
-                  <span className="absolute -bottom-5 text-[12px] text-[color:var(--text-muted)]">
-                    {weekLabels[index]}
-                  </span>
-                </div>
-              ))}
+      {!trainingError && !loading && (
+        <>
+          <section className="mt-4 border-t border-[color:var(--border)] pt-4">
+            <div className="flex items-center justify-between gap-4">
+              <h3 className="text-[23px] font-bold tracking-[-0.045em]">
+                Actividad semanal
+              </h3>
+              <span className="inline-flex items-center gap-2 text-[14px] text-[color:var(--text-muted)]">
+                <span className="h-3 w-3 rounded-full bg-[#181918] dark:bg-[#eeeae2]" />
+                Realizados
+              </span>
             </div>
-          </div>
-        </div>
-      </section>
+            <div className="mt-2 grid grid-cols-[24px_minmax(0,1fr)] gap-2">
+              <div className="flex h-[88px] flex-col justify-between text-[11px] text-[color:var(--text-muted)]">
+                {chartTicks.map((tick) => (
+                  <span key={tick}>{tick}</span>
+                ))}
+              </div>
+              <div className="relative h-[88px] border-b border-l border-[color:var(--border-strong)]">
+                {[0, 1, 2].map((line) => (
+                  <span
+                    key={line}
+                    className="absolute left-0 right-0 h-px bg-[color:var(--border)]"
+                    style={{ top: `${line * 33.333}%` }}
+                  />
+                ))}
+                <div className="absolute inset-x-0 bottom-0 top-0 flex items-end justify-around px-3">
+                  {weeklyCounts.map((count, index) => (
+                    <div
+                      key={index}
+                      className="relative flex h-full w-12 items-end justify-center"
+                      title={`${weekLabels[index]}: ${count} entrenamientos`}
+                    >
+                      <span
+                        className="w-9 rounded-t-[4px] bg-[#181918] dark:bg-[#eeeae2]"
+                        style={{
+                          height: `${count ? Math.max(8, (count / chartMax) * 68) : 0}px`,
+                        }}
+                      />
+                      <span className="absolute -bottom-5 text-[12px] text-[color:var(--text-muted)]">
+                        {weekLabels[index]}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
 
-      <section className="mt-5 border-t border-[color:var(--border)] pt-3">
-        <div className="flex h-10 items-center justify-between gap-4">
-          <h3 className="text-[24px] font-bold tracking-[-0.045em]">
-            Sesiones
-          </h3>
-          <button
-            type="button"
-            onClick={() => {
-              if (sortedTrainings.length > 3) {
-                setShowAllSessions((current) => !current);
-              }
-            }}
-            aria-disabled={sortedTrainings.length <= 3}
-            className="inline-flex h-10 items-center gap-1 text-[16px] font-medium"
-          >
-            {showAllSessions ? "Ver menos" : "Ver todas"}
-            <ChevronRight className="h-5 w-5" strokeWidth={1.8} />
-          </button>
-        </div>
-        <div className="divide-y divide-[color:var(--border)] border-b border-[color:var(--border)]">
-          {visibleSessions.map((training) => (
-            <button
-              key={training._id || training.id}
-              type="button"
-              onClick={() => onOpenTraining(training)}
-              className="grid min-h-[64px] w-full grid-cols-[80px_minmax(0,1fr)_auto_22px] items-center gap-3 py-1 text-left"
-            >
-              <img
-                src={activityImageFor(training.routineName)}
-                alt=""
-                className="h-14 w-20 rounded-[10px] object-cover"
-              />
-              <span className="min-w-0">
-                <strong className="block truncate text-[17px] font-semibold uppercase tracking-[-0.02em]">
-                  {training.routineName || "Entrenamiento"}
-                </strong>
-                <span className="mt-1 block truncate text-[13px] text-[color:var(--text-muted)]">
-                  {historyDateLabel(training.date || training.createdAt)} ·{" "}
-                  {compactDuration(
-                    training.durationOverrideSeconds ??
-                      training.durationSeconds ??
-                      0,
-                  )}
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-2 text-[14px] font-medium text-[color:var(--text-muted)]">
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-[#181918] text-white dark:bg-[#eeeae2] dark:text-black">
-                  <Check className="h-4 w-4" strokeWidth={2.7} />
-                </span>
-                <span className="hidden min-[430px]:inline">Completado</span>
-              </span>
-              <ChevronRight className="h-5 w-5" strokeWidth={1.8} />
-            </button>
-          ))}
-          {!loading && !visibleSessions.length ? (
-            <p className="py-7 text-center text-sm text-[color:var(--text-muted)]">
-              No hay sesiones registradas en los últimos 30 días.
-            </p>
-          ) : null}
-        </div>
-      </section>
+          <section className="mt-5 border-t border-[color:var(--border)] pt-3">
+            <div className="flex h-10 items-center justify-between gap-4">
+              <h3 className="text-[24px] font-bold tracking-[-0.045em]">
+                Sesiones
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  if (sortedTrainings.length > 3) {
+                    setShowAllSessions((current) => !current);
+                  }
+                }}
+                aria-disabled={sortedTrainings.length <= 3}
+                className="inline-flex h-10 items-center gap-1 text-[16px] font-medium"
+              >
+                {showAllSessions ? "Ver menos" : "Ver todas"}
+                <ChevronRight className="h-5 w-5" strokeWidth={1.8} />
+              </button>
+            </div>
+            <div className="divide-y divide-[color:var(--border)] border-b border-[color:var(--border)]">
+              {visibleSessions.map((training) => (
+                <button
+                  key={training._id || training.id}
+                  type="button"
+                  onClick={() => onOpenTraining(training)}
+                  className="grid min-h-[64px] w-full grid-cols-[80px_minmax(0,1fr)_auto_22px] items-center gap-3 py-1 text-left"
+                >
+                  <img
+                    src={activityImageFor(training.routineName)}
+                    alt=""
+                    className="h-14 w-20 rounded-[10px] object-cover"
+                  />
+                  <span className="min-w-0">
+                    <strong className="block truncate text-[17px] font-semibold uppercase tracking-[-0.02em]">
+                      {training.routineName || "Entrenamiento"}
+                    </strong>
+                    <span className="mt-1 block truncate text-[13px] text-[color:var(--text-muted)]">
+                      {historyDateLabel(training.date || training.createdAt)} ·{" "}
+                      {compactDuration(
+                        training.durationOverrideSeconds ??
+                          training.durationSeconds ??
+                          0,
+                      )}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-2 text-[14px] font-medium text-[color:var(--text-muted)]">
+                    <span className="grid h-8 w-8 place-items-center rounded-full bg-[#181918] text-white dark:bg-[#eeeae2] dark:text-black">
+                      <Check className="h-4 w-4" strokeWidth={2.7} />
+                    </span>
+                    <span className="hidden min-[430px]:inline">Completado</span>
+                  </span>
+                  <ChevronRight className="h-5 w-5" strokeWidth={1.8} />
+                </button>
+              ))}
+              {!loading && !visibleSessions.length ? (
+                <p className="py-7 text-center text-sm text-[color:var(--text-muted)]">
+                  No hay sesiones registradas en los últimos 28 días.
+                </p>
+              ) : null}
+            </div>
+          </section>
+
+        </>
+      )}
 
       <div className="flex min-h-[48px] items-center gap-4 border-b border-[color:var(--border)]">
         <span className="grid h-7 w-7 place-items-center rounded-full border-2 border-[color:var(--text-muted)] text-[color:var(--text-muted)]">
           <Check className="h-4 w-4" strokeWidth={2} />
         </span>
         <span className="flex-1 text-[15px] font-medium">
-          {checkIns?.length || 0} check-ins registrados
+          {checkInError ? (
+            <span role="alert">No se pudieron cargar los check-ins.</span>
+          ) : checkInsLoading ? (
+            "Cargando check-ins…"
+          ) : (
+            `${checkIns?.length || 0} check-ins registrados`
+          )}
         </span>
-        <ChevronRight className="h-5 w-5" strokeWidth={1.8} />
+        {checkInError && <Button variant="ghost" onClick={onRetry}>Reintentar</Button>}
       </div>
     </div>
   );
@@ -1491,7 +1511,10 @@ export default function CoachDashboard({
   const [latestCheckIn, setLatestCheckIn] = useState(null);
   const [historyTrainings, setHistoryTrainings] = useState([]);
   const [historyCheckIns, setHistoryCheckIns] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [checkInsLoading, setCheckInsLoading] = useState(true);
+  const [historyErrors, setHistoryErrors] = useState({});
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [coachWelcome, setCoachWelcome] = useState(() =>
     typeof window !== "undefined"
@@ -1501,8 +1524,10 @@ export default function CoachDashboard({
   const [invitation, setInvitation] = useState(null);
   const [invitationLoading, setInvitationLoading] = useState(false);
   const [invitationRetry, setInvitationRetry] = useState(0);
-  const [weeklyReport, setWeeklyReport] = useState(null);
+  const [reportResult, setReportResult] = useState(null);
+  const weeklyReport = reportResult?.athleteId === selectedId ? reportResult.data : null;
   const [reportLoading, setReportLoading] = useState(false);
+  const [reportAttempt, setReportAttempt] = useState(0);
   const [draftLoading, setDraftLoading] = useState(false);
   const [planDraft, setPlanDraft] = useState(null);
   const [intakeReviewOpen, setIntakeReviewOpen] = useState(false);
@@ -1739,7 +1764,7 @@ export default function CoachDashboard({
       setSelectedPlanId("");
       setPlanDetailMode(false);
       setInitialPlanTemplateId("");
-      setWeeklyReport(null);
+      setReportResult(null);
       setLatestCheckIn(null);
       setHistoryTrainings([]);
       setHistoryCheckIns([]);
@@ -1750,7 +1775,7 @@ export default function CoachDashboard({
     }
     setAthleteView("summary");
     setSelectedPlanId("");
-    setWeeklyReport(null);
+    setReportResult(null);
     let active = true;
     const controller = new AbortController();
     setLoadingOverview(true);
@@ -1820,50 +1845,47 @@ export default function CoachDashboard({
     const fromDate = new Date(`${to}T12:00:00`);
     fromDate.setDate(fromDate.getDate() - 27);
     setHistoryLoading(true);
-    Promise.all([
-      api.getTrainings({
-        athleteId: selectedId,
-        from: localDateKey(fromDate),
-        to,
-        page: 1,
-        limit: 90,
-      }),
-      api.getCheckIns(selectedId).catch(() => ({ checkIns: [] })),
-    ])
-      .then(([trainingResponse, checkInResponse]) => {
+    setCheckInsLoading(true);
+    setHistoryErrors({});
+    setHistoryTrainings([]);
+    setHistoryCheckIns([]);
+    api.getTrainings({
+      athleteId: selectedId,
+      from: localDateKey(fromDate),
+      to,
+      page: 1,
+      limit: 90,
+    })
+      .then((response) => {
         if (!active) return;
-        setHistoryTrainings(
-          Array.isArray(trainingResponse)
-            ? trainingResponse
-            : trainingResponse?.items || [],
-        );
-        setHistoryCheckIns(checkInResponse?.checkIns || []);
+        setHistoryTrainings(Array.isArray(response) ? response : response?.items || []);
       })
-      .catch((err) => {
-        if (!active) return;
-        setHistoryTrainings([]);
-        setHistoryCheckIns([]);
-        toast.error(err.message || "No se pudo cargar el historial");
+      .catch(() => {
+        if (active) setHistoryErrors((errors) => ({ ...errors, trainings: true }));
       })
       .finally(() => active && setHistoryLoading(false));
+
+    api.getCheckIns(selectedId)
+      .then((response) => {
+        if (active) setHistoryCheckIns(response?.checkIns || []);
+      })
+      .catch(() => {
+        if (active) setHistoryErrors((errors) => ({ ...errors, checkIns: true }));
+      })
+      .finally(() => active && setCheckInsLoading(false));
+
     return () => {
       active = false;
     };
-  }, [athleteView, selectedId]);
+  }, [athleteView, selectedId, historyAttempt]);
 
   useEffect(() => {
-    if (
-      !canUseReports ||
-      athleteView !== "insights" ||
-      !selectedId ||
-      weeklyReport
-    )
-      return;
+    if (!canUseReports || athleteView !== "insights" || !selectedId) return;
     let active = true;
     setReportLoading(true);
     api
       .getCoachWeeklyReport(selectedId)
-      .then((data) => active && setWeeklyReport(data))
+      .then((data) => active && setReportResult({ athleteId: selectedId, data }))
       .catch(
         (err) =>
           active && toast.error(err.message || "No se pudo generar el informe"),
@@ -1872,7 +1894,7 @@ export default function CoachDashboard({
     return () => {
       active = false;
     };
-  }, [athleteView, canUseReports, selectedId, weeklyReport]);
+  }, [athleteView, canUseReports, selectedId, reportAttempt]);
 
   const filteredAthletes = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -2187,18 +2209,6 @@ export default function CoachDashboard({
       }
     }
     onNavigate("registrar", { trainingView: true });
-  };
-
-  const refreshWeeklyReport = async () => {
-    if (!selectedId) return;
-    try {
-      setReportLoading(true);
-      setWeeklyReport(await api.getCoachWeeklyReport(selectedId));
-    } catch (err) {
-      toast.error(err.message || "No se pudo generar el informe");
-    } finally {
-      setReportLoading(false);
-    }
   };
 
   const copyWeeklyReport = async () => {
@@ -3212,6 +3222,10 @@ export default function CoachDashboard({
                       checkIns={historyCheckIns}
                       activePlan={activePlan}
                       loading={historyLoading}
+                      checkInsLoading={checkInsLoading}
+                      trainingError={historyErrors.trainings}
+                      checkInError={historyErrors.checkIns}
+                      onRetry={() => setHistoryAttempt((attempt) => attempt + 1)}
                       onOpenTraining={openHistoryTraining}
                     />
                     <details className="athlete-profile-panel athlete-profile-advanced hidden lg:block">
@@ -3244,7 +3258,7 @@ export default function CoachDashboard({
                         <WeeklyReportPanel
                           report={weeklyReport}
                           loading={reportLoading}
-                          onRefresh={refreshWeeklyReport}
+                          onRefresh={() => setReportAttempt((attempt) => attempt + 1)}
                           onCopy={copyWeeklyReport}
                           onGenerateDraft={generatePlanDraft}
                           draftLoading={draftLoading}

@@ -123,11 +123,7 @@ function ProgressContent({
     () => recordsInSelection(allRecords, current),
     [allRecords, current],
   );
-  const selectedPlan =
-    plans.find((plan) => plan._id === filters.plan) ||
-    (!filters.plan
-      ? plans.find((plan) => plan.status === "active")
-      : undefined);
+  const selectedPlan = plans.find((plan) => plan._id === filters.plan);
   const partial = Boolean(filters.exercise || filters.muscle || filters.load);
   const planned = useMemo(
     () =>
@@ -197,7 +193,8 @@ function ProgressContent({
     setDimensions({ plan: "", exercise: "", muscle: "", load: "" });
   };
   const isLoading = queries.trainings.isPending;
-  const delta = change(summary.sets, prev.sets);
+  const canCompare = period !== "ALL" && validRange;
+  const delta = canCompare ? change(summary.sets, prev.sets) : null;
 
   return (
     <section
@@ -268,7 +265,7 @@ function ProgressContent({
             isLoading={isLoading}
             planned={planned}
             summary={summary}
-            prev={prev}
+            prev={canCompare ? prev : null}
             delta={delta}
             records={records}
             latestStrength={latestStrength}

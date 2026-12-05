@@ -4,8 +4,6 @@ import {
   ArrowRight,
   Check,
   Dumbbell,
-  ShieldCheck,
-  UserRound,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
@@ -136,20 +134,10 @@ export default function CoachInvitation({ token, onNavigate = () => {} }) {
             {coachName} te invita a entrenar
           </h1>
           <p className="mx-auto mt-4 max-w-sm text-[15px] leading-6 text-black/58">
-            Crea tu cuenta y tu perfil quedará conectado automáticamente con tu
-            coach.
+            {isAuthenticated
+              ? "Acepta la invitación para vincular tu perfil con tu coach y completar tu evaluación inicial."
+              : "Crea una cuenta o inicia sesión. Luego completa la evaluación inicial para que tu coach conozca tus objetivos."}
           </p>
-
-          <div className="mt-7 grid grid-cols-2 gap-2.5 text-left">
-            <div className="rounded-[18px] bg-black/[0.045] p-4">
-              <UserRound className="h-5 w-5" strokeWidth={1.8} />
-              <p className="mt-3 text-sm font-semibold">Seguimiento personal</p>
-            </div>
-            <div className="rounded-[18px] bg-black/[0.045] p-4">
-              <ShieldCheck className="h-5 w-5" strokeWidth={1.8} />
-              <p className="mt-3 text-sm font-semibold">Acceso privado</p>
-            </div>
-          </div>
 
           {transferRequired ? (
             <div className="mt-6 rounded-[20px] border border-amber-300 bg-amber-50 p-4 text-left">

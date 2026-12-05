@@ -635,6 +635,8 @@ function WorkflowPreview({ questions, onClose }) {
 export default function CoachWorkflowSettings({ onBack, onNavigate }) {
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState("evaluation");
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -655,14 +657,14 @@ export default function CoachWorkflowSettings({ onBack, onNavigate }) {
     api
       .getCoachWorkflowSettings()
       .then((data) => active && setSettings(data))
-      .catch((error) =>
-        toast.error(error.message || "No se pudo cargar la configuración"),
-      )
+      .catch((error) => {
+        if (active) setLoadError(error.message || "Intenta cargar la configuración de nuevo.");
+      })
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadAttempt]);
 
   const enabledQuestions = useMemo(
     () =>
@@ -793,7 +795,7 @@ export default function CoachWorkflowSettings({ onBack, onNavigate }) {
     }
   };
 
-  if (loading || !settings)
+  if (loading)
     return (
       <OperationLoader
         active
@@ -802,6 +804,37 @@ export default function CoachWorkflowSettings({ onBack, onNavigate }) {
         title="Preparando evaluaciones"
       />
     );
+
+  if (!settings) {
+    return (
+      <section className="settings-shell mx-auto max-w-[760px] space-y-3 p-4">
+        <h1 className="text-lg font-semibold">Evaluaciones y seguimiento</h1>
+        <p role="alert" className="text-sm text-[color:var(--text-muted)]">
+          {loadError || "No se pudo cargar la configuración."}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="min-h-11 rounded-control border px-4"
+            onClick={() => (onBack ? onBack() : onNavigate?.("perfil"))}
+          >
+            Volver al perfil
+          </button>
+          <button
+            type="button"
+            className="min-h-11 rounded-control bg-[color:var(--text)] px-4 text-[color:var(--card)]"
+            onClick={() => {
+              setLoadError("");
+              setLoading(true);
+              setLoadAttempt((attempt) => attempt + 1);
+            }}
+          >
+            Reintentar
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   const checkInSummary =
     settings.followUp.checkIn.cadence === "weekly"

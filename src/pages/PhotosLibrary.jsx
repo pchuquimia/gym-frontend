@@ -928,6 +928,7 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
       queryClient.invalidateQueries({ queryKey: ["photo-summary"] }),
       queryClient.invalidateQueries({ queryKey: ["photos"] }),
       queryClient.invalidateQueries({ queryKey: ["profile-avatar"] }),
+      queryClient.invalidateQueries({ queryKey: ["dashboard-bootstrap", "core"] }),
     ]);
   };
 

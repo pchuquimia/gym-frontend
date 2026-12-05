@@ -93,12 +93,6 @@
   align-items: flex-start;
   padding: 22px;
 }
-.coach-home__hero-content > span {
-  font-size: 9px;
-  font-weight: 550;
-  letter-spacing: 0.09em;
-  color: rgb(255 255 255 / 75%);
-}
 .coach-home__hero-content h2 {
   max-width: 75%;
   margin-top: 10px;
@@ -112,16 +106,9 @@
   display: flex;
   width: 100%;
   align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
+  justify-content: flex-end;
   margin-top: auto;
   padding-top: 18px;
-}
-.coach-home__hero-content p {
-  max-width: 28ch;
-  font-size: 12px;
-  line-height: 1.5;
-  color: rgb(255 255 255 / 80%);
 }
 .coach-home__hero-content button {
   display: inline-flex;
@@ -439,10 +426,6 @@
   }
   .coach-home__hero-content {
     padding: 18px;
-  }
-  .coach-home__hero-content p {
-    max-width: 14ch;
-    font-size: 11px;
   }
   .coach-home__hero-content button {
     padding-inline: 10px;

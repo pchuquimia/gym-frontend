@@ -133,12 +133,23 @@ test("el menú móvil contiene el foco y lo devuelve al cerrar", async ({
   await expect(
     menu.getByRole("button", { name: "Cerrar menu principal" }),
   ).toBeFocused();
+  await expect.poll(async () => {
+    const { y, height } = await menu.boundingBox();
+    return Math.round(y + height);
+  }).toBe(page.viewportSize().height);
+  const bounds = await menu.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize().width + 1);
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+    await menu.screenshot({ path: testInfo.outputPath(`menu-mas-${theme}.png`), animations: "disabled" });
+  }
   await expect(more).toHaveCount(0);
-  await menu.getByRole("button", { name: "Cerrar sesion" }).focus();
+  await menu.getByRole("button", { name: "Cerrar sesión" }).focus();
   await page.keyboard.press("Tab");
   await expect(menu.getByRole("button").first()).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(menu.getByRole("button", { name: "Cerrar sesion" })).toBeFocused();
+  await expect(menu.getByRole("button", { name: "Cerrar sesión" })).toBeFocused();
 
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
@@ -151,11 +162,11 @@ test("el seguimiento refleja solo las tareas del coach y se actualiza al cambiar
   const snapshot = await openDashboard(page, [checkIn, photos]);
   const dashboard = page.getByRole("region", { name: "Tu plan del día" });
   const tracking = dashboard.getByRole("region", {
-    name: "Seguimiento de hoy",
+    name: "Bienestar y progreso",
   });
   await expect(tracking.getByRole("button")).toHaveCount(2);
   await expect(
-    tracking.getByText("A tu elección", { exact: true }),
+    tracking.getByText("Opcional", { exact: true }),
   ).toBeVisible();
   await expect(
     dashboard.getByRole("button", { name: /Peso|Medidas/ }),
@@ -178,11 +189,13 @@ test("el seguimiento refleja solo las tareas del coach y se actualiza al cambiar
     },
   ];
   await page.clock.fastForward(30_000);
+  await expect(tracking).toHaveCount(0);
+  snapshot.followUp.missions[0].dueToday = true;
+  await page.clock.fastForward(30_000);
   await expect(tracking.getByRole("button")).toHaveCount(1);
   await expect(
     tracking.getByRole("button", { name: /Medidas corporales/ }),
   ).toBeVisible();
-  await expect(tracking.getByText(/Próximo registro:/)).toBeVisible();
   await expect(
     tracking.locator('img[src="/images/daily-measurements-card.webp"]'),
   ).toBeVisible();
@@ -199,12 +212,14 @@ test("el seguimiento refleja solo las tareas del coach y se actualiza al cambiar
   ).toHaveCount(0);
 });
 
-test("distingue visualmente registros pendientes, programados y completados", async ({
+test("muestra registros pendientes y completados y oculta los de otra fecha", async ({
   page,
 }, testInfo) => {
+  if (testInfo.project.name.includes("mobile")) {
+    await page.setViewportSize({ width: 360, height: 800 });
+  }
   await openDashboard(page, [
     checkIn,
-    { ...photos, dueToday: false, nextDueDate: "2026-11-05" },
     {
       id: "weight",
       type: "weight",
@@ -213,53 +228,68 @@ test("distingue visualmente registros pendientes, programados y completados", as
       required: true,
       completed: true,
     },
+    { ...photos, dueToday: false, nextDueDate: "2026-11-05" },
   ]);
-  const tracking = page.getByRole("region", { name: "Seguimiento de hoy" });
+  const tracking = page.getByRole("region", { name: "Bienestar y progreso" });
   const pending = tracking.getByRole("button", {
     name: /Pendiente: Check-in de bienestar/,
   });
   const completed = tracking.getByRole("button", {
     name: /Completado: Peso de seguimiento/,
   });
-  const scheduled = tracking.getByRole("button", {
-    name: /Programado: Fotos de progreso/,
-  });
+  await expect(tracking.getByRole("button", { name: /Fotos de progreso/ })).toHaveCount(0);
   await expect(
     pending.getByText("Responder check-in", { exact: true }),
   ).toBeVisible();
   await expect(
-    completed.getByText("Editar peso", { exact: true }),
+    completed.getByText("70 kg registrados", { exact: true }),
   ).toBeVisible();
-  await expect(
-    scheduled.getByText("Subir fotos", { exact: true }),
-  ).toBeVisible();
+  await expect(completed).toHaveAccessibleName(/Editar peso/);
   await expect(tracking.getByRole("status")).toHaveText(
-    "1 de 3 registros guardados",
+    "1 registro guardado hoy",
   );
-  await expect(
-    tracking.getByText(/^(Pendiente|Completado|Programado)$/),
-  ).toHaveCount(0);
-  await expect(completed.locator(".daily-quick-action__receipt")).toBeVisible();
-  await expect(pending.locator(".daily-quick-action__receipt")).toHaveCount(0);
+  await expect(completed.getByText("Completado", { exact: true })).toBeVisible();
+  await expect(pending.getByText("Completado", { exact: true })).toHaveCount(0);
+  await expect(completed).toHaveClass(/daily-tracking-row is-completed/);
+  await expect(pending).toHaveClass(/daily-tracking-row is-pending/);
+  await expect(completed.locator(".daily-tracking-row__check")).toBeVisible();
+  await expect(pending.locator(".daily-tracking-row__check")).toHaveCount(0);
+  for (const row of [pending, completed]) {
+    const photo = row.locator(".daily-tracking-row__photo img");
+    await expect(photo).toBeVisible();
+    const photoBounds = await photo.boundingBox();
+    const dimensions = await row.boundingBox();
+    expect(photoBounds.width).toBeGreaterThan(100);
+    expect(photoBounds.width).toBeLessThan(dimensions.width * 0.45);
+    expect(photoBounds.height).toBeCloseTo(dimensions.height - 2);
+  }
+  for (const card of [pending, completed]) {
+    const photo = card.locator("img");
+    await expect(photo).toBeVisible();
+    await expect
+      .poll(() =>
+        photo.evaluate(
+          (element) => element.complete && element.naturalWidth > 0,
+        ),
+      )
+      .toBe(true);
+  }
+  const reminder = page.getByRole("button", { name: "1 registro pendiente hoy" });
+  await expect(reminder).toBeVisible();
   for (const theme of ["light", "dark"]) {
     await page.evaluate(
       (dark) => document.documentElement.classList.toggle("dark", dark),
       theme === "dark",
     );
+    await reminder.screenshot({
+      path: testInfo.outputPath(`tracking-reminder-${theme}.png`),
+      animations: "disabled",
+    });
     await tracking.screenshot({
       path: testInfo.outputPath(`tracking-states-${theme}.png`),
       animations: "disabled",
     });
-    for (const card of [pending, completed, scheduled]) {
-      const image = card.locator("img");
-      await expect(image).toBeVisible();
-      await expect
-        .poll(() =>
-          image.evaluate(
-            (element) => element.complete && element.naturalWidth > 0,
-          ),
-        )
-        .toBe(true);
+    for (const card of [pending, completed]) {
       const dimensions = await card.boundingBox();
       expect(dimensions.width).toBeGreaterThan(120);
       expect(dimensions.width).toBeGreaterThan(dimensions.height * 2);
@@ -278,7 +308,7 @@ for (const completed of [false, true]) {
   }) => {
     await openDashboard(page, [{ ...photos, completed }]);
     await page
-      .getByRole("region", { name: "Seguimiento de hoy" })
+      .getByRole("region", { name: "Bienestar y progreso" })
       .getByRole("button", { name: completed ? /Ver fotos/ : /Subir fotos/ })
       .click();
     if (completed) {
@@ -318,7 +348,7 @@ test("editar medidas recupera los valores guardados y conserva los campos pedido
     },
   ];
   await page
-    .getByRole("region", { name: "Seguimiento de hoy" })
+    .getByRole("region", { name: "Bienestar y progreso" })
     .getByRole("button", { name: /Editar medidas/ })
     .click();
   await expect(page.getByRole("spinbutton", { name: /Cintura/ })).toHaveValue(
@@ -330,53 +360,12 @@ test("editar medidas recupera los valores guardados y conserva los campos pedido
   await expect(page.getByRole("spinbutton", { name: /Pecho/ })).toHaveCount(0);
 });
 
-test("el agua solo aparece como registro opcional cuando el atleta la activa", async ({
-  page,
-}) => {
+test("el dashboard conserva las tareas del coach y oculta los registros opcionales", async ({ page }) => {
   await openDashboard(page, [checkIn]);
   const dashboard = page.getByRole("region", { name: "Tu plan del día" });
-  const assigned = dashboard.getByRole("region", {
-    name: "Seguimiento de hoy",
-  });
-  const optional = dashboard.getByRole("region", {
-    name: "Registros opcionales",
-  });
-  await expect(
-    assigned.getByRole("heading", { name: "Registros asignados" }),
-  ).toBeVisible();
-  await expect(
-    dashboard.getByRole("button", { name: /Hidratación/ }),
-  ).toHaveCount(0);
-  await optional.getByText("Elegir registros opcionales").click();
-  await optional
-    .getByRole("checkbox", { name: "Mostrar registro de agua" })
-    .click();
-  await expect(
-    optional.getByRole("checkbox", { name: "Mostrar registro de agua" }),
-  ).toBeChecked();
-  await expect(
-    optional.getByRole("button", { name: /Hidratación/ }),
-  ).toBeVisible();
-  await expect(
-    assigned.getByRole("button", { name: /Hidratación/ }),
-  ).toHaveCount(0);
-  await page.reload();
-  await expect(
-    optional.getByRole("button", { name: /Hidratación/ }),
-  ).toBeVisible();
-  await optional.getByText("Elegir registros opcionales").click();
-  await optional
-    .getByRole("checkbox", { name: "Mostrar registro de agua" })
-    .click();
-  await expect(
-    optional.getByRole("checkbox", { name: "Mostrar registro de agua" }),
-  ).not.toBeChecked();
-  await expect(
-    optional.getByRole("button", { name: /Hidratación/ }),
-  ).toHaveCount(0);
-  await expect(
-    assigned.getByRole("button", { name: /Check-in de bienestar/ }),
-  ).toBeVisible();
+  await expect(dashboard.getByRole("button", { name: /Check-in de bienestar/ })).toBeVisible();
+  await expect(dashboard.getByRole("region", { name: "Registros opcionales" })).toHaveCount(0);
+  await expect(dashboard.getByRole("button", { name: /Hidratación/ })).toHaveCount(0);
 });
 
 test("un atleta gratuito puede abrir el check-in que le asignó su coach", async ({
@@ -384,7 +373,7 @@ test("un atleta gratuito puede abrir el check-in que le asignó su coach", async
 }) => {
   await openDashboard(page, [checkIn]);
   await page
-    .getByRole("region", { name: "Seguimiento de hoy" })
+    .getByRole("region", { name: "Bienestar y progreso" })
     .getByRole("button", { name: /Check-in de bienestar/ })
     .click();
   await expect(
@@ -400,7 +389,46 @@ test("un atleta gratuito puede abrir el check-in que le asignó su coach", async
     .click();
   await expect(
     page
-      .getByRole("region", { name: "Seguimiento de hoy" })
+      .getByRole("region", { name: "Bienestar y progreso" })
       .getByRole("button", { name: /Completado: Check-in de bienestar/ }),
   ).toBeVisible();
+});
+
+test("el peso completado desaparece a medianoche y vuelve en su próxima fecha", async ({ page }) => {
+  const weight = {
+    id: "weight",
+    type: "weight",
+    title: "Peso de seguimiento",
+    required: true,
+    completed: true,
+    dueToday: true,
+  };
+  const snapshot = await openDashboard(page, [weight]);
+  const card = page.getByRole("button", { name: /Peso de seguimiento/ });
+  await expect(card).toHaveAccessibleName(/Completado/);
+
+  const advanceToNextDay = async () => {
+    const { delay, date } = await page.evaluate(() => {
+      const now = new Date();
+      const next = new Date();
+      next.setHours(24, 0, 0, 0);
+      return {
+        delay: next.getTime() - now.getTime() + 1000,
+        date: new Date(next.getTime() - next.getTimezoneOffset() * 60_000).toISOString().slice(0, 10),
+      };
+    });
+    const request = page.waitForRequest((entry) => {
+      const url = new URL(entry.url());
+      return url.pathname === "/api/dashboard/bootstrap/core" && url.searchParams.get("today") === date;
+    });
+    await page.clock.fastForward(delay);
+    await request;
+  };
+
+  snapshot.followUp.missions = [{ ...weight, completed: false, dueToday: false }];
+  await advanceToNextDay();
+  await expect(card).toHaveCount(0);
+  snapshot.followUp.missions = [{ ...weight, completed: false, dueToday: true }];
+  await advanceToNextDay();
+  await expect(card).toHaveAccessibleName(/Pendiente/);
 });

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import {
   LOAD_LABELS,
@@ -28,6 +28,7 @@ export default function ProgressFilters({
   onReset,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [draft, setDraft] = useState(filters);
   const exercises = [
     ...new Map(
       sessions
@@ -39,7 +40,6 @@ export default function ProgressFilters({
     ...new Set(sessions.flatMap((s) => s.exercises.map((e) => e.stats.muscle))),
   ].sort();
   const active = [
-    filters.plan,
     filters.exercise,
     filters.muscle,
     filters.load,
@@ -80,7 +80,10 @@ export default function ProgressFilters({
       </label>
       <button
         className="progress-filter-button"
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          setDraft(filters);
+          dialog.current?.showModal();
+        }}
       >
         <SlidersHorizontal size={16} aria-hidden="true" /> Filtros
         {active ? ` (${active})` : ""}
@@ -110,25 +113,25 @@ export default function ProgressFilters({
             Desde
             <input
               type="date"
-              value={filters.from}
-              max={filters.to}
-              onChange={(e) => e.target.value && set("from", e.target.value)}
+              value={draft.from}
+              max={draft.to}
+              onChange={(e) => e.target.value && setDraft({ ...draft, from: e.target.value })}
             />
           </label>
           <label>
             Hasta
             <input
               type="date"
-              value={filters.to}
-              min={filters.from}
-              onChange={(e) => e.target.value && set("to", e.target.value)}
+              value={draft.to}
+              min={draft.from}
+              onChange={(e) => e.target.value && setDraft({ ...draft, to: e.target.value })}
             />
           </label>
           <label>
             Grupo muscular
             <select
-              value={filters.muscle}
-              onChange={(e) => set("muscle", e.target.value)}
+              value={draft.muscle}
+              onChange={(e) => setDraft({ ...draft, muscle: e.target.value })}
             >
               <option value="">Todos los grupos</option>
               {muscles.map((m) => (
@@ -139,8 +142,8 @@ export default function ProgressFilters({
           <label>
             Ejercicio
             <select
-              value={filters.exercise}
-              onChange={(e) => set("exercise", e.target.value)}
+              value={draft.exercise}
+              onChange={(e) => setDraft({ ...draft, exercise: e.target.value })}
             >
               <option value="">Todos los ejercicios</option>
               {exercises.map(([id, name]) => (
@@ -153,8 +156,8 @@ export default function ProgressFilters({
           <label>
             Tipo de carga
             <select
-              value={filters.load}
-              onChange={(e) => set("load", e.target.value)}
+              value={draft.load}
+              onChange={(e) => setDraft({ ...draft, load: e.target.value })}
             >
               <option value="">Todos los tipos</option>
               {Object.entries(LOAD_LABELS).map(([key, label]) => (
@@ -166,7 +169,10 @@ export default function ProgressFilters({
           </label>
           <button
             className="progress-primary"
-            onClick={() => dialog.current?.close()}
+            onClick={() => {
+              onChange(draft);
+              dialog.current?.close();
+            }}
           >
             Ver resultados
           </button>

@@ -327,9 +327,9 @@ export function recordsInSelection(
   sessions: SessionRow[],
 ) {
   const selected = new Set(
-    sessions.flatMap((s) => s.exercises.map((e) => `${s._id}:${e.exerciseId}`)),
+    sessions.flatMap((s) => s.exercises.map((e) => `${s._id}:${performanceKey(s, e)}`)),
   );
-  return records.filter((r) => selected.has(`${r.sessionId}:${r.exerciseId}`));
+  return records.filter((r) => selected.has(`${r.sessionId}:${r.key}`));
 }
 export function planning(
   plan: Plan | undefined,

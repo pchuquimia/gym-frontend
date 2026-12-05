@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useState,
 } from "react";
 import { api } from "../services/api";
 import {
@@ -50,7 +51,27 @@ export function DashboardBootstrapProvider({
   ownerId = "",
 }) {
   const { user } = useAuth();
-  const today = localTodayKey();
+  const [today, setToday] = useState(localTodayKey);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let timeout;
+    const refreshDay = () => {
+      setToday(localTodayKey());
+      window.clearTimeout(timeout);
+      const now = new Date();
+      const midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      timeout = window.setTimeout(refreshDay, midnight.getTime() - now.getTime());
+    };
+    refreshDay();
+    window.addEventListener("focus", refreshDay);
+    document.addEventListener("visibilitychange", refreshDay);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener("focus", refreshDay);
+      document.removeEventListener("visibilitychange", refreshDay);
+    };
+  }, [enabled]);
   const snapshotKey = useMemo(
     () =>
       getDashboardSnapshotKey({

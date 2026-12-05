@@ -188,6 +188,15 @@ for (const theme of ["light", "dark"]) {
     await expect(
       page.getByRole("region", { name: "Lo más importante" }),
     ).toBeVisible();
+    const summary = page.locator(".progress-summary-card--sessions");
+    const comparisonColors = await summary.evaluate((card) => ({
+      card: getComputedStyle(card).backgroundColor,
+      bars: [...card.querySelectorAll(".progress-comparison-bars i")].map(
+        (bar) => getComputedStyle(bar).backgroundColor,
+      ),
+    }));
+    expect(comparisonColors.bars).toHaveLength(2);
+    expect(comparisonColors.bars).not.toContain(comparisonColors.card);
     await page.screenshot({
       path: testInfo.outputPath(`progress-${theme}-overview.png`),
     });
@@ -196,8 +205,10 @@ for (const theme of ["light", "dark"]) {
       name: "Planificación",
       exact: true,
     });
+    await expect(page.getByText("Cumplimiento", { exact: true })).toHaveCount(0);
     await plan.selectOption("current");
     await expect(plan).toHaveValue("current");
+    await expect(page.getByText("Cumplimiento", { exact: true })).toBeVisible();
     await expect(
       page
         .getByRole("region", { name: "Lo más importante" })
@@ -212,6 +223,11 @@ for (const theme of ["light", "dark"]) {
     await page.getByRole("button", { name: /^Filtros/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
+    await dialog.getByLabel("Grupo muscular").selectOption("Pecho");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".progress-date-context")).not.toContainText("Vista filtrada");
+    await page.getByRole("button", { name: "Filtros", exact: true }).click();
+    await expect(dialog.getByLabel("Grupo muscular")).toHaveValue("");
     await dialog.getByLabel("Grupo muscular").selectOption("Pecho");
     await dialog.getByRole("button", { name: "Ver resultados" }).click();
     await expect(
@@ -252,6 +268,8 @@ for (const theme of ["light", "dark"]) {
       path: testInfo.outputPath(`progress-${theme}-full.png`),
       fullPage: true,
     });
+    await page.getByRole("button", { name: "Todo", exact: true }).click();
+    await expect(summary.locator(".progress-comparison-bars")).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }

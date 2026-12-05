@@ -915,13 +915,12 @@
 }
 .progress-comparison-bars i {
   display: block;
-  min-width: 4px;
   height: 7px;
   border-radius: 99px;
-  background: var(--accent);
+  background: currentColor;
 }
 .progress-comparison-bars div:last-child i {
-  opacity: 0.38;
+  opacity: 0.55;
 }
 .progress-ring-row {
   display: flex;

@@ -50,9 +50,8 @@ export const markExerciseStartedInPlace = (
   if (currentIndex < 0) return safeExercises;
 
   const current = safeExercises[currentIndex];
-  const nextStartedOrder =
-    Number(current.startedOrder) ||
-    safeExercises.reduce(
+  if (Number(current.startedOrder) > 0) return safeExercises;
+  const nextStartedOrder = safeExercises.reduce(
       (maximum, exercise) =>
         Math.max(
           maximum,

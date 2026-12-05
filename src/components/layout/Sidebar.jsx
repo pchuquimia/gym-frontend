@@ -43,11 +43,11 @@ const mobileLabels = {
   registrar: "Entrenar",
   rutinas: "Rutinas",
   library: "Ejercicios",
-  ejercicio_analitica: "Analitica",
+  ejercicio_analitica: "Analítica",
   resumen_sesion: "Resumen Diario",
   data_intelligence: "Datos",
   pesajes: "Pesajes",
-  check_in: "Estado",
+  check_in: "Check-in",
   admin_sesiones: "Historial",
   fotos: "Fotos",
   perfil: "Perfil",
@@ -80,7 +80,7 @@ const mobileGroups = [
     ids: ["admin_sesiones", "fotos"],
   },
   {
-    title: "Suscripcion",
+    title: "Suscripción",
     detail: "Plan y beneficios",
     ids: ["planes"],
   },
@@ -90,7 +90,7 @@ const mobileGroups = [
     ids: ["trainer", "coach_athletes", "coach_messages"],
   },
   {
-    title: "Administracion",
+    title: "Administración",
     detail: "Accesos exclusivos",
     ids: ["coach_admin", "editor_historial", "imagenes_ejercicios"],
   },
@@ -118,7 +118,7 @@ const coachMobileGroups = [
     ],
   },
   {
-    title: "Suscripcion",
+    title: "Suscripción",
     detail: "Plan y beneficios",
     ids: ["planes"],
   },
@@ -147,7 +147,7 @@ const managedClientMobileGroups = [
     ids: ["admin_sesiones", "fotos"],
   },
   {
-    title: "Suscripcion",
+    title: "Suscripción",
     detail: "Plan y beneficios",
     ids: ["planes"],
   },
@@ -205,7 +205,7 @@ function Sidebar({
       mobileNavOrder.map((id, index) => [id, index]),
     );
     const availableItems = visibleItems
-      .filter((item) => canSeeItem(item, user?.role))
+      .filter((item) => item.id !== "perfil" && canSeeItem(item, user?.role))
       .sort(
         (left, right) =>
           (mobileOrderById.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
@@ -222,7 +222,7 @@ function Sidebar({
       ? [
           ...visibleMobileGroups,
           {
-            title: "Mas",
+            title: "Más herramientas",
             detail: "Otras herramientas",
             ids: ungroupedItems.map((item) => item.id),
           },
@@ -230,60 +230,60 @@ function Sidebar({
       : visibleMobileGroups;
 
     return (
-      <aside className="flex h-dvh w-full flex-col overflow-hidden bg-transparent px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4 text-[color:var(--drawer-text)]">
-        <div className="mb-3 flex min-h-12 items-center gap-2 border-b border-[color:var(--drawer-border)] pb-3">
-          <button
-            type="button"
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[0.7rem] p-1 text-left transition-colors hover:bg-[color:var(--drawer-surface)]"
-            onClick={() => onNavigate?.("perfil")}
-          >
-            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full border border-[color:var(--drawer-border)] bg-[color:var(--drawer-surface-hover)]">
-              <ProfileAvatar
-                photoId={avatarPhotoId}
-                avatarId={profile?.avatarId || user?.profile?.avatarId}
-                gender={profile?.gender || user?.profile?.gender}
-                name={user?.name}
-                className="h-full w-full"
-                fallbackClassName="bg-[color:var(--drawer-surface-hover)] text-xs font-bold text-[color:var(--drawer-text)]"
-              />
-              <span className="absolute -bottom-0.5 -right-0.5 grid h-3.5 w-3.5 place-items-center rounded-full border border-[color:var(--drawer-bg)] bg-[color:var(--drawer-accent)] text-[color:var(--drawer-accent-contrast)]">
-                <Check className="h-2 w-2 stroke-[4]" />
-              </span>
-            </div>
-            <div className="min-w-0">
-              <p className="truncate font-sans text-[13px] font-semibold leading-tight text-[color:var(--drawer-text)]">
-                {user?.name || "Usuario"}
-              </p>
-              <p className="mt-1 truncate font-sans text-[10px] font-medium uppercase tracking-[0.06em] text-[color:var(--drawer-subtle)]">
-                Ver perfil · {mobileRoleLabel}
-              </p>
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            data-dialog-autofocus
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-[0.7rem] border border-[color:var(--drawer-border)] bg-[color:var(--drawer-surface)] text-[color:var(--drawer-muted)] transition-[transform,border-color,color,background-color] hover:bg-[color:var(--drawer-surface-hover)] hover:text-[color:var(--drawer-text)] active:scale-95"
-            aria-label="Cerrar menu principal"
-            title="Cerrar menu principal"
-          >
-            <X className="h-[18px] w-[18px]" strokeWidth={1.8} />
-          </button>
+      <aside className="flex min-h-0 w-full flex-col overflow-hidden bg-transparent text-[color:var(--drawer-text)]">
+        <div className="shrink-0 border-b border-[color:var(--drawer-border)] px-4 pb-3 pt-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[0.7rem] p-1 text-left transition-colors hover:bg-[color:var(--drawer-surface)]"
+              onClick={() => onNavigate?.("perfil")}
+              aria-current={activePage === "perfil" ? "page" : undefined}
+            >
+              <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-[color:var(--drawer-border)] bg-[color:var(--drawer-surface-hover)]">
+                <ProfileAvatar
+                  photoId={avatarPhotoId}
+                  avatarId={profile?.avatarId || user?.profile?.avatarId}
+                  gender={profile?.gender || user?.profile?.gender}
+                  name={user?.name}
+                  className="h-full w-full"
+                  fallbackClassName="bg-[color:var(--drawer-surface-hover)] text-xs font-bold text-[color:var(--drawer-text)]"
+                />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate font-sans text-sm font-semibold leading-tight text-[color:var(--drawer-text)]">
+                  {user?.name || "Usuario"}
+                </p>
+                <p className="mt-1 truncate font-sans text-xs font-medium text-[color:var(--drawer-subtle)]">
+                  Ver perfil · {mobileRoleLabel}
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              data-dialog-autofocus
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-[color:var(--drawer-surface)] text-[color:var(--drawer-muted)] transition-[transform,border-color,color,background-color] hover:bg-[color:var(--drawer-surface-hover)] hover:text-[color:var(--drawer-text)] active:scale-95"
+              aria-label="Cerrar menu principal"
+              title="Cerrar menu principal"
+            >
+              <X className="h-[18px] w-[18px]" strokeWidth={1.8} />
+            </button>
+          </div>
         </div>
 
-        <nav className="premium-drawer-nav min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
-          <div className="space-y-3 pb-3">
+        <nav aria-label="Destinos del menú" className="premium-drawer-nav min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+          <div className="space-y-4">
             {drawerGroups.map((group) => {
               const groupItems = group.ids.map(getMobileItem).filter(Boolean);
               if (!groupItems.length) return null;
               return (
                 <div key={group.title}>
-                  <div className="mb-1 px-2">
-                    <p className="font-sans text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--drawer-subtle)]">
+                  <div className="mb-1.5 px-1">
+                    <p className="font-sans text-xs font-semibold text-[color:var(--drawer-subtle)]">
                       {group.title}
                     </p>
                   </div>
-                  <div className="space-y-0.5">
+                  <div className="grid grid-cols-2 gap-1.5">
                     {groupItems.map((item) => {
                       const Icon = item.icon;
                       const isActive = activePage === item.id;
@@ -293,10 +293,10 @@ function Sidebar({
                           type="button"
                           onClick={() => onNavigate?.(item.id)}
                           aria-current={isActive ? "page" : undefined}
-                          className={`group relative flex h-10 w-full items-center gap-2.5 overflow-hidden rounded-[0.65rem] border px-2.5 text-left transition-[transform,border-color,background-color,color,box-shadow] active:scale-[0.985] ${
+                          className={`group relative flex min-h-12 min-w-0 items-center gap-2 rounded-control border px-2 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--drawer-text)] ${
                             isActive
                               ? "border-[color:var(--drawer-active-border)] bg-[color:var(--drawer-active)] text-[color:var(--drawer-active-text)] shadow-soft"
-                              : "border-transparent text-[color:var(--drawer-muted)] hover:bg-[color:var(--drawer-surface)] hover:text-[color:var(--drawer-text)]"
+                              : "border-transparent bg-[color:var(--drawer-surface)] text-[color:var(--drawer-text)] hover:bg-[color:var(--drawer-surface-hover)]"
                           }`}
                         >
                           <span
@@ -312,7 +312,7 @@ function Sidebar({
                             />
                           </span>
                           <span
-                            className={`min-w-0 flex-1 truncate font-sans text-[13px] ${
+                            className={`min-w-0 flex-1 break-words font-sans text-[13px] leading-tight ${
                               isActive ? "font-semibold" : "font-medium"
                             }`}
                           >
@@ -329,15 +329,15 @@ function Sidebar({
           </div>
         </nav>
 
-        <div className="mt-4 flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 border-t border-[color:var(--drawer-border)] px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <ThemeToggle />
           <button
             type="button"
-            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[0.7rem] border border-[color:var(--drawer-border)] bg-transparent font-sans text-[11px] font-semibold uppercase tracking-[0.06em] text-[color:var(--drawer-muted)] transition-colors hover:border-[#c85a52]/40 hover:bg-[#c85a52]/10 hover:text-[#b94840]"
+            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[0.7rem] border border-[color:var(--drawer-border)] bg-transparent font-sans text-xs font-semibold text-[color:var(--drawer-muted)] transition-colors hover:border-[#c85a52]/40 hover:bg-[#c85a52]/10 hover:text-[#b94840]"
             onClick={handleLogout}
           >
             <LogOut className="h-4 w-4" />
-            <span>Cerrar sesion</span>
+            <span>Cerrar sesión</span>
           </button>
         </div>
       </aside>

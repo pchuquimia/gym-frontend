@@ -85,7 +85,7 @@ async function setup(page, initialPage, fixtures = {}) {
     else if (path === "/api/trainings" && fixtures.overview)
       body = fixtures.overview.recentTrainings;
     else if (path === "/api/check-ins" && fixtures.overview)
-      body = fixtures.overview.followUpRecords.checkIns;
+      body = { checkIns: fixtures.overview.followUpRecords.checkIns };
     else if (path === "/api/coach/notifications/read") {
       notifications = notifications.map((item) => ({
         ...item,
@@ -1122,6 +1122,22 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
       });
     }
   }
+  const history = profile.locator(".athlete-history");
+  const rejectHistoryRequest = (route) => route.fulfill({ status: 503, json: { message: "Servicio no disponible" } });
+  await page.route("**/api/trainings?**", rejectHistoryRequest);
+  await tabs.getByRole("tab", { name: "Resumen" }).click();
+  await tabs.getByRole("tab", { name: "Historial" }).click();
+  await expect(history.getByRole("alert")).toHaveText("No se pudieron cargar los entrenamientos.");
+  await expect(history).toContainText("1 check-ins registrados");
+  await page.unroute("**/api/trainings?**", rejectHistoryRequest);
+
+  await page.route("**/api/check-ins?**", rejectHistoryRequest);
+  await history.getByRole("button", { name: "Reintentar" }).click();
+  await expect(history.getByRole("alert")).toHaveText("No se pudieron cargar los check-ins.");
+  await expect(history).toContainText("Torso A");
+  await page.unroute("**/api/check-ins?**", rejectHistoryRequest);
+  await history.getByRole("button", { name: "Reintentar" }).click();
+  await expect(history).toContainText("1 check-ins registrados");
   await tabs.getByRole("tab", { name: "Resumen", exact: true }).click();
   await profile
     .getByRole("button", { name: "Ver alimentación del alumno" })

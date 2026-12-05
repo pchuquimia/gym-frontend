@@ -1,10 +1,10 @@
+import { useRef } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
   Check,
   ChevronRight,
   Clock3,
-  Plus,
 } from "lucide-react";
 import WorkoutSeriesCard from "./WorkoutMuscleChart";
 import DashboardPlanTrend from "./DashboardPlanTrend";
@@ -16,12 +16,11 @@ import "./daily-workspace.css";
 
 const WEEKDAY_LABELS = ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"];
 const DAILY_CARD_IMAGES = Object.freeze({
-  checkIn: "/images/daily-checkin-card.webp",
+  check_in: "/images/daily-checkin-card.webp",
   completed: "/images/dashboard-workout-completed-color.jpg",
   finalAssessment: "/images/daily-final-assessment-card.webp",
   hydration: "/images/daily-hydration-card.webp",
   measurements: "/images/daily-measurements-card.webp",
-  check_in: "/images/daily-checkin-card.webp",
   final_evaluation: "/images/daily-final-assessment-card.webp",
   photos: "/images/daily-progress-photos-card.webp",
   plan: "/images/daily-planning-card.webp",
@@ -133,7 +132,7 @@ function ManagedOnboarding({
       ? `${planning?.name || "Tu nueva planificación"} comenzará${planning?.startDate ? ` el ${new Date(planning.startDate).toLocaleDateString("es-BO", { day: "numeric", month: "long", timeZone: "UTC" })}` : " pronto"}.`
       : `${coach?.name || "Tu coach"} ya recibió tu evaluación y está definiendo tus entrenamientos.`;
   const thumbnail = pending
-    ? DAILY_CARD_IMAGES.checkIn
+    ? DAILY_CARD_IMAGES.check_in
     : scheduled
       ? DAILY_CARD_IMAGES.ready
       : DAILY_CARD_IMAGES.plan;
@@ -246,27 +245,6 @@ function WorkoutMission({ task, onOpen, readOnly }) {
   );
 }
 
-const QUICK_REGISTRATION_DEFAULTS = Object.freeze([
-  {
-    id: "quick-weight",
-    type: "weight",
-    title: "Peso",
-    subtitle: "Registrar peso",
-  },
-  {
-    id: "quick-photos",
-    type: "photos",
-    title: "Fotos",
-    subtitle: "Añadir progreso",
-  },
-  {
-    id: "quick-measurements",
-    type: "measurements",
-    title: "Medidas",
-    subtitle: "Actualizar medidas",
-  },
-]);
-
 const TRACKING_ACTIONS = {
   weight: { create: "Registrar peso", saved: "Editar peso" },
   photos: { create: "Subir fotos", saved: "Ver fotos" },
@@ -278,78 +256,59 @@ const TRACKING_ACTIONS = {
   },
 };
 
-function QuickRegistration({ task, onOpen, readOnly, assigned = false }) {
+const trackingState = (task) => {
+  if (task.completed) return "completed";
+  if (task.dueToday === false) return "scheduled";
+  return task.required || task.personal ? "pending" : "optional";
+};
+
+const trackingStateLabels = {
+  completed: "Completado",
+  scheduled: "Programado",
+  pending: "Pendiente",
+  optional: "Opcional",
+};
+
+function TrackingRegistration({ task, onOpen, readOnly }) {
   const image = DAILY_CARD_IMAGES[task.type] || DAILY_CARD_IMAGES.measurements;
-  const state = task.completed
-    ? "completed"
-    : task.dueToday === false
-      ? "scheduled"
-      : "pending";
-  const stateLabel = {
-    completed: "Completado",
-    scheduled: "Programado",
-    pending: "Pendiente",
-  }[state];
+  const state = trackingState(task);
+  const stateLabel = trackingStateLabels[state];
   const action =
     TRACKING_ACTIONS[task.type]?.[task.completed ? "saved" : "create"] ||
     "Abrir formulario";
-  const scheduledDate =
-    task.dueToday === false && task.nextDueDate
-      ? new Intl.DateTimeFormat("es-BO", {
-          day: "numeric",
-          month: "short",
-          timeZone: "UTC",
-        }).format(new Date(`${task.nextDueDate}T12:00:00Z`))
-      : "";
-
+  const accessibleLabel = `${stateLabel}: ${task.title}${task.subtitle ? `: ${task.subtitle}` : ""}. ${action}`;
+  const detail = task.completed ? task.subtitle || "Guardado" : action;
   return (
     <button
       type="button"
       onClick={onOpen}
       disabled={readOnly}
-      className={`daily-quick-action ${assigned ? `is-assigned is-${state}` : ""} ${task.completed ? "is-complete" : ""}`}
-      aria-label={`${assigned ? `${stateLabel}: ` : ""}${task.title}${task.subtitle ? `: ${task.subtitle}` : ""}${assigned ? `. ${action}` : ""}`}
-      title={assigned ? action : task.subtitle}
+      className={`daily-tracking-row is-${state}`}
+      aria-label={accessibleLabel}
     >
-      <img
-        className="daily-quick-action__photo"
-        src={image}
-        alt=""
-        width={512}
-        height={512}
-        loading="eager"
-      />
-      {assigned && task.completed ? (
-        <span className="daily-quick-action__receipt" aria-hidden="true">
-          <Check size={18} strokeWidth={1.8} />
-        </span>
-      ) : null}
-      <span className="daily-quick-action__copy">
-        {!assigned ? (
-          <span className="daily-quick-action__add" aria-hidden="true">
-            {task.completed ? <Check size={16} /> : <Plus size={16} />}
-          </span>
-        ) : null}
-        <span>
-          {task.type === "hydration" ? "Agua" : task.title}
-          {assigned ? (
-            <small>
-              {task.completed
-                ? task.subtitle
-                : scheduledDate
-                  ? `Próximo registro: ${scheduledDate}`
-                  : task.subtitle}
-            </small>
-          ) : null}
-          {assigned && !task.required ? <small>A tu elección</small> : null}
-        </span>
+      <span className="daily-tracking-row__photo">
+        <img src={image} alt="" />
       </span>
-      {assigned ? (
-        <span className="daily-quick-action__footer">
-          <span>{action}</span>
-          <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
-        </span>
-      ) : null}
+      <span className="daily-tracking-row__copy">
+        <strong>{task.title}</strong>
+        {task.completed && (
+          <span className="daily-tracking-row__completion">
+            <Check className="daily-tracking-row__check" size={13} strokeWidth={2.5} aria-hidden="true" />
+            Completado
+          </span>
+        )}
+        <small>
+          <span>
+            {detail}
+            {!task.completed && !task.required && !task.personal && <> · <span>Opcional</span></>}
+          </span>
+        </small>
+      </span>
+      <ChevronRight
+        className="daily-tracking-row__arrow"
+        size={16}
+        aria-hidden="true"
+      />
     </button>
   );
 }
@@ -476,10 +435,6 @@ export default function MobileDailyPlan({
   activePlanContext = null,
   planTrend = null,
   workoutTask,
-  hydrationTask = null,
-  hydrationTrackingEnabled = false,
-  savingOptionalRecords = false,
-  onSetHydrationTracking,
   trackingMissions = [],
   workoutSeries = [],
   readOnly = false,
@@ -490,7 +445,6 @@ export default function MobileDailyPlan({
   onCreateRoutine,
   onOpenLibrary,
   onOpenWorkout,
-  onOpenHydration,
   onOpenWeighIn,
   onOpenTrackingMission,
   onOpenMuscleDetails,
@@ -503,30 +457,20 @@ export default function MobileDailyPlan({
   const isManagedAthlete = Boolean(
     journeyStage || (user?.role === "Cliente" && user?.assignedTrainerId),
   );
-  const dailyTracking = isManagedAthlete
+  const assignedTracking = isManagedAthlete
     ? trackingMissions
-    : trackingMissions.filter((task) => task.required);
-  const dailyTrackingTypes = new Set(dailyTracking.map((task) => task.type));
-  const completedTracking = dailyTracking.filter(
-    (task) => task.completed,
+    : trackingMissions.filter((task) => task.required || task.personal);
+  const dailyTracking = assignedTracking.filter((task) => trackingState(task) !== "scheduled");
+  const trackingHeadingRef = useRef(null);
+  const pendingTrackingCount = dailyTracking.filter(
+    (task) => trackingState(task) === "pending",
   ).length;
-  const trackingByType = new Map(
-    trackingMissions.map((task) => [task.type, task]),
-  );
-  const quickRegistrations = [
-    ...(isManagedAthlete ? [] : QUICK_REGISTRATION_DEFAULTS).map(
-      (fallback) => ({
-        ...fallback,
-        ...trackingByType.get(fallback.type),
-        required: false,
-      }),
-    ),
-    hydrationTask && hydrationTrackingEnabled
-      ? { ...hydrationTask, id: "quick-hydration", type: "hydration" }
-      : null,
-  ].filter(
-    (task) => task && !task.completed && !dailyTrackingTypes.has(task.type),
-  );
+  const pendingTrackingLabel = pendingTrackingCount === 1
+    ? "1 registro pendiente hoy"
+    : `${pendingTrackingCount} registros pendientes hoy`;
+  const completedTracking = dailyTracking.filter(
+    (task) => trackingState(task) === "completed",
+  ).length;
   const isDailyWorkspace =
     !starterStage && (!journeyStage || journeyStage === "plan_assigned");
   const openTracking = (type) => {
@@ -561,6 +505,23 @@ export default function MobileDailyPlan({
         </div>
       ) : null}
 
+      {isDailyWorkspace && pendingTrackingCount > 0 && (
+        <div role="status" className="daily-tracking-reminder">
+          <button
+            type="button"
+            className="daily-tracking-reminder__button"
+            onClick={() => {
+              trackingHeadingRef.current?.focus({ preventScroll: true });
+              trackingHeadingRef.current?.scrollIntoView?.({ block: "center" });
+            }}
+          >
+            <span className="daily-tracking-reminder__dot" aria-hidden="true" />
+            <span>{pendingTrackingLabel}</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {starterStage ? (
         <StarterExperience
           stage={starterStage}
@@ -594,36 +555,6 @@ export default function MobileDailyPlan({
               readOnly={readOnly}
             />
             {nutritionContent}
-            {dailyTracking.length > 0 && (
-              <section className="daily-tasks" aria-label="Seguimiento de hoy">
-                {isManagedAthlete ? (
-                  <div className="daily-tasks__heading">
-                    <h2 className="daily-workspace__tracking-title">
-                      Registros asignados
-                    </h2>
-                    <span
-                      role="status"
-                      aria-label="Estado de los registros asignados"
-                      className="daily-tasks__summary"
-                    >
-                      {completedTracking} de {dailyTracking.length} registros
-                      guardados
-                    </span>
-                  </div>
-                ) : null}
-                <div className="daily-tasks__cards">
-                  {dailyTracking.map((task) => (
-                    <QuickRegistration
-                      key={task.id || task.type}
-                      task={task}
-                      onOpen={() => openTracking(task.type)}
-                      readOnly={readOnly}
-                      assigned
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
           </div>
           <div className="daily-workspace__insights">
             <WorkoutSeriesCard
@@ -647,52 +578,44 @@ export default function MobileDailyPlan({
                 )}
               />
             )}
-            {quickRegistrations.length || onSetHydrationTracking ? (
+            {dailyTracking.length > 0 && (
               <section
-                className="daily-registrations"
-                aria-labelledby="mobile-daily-plan-progress-title"
+                className="daily-tasks"
+                aria-labelledby="mobile-daily-plan-tracking-title"
               >
-                <h2 id="mobile-daily-plan-progress-title">
-                  Registros opcionales
-                </h2>
-                {onSetHydrationTracking ? (
-                  <details className="daily-registrations__preferences">
-                    <summary>Elegir registros opcionales</summary>
-                    <label>
-                      <span>
-                        Agua{" "}
-                        <small>
-                          Actívalo si quieres registrar tu hidratación.
-                        </small>
-                      </span>
-                      <input
-                        type="checkbox"
-                        aria-label="Mostrar registro de agua"
-                        checked={hydrationTrackingEnabled}
-                        disabled={readOnly || savingOptionalRecords}
-                        onChange={(event) =>
-                          onSetHydrationTracking(event.target.checked)
-                        }
-                      />
-                    </label>
-                  </details>
-                ) : null}
-                <div className="daily-registrations__actions">
-                  {quickRegistrations.map((task) => (
-                    <QuickRegistration
+                <header className="daily-tasks__heading">
+                  <h2
+                    ref={trackingHeadingRef}
+                    tabIndex={-1}
+                    id="mobile-daily-plan-tracking-title"
+                    className="daily-tasks__title"
+                  >
+                    Bienestar y progreso
+                  </h2>
+                  {isManagedAthlete && (
+                    <span
+                      role="status"
+                      aria-label="Estado de los registros asignados"
+                      className="daily-tasks__summary"
+                    >
+                      {completedTracking === 1
+                        ? "1 registro guardado hoy"
+                        : `${completedTracking} registros guardados hoy`}
+                    </span>
+                  )}
+                </header>
+                <div className="daily-tasks__cards">
+                  {dailyTracking.map((task) => (
+                    <TrackingRegistration
                       key={task.id || task.type}
                       task={task}
+                      onOpen={() => openTracking(task.type)}
                       readOnly={readOnly}
-                      onOpen={() =>
-                        task.type === "hydration"
-                          ? onOpenHydration?.()
-                          : openTracking(task.type)
-                      }
                     />
                   ))}
                 </div>
               </section>
-            ) : null}
+            )}
           </div>
         </div>
       )}
