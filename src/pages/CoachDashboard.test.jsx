@@ -4,12 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CoachDashboard from "./CoachDashboard";
 
-const { mockUseAuth, mockCreateInvitation, mockGetPortfolio, mockGetAthletes } =
+const { mockUseAuth, mockCreateInvitation, mockGetPortfolio } =
   vi.hoisted(() => ({
     mockUseAuth: vi.fn(),
     mockCreateInvitation: vi.fn(),
     mockGetPortfolio: vi.fn(),
-    mockGetAthletes: vi.fn(),
   }));
 
 vi.mock("../context/AuthContext", () => ({ useAuth: mockUseAuth }));
@@ -22,7 +21,6 @@ vi.mock("../context/RoutineContext", () => ({
 vi.mock("../services/api", () => ({
   api: {
     getCoachPortfolio: mockGetPortfolio,
-    getCoachAthletes: mockGetAthletes,
     getPlanTemplates: () => Promise.resolve([]),
     getCoachPlanCatalog: () => Promise.resolve({ plans: [], routines: [] }),
     getCoachNotifications: () =>
@@ -34,7 +32,6 @@ vi.mock("../services/api", () => ({
 describe("invitaciones del administrador en modo coach", () => {
   beforeEach(() => {
     sessionStorage.clear();
-    mockGetAthletes.mockReset();
     mockGetPortfolio.mockReset();
     mockGetPortfolio.mockResolvedValue({ athletes: [], summary: {} });
     mockUseAuth.mockReturnValue({
@@ -122,16 +119,27 @@ describe("invitaciones del administrador en modo coach", () => {
       },
     });
     const today = new Date().toLocaleDateString("en-CA");
-    mockGetAthletes.mockResolvedValue([
-      { id: "ana", name: "Ana", routineCount: 0, trainingCount: 0 },
-      {
-        id: "luis",
-        name: "Luis",
-        routineCount: 1,
-        trainingCount: 2,
-        lastTraining: { date: today },
-      },
-    ]);
+    mockGetPortfolio.mockResolvedValue({
+      athletes: [
+        {
+          id: "ana",
+          name: "Ana",
+          routineCount: 0,
+          trainingCount: 0,
+          priority: "high",
+          alerts: [{ title: "Sin rutina asignada", severity: "high" }],
+        },
+        {
+          id: "luis",
+          name: "Luis",
+          routineCount: 1,
+          trainingCount: 2,
+          priority: "normal",
+          lastTraining: { date: today },
+        },
+      ],
+      summary: {},
+    });
     render(
       <QueryClientProvider client={new QueryClient()}>
         <CoachDashboard pageId="coach_athletes" />
