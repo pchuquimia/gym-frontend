@@ -1,0 +1,30 @@
+@media (min-width: 36rem) and (max-height: 32rem) and (orientation: landscape) {
+  .training-rest-panel {
+    max-width: 42rem;
+    max-height: calc(100dvh - 1rem);
+    padding: 0.75rem max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  }
+
+  .training-rest-panel__body {
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 1rem;
+    max-width: none;
+    margin-top: 0.75rem;
+  }
+
+  .training-rest-panel__clock {
+    min-height: 0;
+    padding-inline: 0.5rem;
+  }
+
+  .training-rest-panel__clock .font-mono {
+    font-size: clamp(3.5rem, 9vw, 5rem);
+  }
+
+  .training-rest-panel__controls {
+    min-width: 0;
+    margin-top: 0;
+  }
+}

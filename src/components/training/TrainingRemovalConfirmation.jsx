@@ -34,16 +34,16 @@ export default function TrainingRemovalConfirmation({
           <Dialog.Description className="mt-2 whitespace-pre-line text-sm leading-5 text-[color:var(--text-muted)]">
             {description}
           </Dialog.Description>
-          <div className="mt-5 grid grid-cols-2 gap-2">
+          <div className="mt-5 flex flex-wrap gap-2">
             <Dialog.Close asChild>
-              <Button type="button" variant="ghost">
+              <Button type="button" variant="ghost" className="flex-auto">
                 {cancelLabel}
               </Button>
             </Dialog.Close>
             <Button
               type="button"
               variant="destructive"
-              className="shadow-none dark:text-[#171717]"
+              className="flex-auto shadow-none dark:text-[#171717]"
               onClick={onConfirm}
             >
               {confirmLabel}

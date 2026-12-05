@@ -6,6 +6,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
+import "./register-training-overlays.css";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -46,6 +48,7 @@ import Card from "../components/ui/card";
 import Button from "../components/ui/button";
 import Badge from "../components/ui/badge";
 import Modal from "../components/shared/Modal";
+import ModalSurface from "../components/shared/ModalSurface";
 import RoutineSelector from "../components/training/RoutineSelector";
 import ExerciseCard from "../components/training/ExerciseCard";
 import ExerciseOrderPanel from "../components/training/ExerciseOrderPanel";
@@ -293,6 +296,13 @@ function AnimatedTimerSegment({ value, reduceMotion }) {
         </motion.span>
       </AnimatePresence>
     </span>
+  );
+}
+
+function TrainingOverlayPresence({ children }) {
+  return createPortal(
+    <AnimatePresence>{children}</AnimatePresence>,
+    document.body,
   );
 }
 
@@ -8424,84 +8434,28 @@ export default function RegisterTraining({
       {showExercisePicker && (
         <Modal
           title="Agregar ejercicio"
+          mobilePage
+          portal
+          overlayClassName="training-shell"
           subtitle="Busca por nombre o explora los grupos musculares."
           onClose={() => setShowExercisePicker(false)}
-          footer={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowExercisePicker(false)}
-            >
-              Cerrar
-            </Button>
-          }
+          contentClassName="max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]"
         >
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-sm space-y-2">
-              <p className="text-[11px] uppercase tracking-[0.2em] text-[color:var(--text-muted)] font-semibold">
-                Rutina activa
-              </p>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm font-semibold text-[color:var(--text)]">
-                  {selectedRoutine?.name || "Rutina"}
-                </span>
-                <Badge variant="secondary" className="text-[11px]">
-                  {currentBranch || DEFAULT_BRANCH}
-                </Badge>
-              </div>
-              <p className="text-xs text-[color:var(--text-muted)]">
-                Busca el ejercicio que conoces o explora los disponibles en esta
-                sede.
-              </p>
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-[color:var(--border)] pb-3 text-sm">
+              <span className="text-[color:var(--text-muted)]">Rutina activa</span>
+              <strong className="font-semibold [overflow-wrap:anywhere]">{selectedRoutine?.name || "Rutina"}</strong>
+              {!locationDisabled && currentBranch && (
+                <span className="text-[color:var(--text-muted)]">· {formatBranchLabel(currentBranch)}</span>
+              )}
             </div>
 
-            <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-sm space-y-3">
-              <p className="text-sm font-semibold text-[color:var(--text)]">
-                Grupos musculares
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedMuscleGroup("");
-                    setExerciseSearch("");
-                  }}
-                  aria-pressed={!selectedMuscleGroup && !exerciseSearch.trim()}
-                  className={`px-3 py-2 rounded-full border text-sm transition ${!selectedMuscleGroup && !exerciseSearch.trim() ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--accent-contrast)] font-semibold" : "border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text-muted)]"}`}
-                >
-                  Todos los grupos
-                </button>
-                {muscleGroupOptions.map((muscle) => (
-                  <button
-                    key={muscle}
-                    type="button"
-                    onClick={() => {
-                      setSelectedMuscleGroup(muscle);
-                      setExerciseSearch("");
-                    }}
-                    className={`px-3 py-2 rounded-full border text-sm transition ${
-                      !exerciseSearch.trim() && selectedMuscleGroup === muscle
-                        ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--accent-contrast)] font-semibold"
-                        : "border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text-muted)] hover:border-[#181918]/40 dark:hover:border-[#e2ff00]/40"
-                    }`}
-                  >
-                    {muscle}
-                  </button>
-                ))}
-                {!muscleGroupOptions.length && (
-                  <span className="text-sm text-[color:var(--text-muted)]">
-                    No hay grupos musculares disponibles.
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-sm space-y-2">
+            <div className="space-y-2">
               <p className="text-sm font-semibold text-[color:var(--text)]">
                 Buscar ejercicio
               </p>
               <input
-                className="w-full rounded-xl border border-[color:var(--border)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--text)] focus:outline-none focus:ring-2 focus:ring-[#181918]/25 dark:focus:ring-[#e2ff00]/25"
+                className="min-h-11 w-full rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] px-3 py-2 text-sm text-[color:var(--text)] focus:outline-none focus:ring-2 focus:ring-[#181918]/25 dark:focus:ring-[#e2ff00]/25"
                 placeholder="Buscar por nombre o músculo"
                 aria-label="Buscar ejercicios"
                 value={exerciseSearch}
@@ -8514,76 +8468,100 @@ export default function RegisterTraining({
               ) : null}
             </div>
 
+            {muscleGroupOptions.length > 1 && (
+              <div className="space-y-2">
+                <p className="text-sm font-semibold text-[color:var(--text)]">
+                  Grupos musculares
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedMuscleGroup("");
+                      setExerciseSearch("");
+                    }}
+                    aria-pressed={!selectedMuscleGroup && !exerciseSearch.trim()}
+                    className={`px-3 py-2 rounded-full border text-sm transition ${!selectedMuscleGroup && !exerciseSearch.trim() ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--accent-contrast)] font-semibold" : "border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text-muted)]"}`}
+                  >
+                    Todos los grupos
+                  </button>
+                  {muscleGroupOptions.map((muscle) => (
+                    <button
+                      key={muscle}
+                      type="button"
+                      onClick={() => {
+                        setSelectedMuscleGroup(muscle);
+                        setExerciseSearch("");
+                      }}
+                      aria-pressed={!exerciseSearch.trim() && selectedMuscleGroup === muscle}
+                      className={`px-3 py-2 rounded-full border text-sm transition ${
+                        !exerciseSearch.trim() && selectedMuscleGroup === muscle
+                          ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--accent-contrast)] font-semibold"
+                          : "border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text-muted)] hover:border-[#181918]/40 dark:hover:border-[#e2ff00]/40"
+                      }`}
+                    >
+                      {muscle}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold text-[color:var(--text)]">
                   Ejercicios disponibles
                 </p>
                 <Badge variant="secondary" className="text-[11px]">
-                  {filteredLibraryExercises.length} resultados
+                  {filteredLibraryExercises.length} {filteredLibraryExercises.length === 1 ? "resultado" : "resultados"}
                 </Badge>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {filteredLibraryExercises.map((ex) => {
-                  const thumb = getExerciseImageUrl(ex, {
-                    width: 400,
-                    height: 225,
-                  });
-                  return (
-                    <div
-                      key={ex.id}
-                      className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--bg)] p-3 flex flex-col gap-2 shadow-sm"
-                    >
-                      <div className="grid aspect-video w-full place-items-center overflow-hidden rounded-xl border border-[color:var(--border)] bg-[#f0f0f0] dark:bg-[#1b1b1b]">
-                        {thumb ? (
-                          <img
-                            src={thumb}
-                            alt={ex.name}
-                            className="w-full h-full object-cover"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className="text-[color:var(--text-muted)] text-sm">
-                            Sin imagen
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="font-semibold text-sm leading-tight">
-                            {ex.name}
-                          </p>
-                          <p className="text-xs text-[color:var(--text-muted)]">
-                            {ex.muscle} ·{" "}
-                            {Array.isArray(ex.equipment) && ex.equipment.length
-                              ? ex.equipment.slice(0, 2).join(" · ")
-                              : "Sin equipo"}
-                          </p>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleAddExerciseFromLibrary(ex)}
-                        >
-                          Agregar
-                        </Button>
-                      </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {filteredLibraryExercises.map((ex) => (
+                  <div
+                    key={ex.id}
+                    className="flex min-w-0 items-center gap-3 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-3"
+                  >
+                    <ExerciseThumbnail
+                      src={getExerciseImageUrl(ex, { width: 144, height: 144 })}
+                      alt=""
+                      fallback={(ex.name || "?").charAt(0).toUpperCase()}
+                      className="h-12 w-12 rounded-xl text-sm font-semibold"
+                    />
+                    <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                      <p className="text-sm font-semibold leading-tight">{ex.name}</p>
+                      <p className="mt-1 text-xs text-[color:var(--text-muted)]">
+                        {ex.muscle}
+                        {Array.isArray(ex.equipment) && ex.equipment.length ? ` · ${ex.equipment.slice(0, 2).join(" · ")}` : ""}
+                      </p>
                     </div>
-                  );
-                })}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11 shrink-0"
+                      aria-label={`Agregar ${ex.name}`}
+                      onClick={() => handleAddExerciseFromLibrary(ex)}
+                    >
+                      Agregar
+                    </Button>
+                  </div>
+                ))}
                 {filteredLibraryExercises.length === 0 && (
                   <div className="rounded-2xl border border-dashed border-[color:var(--border)] p-4 text-sm text-[color:var(--text-muted)]">
-                    <p>No encontramos ejercicios con esta búsqueda.</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setExerciseSearch("");
-                        setSelectedMuscleGroup("");
-                      }}
-                      className="theme-accent-text mt-2 font-semibold"
-                    >
-                      Ver todos los ejercicios
-                    </button>
+                    <p>{libraryExerciseOptions.length ? "No encontramos ejercicios con esta búsqueda." : "No hay ejercicios disponibles en la biblioteca."}</p>
+                    {libraryExerciseOptions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExerciseSearch("");
+                          setSelectedMuscleGroup("");
+                        }}
+                        className="theme-accent-text mt-2 font-semibold"
+                      >
+                        Ver todos los ejercicios
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -8617,16 +8595,18 @@ export default function RegisterTraining({
         <Modal
           title="Historial"
           mobilePage
+          portal
+          overlayClassName="training-shell"
           dialogClassName="sm:max-w-4xl"
-          contentClassName="max-sm:px-4 max-sm:pb-8 sm:p-6"
+          contentClassName="max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:p-6"
           onClose={() => {
             setShowTracking(false);
             setTrackingExerciseId("");
           }}
         >
           <div className="mx-auto max-w-3xl space-y-4">
-            <div className="flex items-center gap-3 rounded-2xl bg-[color:var(--surface-subtle)] p-3 sm:p-4">
-              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[color:var(--bg)] sm:h-20 sm:w-20">
+            <div className="flex items-center gap-3 rounded-2xl bg-[color:var(--surface-subtle)] p-3 sm:gap-4 sm:p-4">
+              <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[color:var(--bg)] sm:h-16 sm:w-16">
                 <ExerciseThumbnail
                   src={getExerciseImageUrl(trackingExercise, {
                     width: 240,
@@ -8640,24 +8620,27 @@ export default function RegisterTraining({
                 />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-base font-bold tracking-[-0.01em] text-[color:var(--text)] sm:text-lg">
+                <p className="text-base font-semibold leading-snug tracking-[-0.01em] text-[color:var(--text)] [overflow-wrap:anywhere] sm:text-lg">
                   {trackingExercise.name}
                 </p>
-                <p className="mt-1 truncate text-xs font-medium capitalize text-[color:var(--text-muted)]">
-                  {trackingExercise.seriesType || "serie"}
-                  {` · ${effectiveHistoryMovementMode}`}
-                  {trackingExercise.equipment?.length
-                    ? ` · ${trackingExercise.equipment.join(", ")}`
-                    : ""}
+                <p className="mt-1 text-xs leading-snug text-[color:var(--text-muted)] [overflow-wrap:anywhere]">
+                  <span className="capitalize">
+                    {trackingExercise.seriesType || "serie"}
+                    {` · ${effectiveHistoryMovementMode}`}
+                    {trackingExercise.equipment?.length
+                      ? ` · ${trackingExercise.equipment.join(", ")}`
+                      : ""}
+                  </span>
+                  {" · "}
+                  <span className="whitespace-nowrap tabular-nums">
+                    {historyViewScope === "general" && loadingGeneralHistory
+                      ? "…"
+                      : `${visibleTrackingRows.length} ${
+                          visibleTrackingRows.length === 1 ? "sesión" : "sesiones"
+                        }`}
+                  </span>
                 </p>
               </div>
-              <span className="shrink-0 rounded-full bg-[color:var(--card)] px-2.5 py-1 text-xs font-bold tabular-nums text-[color:var(--text-muted)] shadow-sm">
-                {historyViewScope === "general" && loadingGeneralHistory
-                  ? "…"
-                  : `${visibleTrackingRows.length} ${
-                      visibleTrackingRows.length === 1 ? "sesión" : "sesiones"
-                    }`}
-              </span>
             </div>
 
             {availableHistoryMovementModes.length > 1 && (
@@ -8749,38 +8732,36 @@ export default function RegisterTraining({
             ) : visibleTrackingRows.length ? (
               <div className="overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-sm">
                 <p className="border-b border-[color:var(--border)] px-3 py-2 text-xs text-[color:var(--text-muted)]">
+                  <strong className="font-semibold text-[color:var(--text)]">
+                    {trackingSetCount} {trackingSetCount === 1 ? "serie" : "series"}
+                  </strong>
+                  {" · "}
                   {visibleTrackingRows.every((row) => row.weightConfig.isCardio)
-                    ? "Se destaca la serie con más repeticiones."
+                    ? "Se resaltan las mejores marcas por repeticiones."
                     : visibleTrackingRows.every((row) => row.weightConfig.weightBasis === "assistance")
-                    ? "Se destaca la serie con menos asistencia. A igual asistencia, cuentan las repeticiones."
-                    : "Se destaca la mejor marca de cada serie según la carga y las repeticiones."}
+                    ? "Se resalta la menor asistencia. A igual asistencia, cuentan las repeticiones."
+                    : "Se resaltan las mejores marcas por carga y repeticiones."}
                 </p>
-                <div className="overflow-x-auto">
-                  <table
-                    className={`w-full border-separate border-spacing-0 text-sm ${
-                      trackingSetCount <= 4 ? "table-fixed" : "min-w-max"
-                    }`}
-                    style={
-                      trackingSetCount > 4
-                        ? { minWidth: `${96 + trackingSetCount * 96}px` }
-                        : undefined
-                    }
-                  >
+                <div
+                  className="max-w-full overflow-x-auto overscroll-x-contain focus-visible:outline-offset-[-2px]"
+                  role="region"
+                  aria-label="Series por fecha"
+                  tabIndex={0}
+                >
+                  <table className="w-full border-separate border-spacing-0 text-sm">
                     <thead>
                       <tr className="text-left text-[11px] uppercase tracking-[0.18em] text-[color:var(--text-muted)]">
-                        <th className="sticky left-0 z-20 w-[24%] border-b border-r border-[color:var(--border)] bg-[color:var(--bg)] px-2 py-2.5 sm:w-auto sm:min-w-28 sm:px-3">
+                        <th scope="col" className="sticky left-0 z-20 w-24 min-w-24 border-b border-r border-[color:var(--border)] bg-[color:var(--bg)] px-3 py-2.5 sm:w-32">
                           Fecha
                         </th>
                         {Array.from({ length: trackingSetCount || 0 }).map(
                           (_, idx) => (
                             <th
                               key={`set-head-${idx}`}
-                              className="border-b border-[color:var(--border)] bg-[color:var(--bg)] px-1 py-2.5 text-center sm:min-w-28 sm:px-3 sm:text-left"
+                              scope="col"
+                              className="min-w-20 whitespace-nowrap border-b border-[color:var(--border)] bg-[color:var(--bg)] px-2 py-2.5 text-center sm:px-3 sm:text-left"
                             >
-                              <span className="sm:hidden">{idx + 1}</span>
-                              <span className="hidden sm:inline">
-                                Serie {idx + 1}
-                              </span>
+                              Serie {idx + 1}
                             </th>
                           ),
                         )}
@@ -8804,7 +8785,7 @@ export default function RegisterTraining({
                             }}
                             className="group"
                           >
-                            <td className="sticky left-0 z-10 border-r border-b border-[color:var(--border)] bg-[color:var(--card)] px-2 py-3 transition-colors group-hover:bg-[color:var(--surface-subtle)] sm:px-3">
+                            <td className="sticky left-0 z-10 border-r border-b border-[color:var(--border)] bg-[color:var(--card)] px-3 py-3 transition-colors group-hover:bg-[color:var(--surface-subtle)]">
                               <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-[color:var(--text)] sm:text-sm">
                                 {row.date ? formatShort(row.date) : "--"}
                               </div>
@@ -8818,7 +8799,7 @@ export default function RegisterTraining({
                                 historyViewScope,
                               ) ? (
                                 <div
-                                  className="mt-0.5 truncate text-[9px] text-[color:var(--text-muted)] sm:max-w-36 sm:text-[11px]"
+                                  className="mt-0.5 max-w-24 text-xs leading-tight text-[color:var(--text-muted)] [overflow-wrap:anywhere]"
                                   title={getExerciseTrackingRoutineLabel(
                                     row,
                                     historyViewScope,
@@ -8869,7 +8850,7 @@ export default function RegisterTraining({
                                           <span
                                             key={`entry-${rowIdx}-${idx}-${entryIdx}`}
                                             title={isBestWeight ? "Mejor marca" : undefined}
-                                            className={`inline-flex max-w-full items-center gap-1 whitespace-nowrap px-1 py-0.5 text-[10px] font-semibold tracking-[-0.03em] tabular-nums sm:text-xs sm:tracking-normal ${
+                                            className={`relative inline-block whitespace-nowrap px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
                                               isBestWeight
                                                 ? "rounded-md border border-[#181918] bg-[#181918]/5 font-bold text-[color:var(--text)] shadow-sm dark:border-[#f5f1e8] dark:bg-white/5"
                                                 : "text-[color:var(--text)]"
@@ -8971,6 +8952,8 @@ export default function RegisterTraining({
       {pendingSameDayTraining ? (
         <Modal
           title="Rutina ya registrada hoy"
+          portal
+          overlayClassName="training-shell"
           subtitle={`${formatLongDate(sessionDate)} · ${pendingSameDayTraining.routine?.name || selectedRoutine?.name || "Entrenamiento"}`}
           onClose={handleCloseSameDayWarning}
           footer={
@@ -9030,23 +9013,19 @@ export default function RegisterTraining({
         description="Guardando series, tiempos y progreso en tu historial."
       />
 
-      <AnimatePresence>
+      <TrainingOverlayPresence>
         {finishWarningOpen ? (
-          <motion.div
-            className="fixed inset-0 z-[80] flex items-end bg-black/55 backdrop-blur-sm md:items-center md:justify-center md:p-4"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+          <ModalSurface
+            onClose={() => setFinishWarningOpen(false)}
+            overlayClassName="training-shell fixed inset-0 z-[80] flex items-end bg-black/55 backdrop-blur-sm md:items-center md:justify-center md:p-4"
           >
             <motion.section
-              role="dialog"
-              aria-modal="true"
               aria-labelledby="early-finish-title"
-              initial={{ y: 28, opacity: 0 }}
+              initial={reduceMotion ? false : { y: 28, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 28, opacity: 0 }}
               transition={{ type: "spring", stiffness: 260, damping: 26 }}
-              className="relative w-full overflow-hidden rounded-t-[2rem] border border-[color:var(--border)] bg-[color:var(--card)] pb-[calc(1rem+env(safe-area-inset-bottom))] text-[color:var(--text)] shadow-2xl md:max-w-lg md:rounded-[2rem] md:pb-0"
+              className="relative max-h-[calc(100dvh-1rem)] w-full overflow-y-auto overscroll-contain rounded-t-[2rem] border border-[color:var(--border)] bg-[color:var(--card)] pb-[calc(1rem+env(safe-area-inset-bottom))] text-[color:var(--text)] shadow-2xl md:max-w-lg md:rounded-[2rem] md:pb-0"
             >
               <div className="px-5 pb-5 pt-5 md:px-6 md:pb-6">
                 <h2
@@ -9061,7 +9040,7 @@ export default function RegisterTraining({
                   Puedes volver y completar lo pendiente antes de finalizar.
                 </p>
 
-                <div className="mt-4 max-h-56 space-y-2 overflow-y-auto">
+                <div className="mt-4 space-y-2 [@media(min-height:32rem)]:max-h-56 [@media(min-height:32rem)]:overflow-y-auto">
                   {finishWarningExercises.map((exercise) => {
                     const pendingSets = (exercise.sets || []).filter(
                       (set) => !isSetDone(set),
@@ -9089,7 +9068,7 @@ export default function RegisterTraining({
                           className="h-16 w-16 rounded-xl text-lg font-black"
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-bold text-[color:var(--text)]">
+                          <span className="block text-sm font-bold [overflow-wrap:anywhere] text-[color:var(--text)]">
                             {exercise.name}
                           </span>
                           <span className="mt-1 block text-xs font-medium text-[color:var(--text-muted)]">
@@ -9123,9 +9102,9 @@ export default function RegisterTraining({
                 </div>
               </div>
             </motion.section>
-          </motion.div>
+          </ModalSurface>
         ) : null}
-      </AnimatePresence>
+      </TrainingOverlayPresence>
 
       {cancelConfirmOpen && (
         <TrainingRemovalConfirmation
@@ -9140,7 +9119,7 @@ export default function RegisterTraining({
         />
       )}
 
-      <AnimatePresence>
+      <TrainingOverlayPresence>
         {showAutoRestCountdown ? (
           <AutoRestCountdownModal
             timeLabel={restTimerLabel}
@@ -9149,9 +9128,9 @@ export default function RegisterTraining({
             onExit={() => setRestTimerMinimized(true)}
           />
         ) : null}
-      </AnimatePresence>
+      </TrainingOverlayPresence>
 
-      <AnimatePresence>
+      <TrainingOverlayPresence>
         {showAutoRestComplete ? (
           <AutoRestCompleteModal
             reduceMotion={Boolean(reduceMotion)}
@@ -9159,28 +9138,19 @@ export default function RegisterTraining({
             onContinue={() => handleConfirmAutoFlowAdvance(nextRestDestination)}
           />
         ) : null}
-      </AnimatePresence>
+      </TrainingOverlayPresence>
 
-      <AnimatePresence>
+      <TrainingOverlayPresence>
         {restTimerOpen &&
           !restTimerMinimized &&
           !showAutoRestCountdown &&
           !showAutoRestComplete && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 flex items-end justify-center bg-black/35 text-[color:var(--text)] backdrop-blur-sm md:items-center md:p-6"
+            <ModalSurface
+              onClose={() => setRestTimerMinimized(true)}
+              dismissOnOutside
+              overlayClassName="training-shell fixed inset-0 z-[80] flex items-end justify-center bg-black/35 text-[color:var(--text)] backdrop-blur-sm md:items-center md:p-6"
             >
-              <button
-                type="button"
-                className="absolute inset-0"
-                aria-label="Minimizar temporizador"
-                onClick={() => setRestTimerMinimized(true)}
-              />
               <motion.section
-                role="dialog"
-                aria-modal="true"
                 aria-labelledby="rest-timer-title"
                 initial={
                   reduceMotion ? false : { y: 80, scale: 0.98, opacity: 0 }
@@ -9196,7 +9166,7 @@ export default function RegisterTraining({
                   stiffness: 300,
                   damping: 30,
                 }}
-                className="relative w-full overflow-y-auto rounded-t-[2rem] border border-[color:var(--border)] bg-[color:var(--card)] px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 shadow-2xl md:max-w-md md:rounded-[2rem] md:p-6"
+                className="training-rest-panel relative max-h-[calc(100dvh-1rem)] w-full overflow-y-auto overscroll-contain rounded-t-[2rem] border border-[color:var(--border)] bg-[color:var(--card)] px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 shadow-2xl md:max-w-md md:rounded-[2rem] md:p-6"
               >
                 <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[color:var(--border)] md:hidden" />
                 <div className="flex items-center justify-between">
@@ -9228,9 +9198,9 @@ export default function RegisterTraining({
                   </div>
                 </div>
 
-                <div className="mx-auto mt-6 w-full max-w-sm">
+                <div className="training-rest-panel__body mx-auto mt-6 w-full max-w-sm">
                   <motion.div
-                    className="relative isolate flex min-h-52 items-center justify-center overflow-hidden rounded-[2rem] border border-[color:var(--border)] bg-[color:var(--bg)] px-4 py-9 shadow-[0_18px_50px_rgba(24,25,24,0.10)] dark:shadow-[0_18px_55px_rgba(0,0,0,0.35)]"
+                    className="training-rest-panel__clock relative isolate flex min-h-52 items-center justify-center overflow-hidden rounded-[2rem] border border-[color:var(--border)] bg-[color:var(--bg)] px-4 py-9 shadow-[0_18px_50px_rgba(24,25,24,0.10)] dark:shadow-[0_18px_55px_rgba(0,0,0,0.35)]"
                     animate={
                       restTimerDone && !reduceMotion
                         ? { scale: [1, 1.025, 1] }
@@ -9290,7 +9260,7 @@ export default function RegisterTraining({
                     </div>
                   </motion.div>
 
-                  <div className="mt-5 space-y-3">
+                  <div className="training-rest-panel__controls mt-5 space-y-3">
                     <div className="grid grid-cols-4 gap-1 rounded-2xl bg-[color:var(--surface-subtle)] p-1">
                       {[1, 2, 3, 5].map((minutes) => (
                         <button
@@ -9420,9 +9390,9 @@ export default function RegisterTraining({
                   </div>
                 </div>
               </motion.section>
-            </motion.div>
+            </ModalSurface>
           )}
-      </AnimatePresence>
+      </TrainingOverlayPresence>
     </main>
   );
 }

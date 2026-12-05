@@ -485,9 +485,7 @@ export default function ActivePlanWorkoutPlanner({
     : schedule.filter((day, index) => {
         if (day.type !== "training" || !day.routineId) return false;
         return weekTrainings.some(
-          (training) =>
-            matchesCompletedSlot(day, index, training) &&
-            !isPartialTraining(training, routineById.get(String(day.routineId))),
+          (training) => matchesCompletedSlot(day, index, training),
         );
       }).length;
   const targetCount = sequential
@@ -515,10 +513,8 @@ export default function ActivePlanWorkoutPlanner({
       : null;
     const rest = day.type !== "training";
     const partial = completedTraining && isPartialTraining(completedTraining, routine);
-    const continuable =
-      partial && current && String(completedTraining.date).slice(0, 10) === today;
     const completed =
-      Boolean(completedTraining && !continuable) ||
+      Boolean(completedTraining) ||
       (sequential && index < currentCycleIndex && !rest);
     const sessionDuration = routine
       ? estimateFullSessionDuration(routine, trainings)
@@ -543,7 +539,7 @@ export default function ActivePlanWorkoutPlanner({
       routine,
       rest,
       completed,
-      continuable,
+      partial,
       preparing: preparingRoutineId === String(day.routineId),
       exerciseCount: getRoutineExerciseCount(routine),
       durationSeconds,
@@ -735,7 +731,7 @@ export default function ActivePlanWorkoutPlanner({
                         ? "Descanso de hoy"
                         : "Descanso programado"
                       : selectedDay.completed
-                        ? "Completada"
+                        ? selectedDay.partial ? "Finalizada" : "Completada"
                         : selectedDay.current
                           ? "Entrenamiento de hoy"
                           : sequential
@@ -866,12 +862,12 @@ export default function ActivePlanWorkoutPlanner({
                   <div
                     className="training-schedule__session-action training-schedule__completed-state mt-5 flex h-14 items-center justify-center gap-2.5 border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-5 text-sm font-bold"
                     role="status"
-                    aria-label="Rutina completada"
+                    aria-label={selectedDay.partial ? "Sesión finalizada" : "Rutina completada"}
                   >
                     <span className="training-schedule__completed-state-icon grid h-7 w-7 place-items-center rounded-full bg-[#181918] text-white dark:bg-[#d8ff00] dark:text-black">
                       <Check className="h-4 w-4" strokeWidth={3} />
                     </span>
-                    <span>Rutina completada</span>
+                    <span>{selectedDay.partial ? "Sesión finalizada" : "Rutina completada"}</span>
                   </div>
                 ) : !selectedDay.rest && selectedDay.routine ? (
                   <div className="training-schedule__start-controls">
@@ -909,11 +905,9 @@ export default function ActivePlanWorkoutPlanner({
                         </span>
                         {selectedDay.preparing
                           ? "Preparando entrenamiento"
-                          : selectedDay.continuable
-                            ? "Continuar sesión"
-                            : selectedDay.current
-                              ? "Iniciar entrenamiento"
-                              : "Entrenar esta rutina"}
+                          : selectedDay.current
+                            ? "Iniciar entrenamiento"
+                            : "Entrenar esta rutina"}
                       </button>
                     </div>
                     <RestTimingControl

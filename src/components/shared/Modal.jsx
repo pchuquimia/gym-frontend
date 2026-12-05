@@ -31,22 +31,22 @@ function Modal({
       title={title || subtitle || "Ventana de diálogo"}
       onClose={onClose}
       initialFocus={initialFocus}
-      overlayClassName={`fixed inset-0 z-[80] grid place-items-end p-0 sm:place-items-center sm:p-4 ${
+      overlayClassName={`fixed inset-0 z-[80] grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-end p-0 sm:place-items-center sm:p-4 ${
         mobilePage
           ? "bg-[color:var(--bg)] sm:bg-[color:var(--overlay)] sm:backdrop-blur-[3px]"
           : "bg-[color:var(--overlay)] backdrop-blur-[3px]"
       } ${overlayClassName}`}
     >
       <div
-        className={`relative flex w-full ${sizeClass} flex-col overflow-hidden bg-[color:var(--surface-raised)] text-[color:var(--text)] sm:max-h-[90dvh] sm:rounded-modal sm:border sm:border-[color:var(--border)] sm:shadow-overlay ${
+        className={`relative flex min-h-0 min-w-0 w-full ${sizeClass} flex-col overflow-hidden bg-[color:var(--surface-raised)] text-[color:var(--text)] sm:max-h-[90dvh] sm:rounded-modal sm:border sm:border-[color:var(--border)] sm:shadow-overlay ${
           mobilePage
-            ? "h-dvh max-h-dvh rounded-none border-0 shadow-none sm:h-auto"
-            : "max-h-[96dvh] min-h-0 rounded-t-modal border border-[color:var(--border)] shadow-overlay"
+            ? "h-dvh max-h-dvh rounded-none border-0 shadow-none max-sm:pt-[env(safe-area-inset-top)] sm:h-auto"
+            : "max-h-[96dvh] rounded-t-modal border border-[color:var(--border)] shadow-overlay"
         } ${dialogClassName}`}
       >
         {!hideHeader ? (
           <div
-            className={`modal-page-header gap-3 border-b border-[color:var(--border)] px-4 ${title || subtitle ? "py-3" : "py-2"} ${
+            className={`modal-page-header shrink-0 gap-3 border-b border-[color:var(--border)] px-4 ${title || subtitle ? "py-3" : "py-2"} ${
               mobilePage
                 ? "grid min-h-16 grid-cols-[48px_minmax(0,1fr)_48px] items-center border-b-0 px-0 max-sm:py-0 sm:flex sm:min-h-0 sm:items-start sm:px-4"
                 : "flex items-start justify-between"
@@ -58,7 +58,7 @@ function Modal({
               >
                 {title ? (
                   <h3
-                    className={`${mobilePage ? "truncate text-xl font-medium tracking-[-0.015em]" : "truncate text-xl font-bold sm:text-2xl"}`}
+                    className={`[overflow-wrap:anywhere] ${mobilePage ? "text-xl font-medium tracking-[-0.015em]" : "text-xl font-bold sm:text-2xl"}`}
                   >
                     {title}
                   </h3>
@@ -102,13 +102,13 @@ function Modal({
           </div>
         ) : null}
         <div
-          className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 ${mobilePage ? "bg-[color:var(--bg)]" : ""} ${contentClassName}`}
+          className={`min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 ${mobilePage ? "bg-[color:var(--bg)]" : ""} ${contentClassName}`}
         >
           {children}
         </div>
         {footer && (
           <div
-            className={`flex items-center justify-end gap-3 border-t border-[color:var(--border)] bg-[color:var(--surface)] px-4 py-3 sm:px-5 ${footerClassName}`}
+            className={`flex shrink-0 items-center justify-end gap-3 border-t border-[color:var(--border)] bg-[color:var(--surface)] px-4 py-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-5 ${footerClassName}`}
           >
             {footer}
           </div>

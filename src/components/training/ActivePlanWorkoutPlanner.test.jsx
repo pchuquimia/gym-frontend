@@ -249,9 +249,8 @@ describe("ActivePlanWorkoutPlanner", () => {
     });
   });
 
-  it("ubica un jueves de una agenda dispersa y permite continuar la sesión parcial", async () => {
+  it("muestra como finalizada una sesión guardada aunque falten series de la rutina", () => {
     const onStart = vi.fn();
-    const user = userEvent.setup();
     render(
       <ActivePlanWorkoutPlanner
         plan={{
@@ -274,12 +273,11 @@ describe("ActivePlanWorkoutPlanner", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Ver Jue: Upper" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(screen.getByRole("button", { name: "Continuar sesión" }));
-    expect(onStart).toHaveBeenCalledWith("upper", "thursday", {
-      isScheduleOverride: false,
-      scheduledDate: "2026-08-27",
-      dayIndex: 3,
-    });
+    expect(screen.getByRole("status", { name: "Sesión finalizada" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Continuar sesión" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Iniciar entrenamiento" })).toBeNull();
+    expect(screen.getByText("1 de 1")).toBeVisible();
+    expect(onStart).not.toHaveBeenCalled();
   });
 
   it("presenta una rutina completada como estado final y no permite iniciarla otra vez", () => {

@@ -519,6 +519,7 @@ export default function SessionSummaryPage({
           currentSummary,
           historySummaries,
           exercise.exerciseId,
+          index,
         ),
       })),
     [currentRaw?.exercises, currentSummary, historySummaries],
@@ -912,28 +913,47 @@ export default function SessionSummaryPage({
                               </span>
                             </span>
                             <span className="min-w-0">
-                              <strong className="block text-sm font-semibold">
+                              <strong className="block truncate text-sm font-black uppercase">
                                 {exercise.exerciseName}
-                                {movementLabel && (
-                                  <span className="font-normal text-[color:var(--text-muted)]"> · {movementLabel}</span>
-                                )}
                               </strong>
-                              <span className="mt-1 block text-xs text-[color:var(--text-muted)]">
-                                {formatMuscleGroup(
-                                  exercise.muscleGroup || "Sin grupo",
-                                )}
+                              <span className="mt-0.5 block truncate text-[10px] font-semibold text-[color:var(--text-muted)]">
+                                {formatMuscleGroup(exercise.muscleGroup || "Sin grupo")}
                                 {" · "}
-                                {metrics.completedSets} de {sets.length} series
-                                completas
+                                {countLabel(metrics.completedSets, "serie", "series")}
+                                {" · "}
+                                {countLabel(comparison?.today?.repsTotal, "repetición", "repeticiones")}
                               </span>
                             </span>
-                            <ChevronDown
-                              size={18}
-                              className="session-summary-exercise-toggle__arrow"
-                              aria-hidden="true"
-                            />
+                            <span className="flex items-center gap-2 justify-self-end">
+                              <span
+                                className={`min-w-[3.75rem] text-right ${
+                                  progress.direction === "up"
+                                    ? "text-emerald-600 dark:text-emerald-300"
+                                    : progress.direction === "down"
+                                      ? "text-red-600 dark:text-red-300"
+                                      : "text-[color:var(--text-muted)]"
+                                }`}
+                                aria-label={`${progress.detail}: ${progress.label}`}
+                              >
+                                <span className="flex items-center justify-end gap-1 text-sm font-black tabular-nums">
+                                  <ProgressIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                                  {progress.label}
+                                </span>
+                                <span className="mt-0.5 block text-[9px] font-semibold">
+                                  {progress.detail}
+                                </span>
+                              </span>
+                              <ChevronDown
+                                size={18}
+                                className="session-summary-exercise-toggle__arrow"
+                                aria-hidden="true"
+                              />
+                            </span>
                           </summary>
                           <div className="session-summary-exercise__detail">
+                            {movementLabel && (
+                              <p className="session-summary-series__basis">{movementLabel}</p>
+                            )}
                             {exercise.weightBasis &&
                               exercise.weightBasis !== "legacy" && (
                                 <p className="session-summary-series__basis">
@@ -953,15 +973,6 @@ export default function SessionSummaryPage({
                                   handleViewExercise(exercise)
                                 }
                               >
-                                {comparison?.delta != null && (
-                                  <span className="inline-flex items-center gap-1 text-[color:var(--text-muted)]">
-                                    <ProgressIcon
-                                      size={15}
-                                      aria-hidden="true"
-                                    />
-                                    {progress.label} {progress.detail}
-                                  </span>
-                                )}
                                 <span className="ml-auto inline-flex items-center gap-1">
                                   Ver analítica{" "}
                                   <ChevronRight size={16} aria-hidden="true" />

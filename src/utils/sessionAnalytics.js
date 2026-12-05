@@ -67,10 +67,11 @@ export const formatMuscleGroup = (value = '') => {
 const asArray = (value) => (Array.isArray(value) ? value : [])
 
 export const summarizeSession = (session) => {
-  const exercises = asArray(session?.exercises).map((ex) => {
+  const exercises = asArray(session?.exercises).map((ex, sourceIndex) => {
     const performance = summarizeExercisePerformance(ex)
     if (!performance) return null
     return {
+      sourceIndex,
       exerciseId: ex.exerciseId,
       exerciseName: ex.exerciseName,
       muscleGroup: normalizeMuscleGroup(ex.muscleGroup),
@@ -131,8 +132,11 @@ export const getRoutineSetReference = (current, history) => {
   }
 }
 
-export const compareExercise = (currentSummary, historySummaries, exerciseId) => {
-  const todayEx = currentSummary.exercises.find((e) => e.exerciseId === exerciseId)
+export const compareExercise = (currentSummary, historySummaries, exerciseId, sourceIndex) => {
+  if (!exerciseId) return null
+  const todayEx = currentSummary.exercises.find((e) =>
+    e.exerciseId === exerciseId && (sourceIndex == null || e.sourceIndex === sourceIndex),
+  )
   if (!todayEx) return null
   const refs = lastComparableSessions(
     historySummaries,

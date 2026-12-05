@@ -191,6 +191,22 @@ describe("summarizeSession", () => {
     });
   });
 
+  it("compara cada fila con su propia modalidad cuando se repite el ejercicio", () => {
+    const session = (date, bilateral, unilateral) => summarizeSession({
+      date,
+      exercises: [bilateral, unilateral].map((weightKg, i) => ({
+        exerciseId: "remo",
+        movementMode: i ? "unilateral" : "bilateral",
+        weightBasis: "total",
+        sets: [{ weightKg, reps: 8, done: true }],
+      })),
+    });
+    const current = session("2026-10-29", 60, 20);
+    const previous = session("2026-10-22", 50, 25);
+    expect(formatExerciseProgress(compareExercise(current, [previous], "remo", 0)).label).toBe("+20%");
+    expect(formatExerciseProgress(compareExercise(current, [previous], "remo", 1)).label).toBe("-20%");
+  });
+
   it("mide peso corporal por repeticiones aunque registre cero kg", () => {
     const session = (date, reps) =>
       summarizeSession({

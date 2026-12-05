@@ -11,6 +11,7 @@ async function openTraining(
     failOnce = false,
     failPhoto = false,
     restore = true,
+    savedInAgenda = false,
     duplicate = false,
     historical = null,
     staleEdit = false,
@@ -27,6 +28,7 @@ async function openTraining(
     routineBest = false,
     referenceHistory = null,
     exerciseConfig = null,
+    catalogExercises = null,
     movementChange = false,
     archived = false,
   } = {},
@@ -328,8 +330,14 @@ async function openTraining(
       return json({ profile: user.profile, security: {}, capabilities: {} });
     if (path === "/api/auth/csrf") return json({ csrfToken: "test-only" });
     if (path === "/api/routines") return json([routine]);
+    if (catalogExercises && path === "/api/exercises/catalog/version") return json({ version: "test" });
+    if (catalogExercises && path === "/api/exercises/catalog/system") return json({ items: catalogExercises });
     if (movementHistory && path === "/api/trainings/exercise-counts") {
       return json({ exercises: [{ exerciseId: "squat", trainingCount: 3, lastDate: "2026-10-22" }] });
+    }
+    if (referenceHistory && request.method() === "GET" && path === "/api/trainings" &&
+      searchParams.get("limit") === "45") {
+      return json([...attempts.map((body) => ({ ...body, _id: "saved-training" })), ...referenceHistory]);
     }
     if (referenceHistory && request.method() === "GET" && path === "/api/trainings" &&
       searchParams.get("limit") === "200") {
@@ -501,7 +509,7 @@ async function openTraining(
       );
     }
     if (
-      archived &&
+      archived && !savedInAgenda &&
       path === "/api/trainings" &&
       request.method() === "GET" &&
       searchParams.get("limit") === "120"
@@ -539,6 +547,10 @@ async function openTraining(
       searchParams.get("limit") === "1"
     ) {
       return json([sameDay]);
+    }
+    if (savedInAgenda && path === "/api/trainings" && request.method() === "GET" &&
+      searchParams.get("limit") === "120") {
+      return json(attempts.map((body) => ({ ...body, _id: "saved-training" })));
     }
     if (path === "/api/trainings" && request.method() === "POST") {
       const payload = request.postDataJSON();
@@ -918,6 +930,44 @@ test("guarda una sesión en su día y abre el resumen", async ({
   expect(attempts[0].scheduleOverride).toBeUndefined();
 });
 
+test("una sesión finalizada con series pendientes no vuelve a ofrecer continuar en Entrenar", async ({ page }, testInfo) => {
+  const { finish, draftDeletions } = await openTraining(page, testInfo, {
+    plannedDay: 4, archived: true, savedInAgenda: true,
+  });
+  await page.getByRole("button", { name: /^Finalizar( entrenamiento)?$/ }).first().click();
+  await page.getByRole("button", { name: "Finalizar de todos modos" }).click();
+  await finish.getByRole("button", { name: "Guardar entrenamiento" }).click();
+  await expect(page.locator('[data-page-view="resumen_sesion"]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("active_training_snapshot"))).toBeNull();
+  expect(draftDeletions).toHaveLength(1);
+  await page.evaluate(() => localStorage.setItem("active_page", "registrar"));
+  await page.reload();
+  await expect(page.getByRole("status", { name: "Sesión finalizada" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar sesión" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Iniciar entrenamiento" })).toHaveCount(0);
+});
+
+test("el resumen muestra el cambio por ejercicio con las series plegadas", async ({ page }, testInfo) => {
+  const referenceHistory = [{
+    _id: "previous-session", date: "2026-10-22", routineId: "lower-a",
+    exercises: [{
+      exerciseId: "squat", weightBasis: "total", movementMode: "bilateral",
+      sets: [{ weightKg: 50, reps: 8, done: true }],
+    }],
+  }];
+  const { finish } = await openTraining(page, testInfo, { plannedDay: 4, referenceHistory });
+  await finish.getByRole("button", { name: "Guardar entrenamiento" }).click();
+  const exercise = page.locator(".session-summary-exercise");
+  const header = exercise.locator("summary");
+  await expect(header.getByText("+20%", { exact: true })).toBeVisible();
+  await header.click();
+  await expect(exercise).not.toHaveAttribute("open", "");
+  await expect(header.getByText("+20%", { exact: true })).toBeVisible();
+  await page.locator(".session-summary-exercises-section").screenshot({
+    path: testInfo.outputPath("comparacion-por-ejercicio.png"),
+  });
+});
+
 test("el resumen de una sesión parcial muestra las series guardadas y carga el detalle antiguo por ID", async ({
   page,
 }, testInfo) => {
@@ -944,8 +994,8 @@ test("el resumen de una sesión parcial muestra las series guardadas y carga el 
   const exerciseHeader = summary.locator("summary").filter({
     hasText: "Sentadilla",
   });
-  await expect(exerciseHeader).toContainText("Sentadilla · Unilateral");
-  await expect(exerciseHeader).toContainText("1 de 3 series completas");
+  await expect(exerciseHeader).toContainText("Sentadilla");
+  await expect(summary.locator(".session-summary-exercise__detail")).toContainText("Unilateral");
   await expect(series.getByRole("listitem")).toHaveCount(3);
   await expect(series.getByRole("listitem").nth(0)).toContainText(
     /Completa.*60 kg.*8 reps/,
@@ -981,7 +1031,7 @@ test("el resumen de una sesión parcial muestra las series guardadas y carga el 
   );
   await summary.getByRole("button", { name: "Reintentar" }).click();
   await expect(series.getByText("55 kg")).toBeVisible();
-  await expect(exerciseHeader).toContainText("Sentadilla · Bilateral");
+  await expect(summary.locator(".session-summary-exercise__detail")).toContainText("Bilateral");
   await expect(hero).toContainText("Sesión guardada");
   await expect(hero.getByText("1 de 1", { exact: true })).toBeVisible();
 });
@@ -1096,6 +1146,103 @@ const makeReferenceTraining = (_id, date, weightKg, overrides = {}) => ({
     sets: [{ order: 1, weightKg, reps: 13, done: true }],
   }],
   ...overrides,
+});
+
+test("el historial conserva el nombre y permite leer cada entrada de una biserie", async ({ page }, testInfo) => {
+  const name = "Remo sentado con agarre amplio en polea";
+  const training = makeReferenceTraining("biserie", "2026-10-25", 137.5);
+  Object.assign(training.exercises[0], {
+    exerciseName: name,
+    seriesType: "biserie",
+    sets: Array.from({ length: 4 }, (_, index) => ({
+      order: index + 1,
+      entries: [
+        { weightKg: 137.5, reps: 12, done: true },
+        { weightKg: 107.5, reps: 10, done: true },
+      ],
+    })),
+  });
+  await openTraining(page, testInfo, {
+    editingSeries: true, exerciseConfig: { name }, referenceHistory: [training],
+  });
+  const mobile = testInfo.project.name.includes("mobile");
+  if (mobile) await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByRole("button", { name: `Expandir ${name}` }).first().click();
+  const opener = page.getByRole("button", { name: `Ver historial de ${name}` });
+  await opener.click();
+  const history = page.getByRole("dialog", { name: "Historial", exact: true });
+  const title = history.getByText(name, { exact: true });
+  expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const series = history.getByRole("region", { name: "Series por fecha" });
+  const score = series.getByText("E2: 107.5kg x 10", { exact: true });
+  await expect(score).toHaveCount(4);
+  for (const entry of await score.all()) {
+    const fits = await entry.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const text = range.getBoundingClientRect();
+      const cell = el.closest("td").getBoundingClientRect();
+      return text.left >= cell.left && text.right <= cell.right;
+    });
+    expect(fits).toBe(true);
+  }
+  const date = series.getByRole("columnheader", { name: "Fecha" });
+  const initialLeft = (await date.boundingBox()).x;
+  const scroll = await series.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+    return el.scrollLeft;
+  });
+  if (mobile) expect(scroll).toBeGreaterThan(0);
+  else expect(scroll).toBe(0);
+  expect((await date.boundingBox()).x).toBeCloseTo(initialLeft, 0);
+  await expect(series.getByRole("columnheader", { name: "Serie 4" })).toBeInViewport({ ratio: 1 });
+  await history.getByRole("button", { name: "Volver" }).click();
+  if (!mobile) await expect(opener).toBeFocused();
+});
+
+test("las ventanas del registro mantienen sus controles accesibles al girar el dispositivo", async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openTraining(page, testInfo, {
+    editingSeries: true,
+    catalogExercises: [{ _id: "row", name: "Remo en polea", muscle: "Espalda" }],
+  });
+  await page.setViewportSize({ width: 667, height: 320 });
+  const options = page.getByRole("dialog", { name: "Opciones del entrenamiento" });
+  await page.getByRole("button", { name: "Opciones del entrenamiento", exact: true }).click();
+  await options.getByRole("button", { name: "Automático" }).click();
+  const duration = options.getByRole("button", { name: "3 min" });
+  await duration.click();
+  await expect(duration).toBeInViewport({ ratio: 1 });
+  await options.getByRole("button", { name: "Manual" }).click();
+  await options.getByRole("button", { name: "Listo, cerrar opciones" }).click();
+  await page.getByRole("button", { name: /^(Abrir temporizador de descanso|Descanso)$/ }).click();
+  const timer = page.getByRole("dialog", { name: "Temporizador" });
+  const closeTimer = timer.getByRole("button", { name: "Cerrar temporizador" });
+  await expect(closeTimer).toBeInViewport({ ratio: 1 });
+  await expect(timer.getByRole("button", { name: "Iniciar", exact: true })).toBeInViewport({ ratio: 1 });
+  await closeTimer.click();
+  await page.getByRole("button", { name: "Ver técnica de Sentadilla" }).click();
+  const detail = page.getByRole("dialog", { name: /Sentadilla/i });
+  await expect(detail).toBeInViewport({ ratio: 1 });
+  await detail.getByRole("button", { name: "Volver" }).click();
+  await page.locator("[data-add-training-exercise]").click();
+  const picker = page.getByRole("dialog", { name: "Agregar ejercicio" });
+  await expect(picker.getByText("Remo en polea", { exact: true })).toBeVisible();
+  await picker.getByRole("textbox", { name: "Buscar ejercicios" }).fill("sin coincidencias");
+  await expect(picker.getByText("No encontramos ejercicios con esta búsqueda.")).toBeVisible();
+  await picker.getByRole("button", { name: "Ver todos los ejercicios" }).click();
+  await expect(picker.getByText("Remo en polea", { exact: true })).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Volver" })).toBeInViewport({ ratio: 1 });
+  await picker.getByRole("button", { name: "Volver" }).click();
+  await page.getByRole("button", { name: "Expandir Sentadilla" }).first().click();
+  await page.getByRole("textbox", { name: "Peso por lado en kilogramos, Sentadilla, serie 1" }).fill("30");
+  await page.getByRole("textbox", { name: "Repeticiones, Sentadilla, serie 1" }).fill("8");
+  await page.getByRole("button", { name: "Completar Sentadilla, serie 1" }).click();
+  await page.getByRole("button", { name: /^Finalizar( entrenamiento)?$/ }).first().click();
+  const warning = page.getByRole("dialog", { name: "Falta un ejercicio" });
+  await expect(warning).toBeInViewport({ ratio: 1 });
+  await warning.getByRole("button", { name: "Continuar entrenamiento" }).click();
+  await expect(warning).toHaveCount(0);
 });
 
 test("el historial compara kilos totales y por lado y deja visible la biserie parcial", async ({ page }, testInfo) => {
@@ -1659,7 +1806,7 @@ test("el resumen cuenta la serie agregada a una sesión parcial", async ({ page 
   await page.getByRole("button", { name: "Guardar cambios", exact: true }).first().click();
   const summary = page.locator('[data-page-view="resumen_sesion"]');
   await expect(summary.getByText("2 de 4", { exact: true })).toBeVisible();
-  await expect(summary.getByText(/2 de 4 series completas/)).toBeVisible();
+  await expect(summary.locator(".session-summary-series").getByRole("listitem")).toHaveCount(4);
   expect(saved.plannedSetCount).toBe(4);
   expect(saved.exercises[0].plannedSetCount).toBe(4);
 });

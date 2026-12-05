@@ -45,6 +45,7 @@
 }
 .training-options__eyebrow {
   margin-bottom: 5px;
+  overflow-wrap: anywhere;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 500;
@@ -58,6 +59,7 @@
   letter-spacing: -0.045em;
 }
 .training-options__header > .ui-button {
+  flex-shrink: 0;
   min-height: 40px;
   border-radius: var(--radius-control);
   padding-inline: 14px;
@@ -109,4 +111,27 @@
   padding-bottom: calc(20px + env(safe-area-inset-bottom));
   border-bottom-right-radius: 0;
   border-bottom-left-radius: 0;
+}
+
+@media (max-height: 32rem) {
+  .training-options {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .training-options__header {
+    padding-block: 12px;
+  }
+
+  .training-options__settings {
+    overflow: visible;
+  }
+
+  .training-options--sheet .training-options__header {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--bg);
+  }
 }

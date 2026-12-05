@@ -148,7 +148,7 @@ export default function DetailModal({
         aria-modal="true"
         aria-labelledby="exercise-detail-title"
         tabIndex={-1}
-        className="flex h-dvh w-full flex-col overflow-hidden bg-[color:var(--card)] text-[color:var(--text)] shadow-2xl sm:h-[94vh] sm:max-h-[94vh] sm:max-w-3xl sm:rounded-sm sm:border sm:border-[color:var(--border)]"
+        className="flex h-dvh min-w-0 w-full flex-col overflow-hidden bg-[color:var(--card)] text-[color:var(--text)] shadow-2xl max-sm:pt-[env(safe-area-inset-top)] sm:h-[94dvh] sm:max-h-full sm:max-w-3xl sm:rounded-sm sm:border sm:border-[color:var(--border)]"
       >
         <header className="grid h-14 shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center border-b border-[color:var(--border)] px-2 sm:px-4">
           <button
@@ -168,7 +168,7 @@ export default function DetailModal({
 
         <div
           ref={scrollRef}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]"
         >
           <div className="exercise-detail-editorial__media relative bg-black/5 dark:bg-black/30">
             {showAnimation && animationUrl ? (
@@ -314,11 +314,11 @@ export default function DetailModal({
             ) : null}
           </div>
 
-          <div className="h-4" />
+          <div className="h-[calc(1rem+env(safe-area-inset-bottom))]" />
         </div>
 
         {canManage ? (
-          <footer className="flex shrink-0 gap-2 border-t border-[color:var(--border)] bg-[color:var(--card)] p-3 sm:px-6">
+          <footer className="flex shrink-0 gap-2 border-t border-[color:var(--border)] bg-[color:var(--card)] p-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6">
             <button
               type="button"
               onClick={onDelete}
