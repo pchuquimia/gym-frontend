@@ -5321,11 +5321,11 @@ function Routines({
       window.sessionStorage.getItem(QUICK_PLAN_INTENT_KEY) === "1",
   );
   const [quickIntentPlansChecked, setQuickIntentPlansChecked] = useState(false);
-  const quickPlanIntentHandledRef = useRef(false);
+  const [quickPlanIntentHandled, setQuickPlanIntentHandled] = useState(false);
   const quickPlanOpenedFromTraining = useRef(quickPlanIntent);
   const openingQuickPlan =
     quickPlanIntent &&
-    !quickPlanIntentHandledRef.current &&
+    !quickPlanIntentHandled &&
     !plansError &&
     !isCoach &&
     !isManagedClient;
@@ -5427,7 +5427,7 @@ function Routines({
   useEffect(() => {
     if (
       !quickPlanIntent ||
-      quickPlanIntentHandledRef.current ||
+      quickPlanIntentHandled ||
       isCoach ||
       isManagedClient ||
       !quickIntentPlansChecked ||
@@ -5437,7 +5437,7 @@ function Routines({
     ) {
       return;
     }
-    quickPlanIntentHandledRef.current = true;
+    setQuickPlanIntentHandled(true);
     setWorkspaceView("plans");
     setQuickPlanOpen(true);
   }, [
@@ -5447,6 +5447,7 @@ function Routines({
     plansLoading,
     plansError,
     quickPlanIntent,
+    quickPlanIntentHandled,
     routinesLoading,
   ]);
   const currentActivePlan = useMemo(
@@ -7865,7 +7866,7 @@ function Routines({
           onCreateRoutine={() => openCreate()}
           onCreate={createQuickPlan}
           onClose={(created) => {
-            quickPlanIntentHandledRef.current = true;
+            setQuickPlanIntentHandled(true);
             setQuickPlanOpen(false);
             setQuickPlanAddedRoutineId(null);
             setQuickPlanRoutineToSchedule(null);
