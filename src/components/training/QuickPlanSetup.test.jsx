@@ -51,18 +51,19 @@ describe("QuickPlanSetup", () => {
     expect(
       screen.getAllByRole("button", { name: /: Añadir rutina$/ }),
     ).toHaveLength(7);
-    expect(screen.getByText("0 días")).toBeVisible();
+    expect(screen.getByText("0 días de entrenamiento")).toBeVisible();
     expect(
-      screen.getByText("Los días sin rutina quedan de descanso."),
+      screen.getByText("Los días sin rutina son de descanso."),
     ).toBeVisible();
-    expect(screen.getByLabelText("Empieza")).not.toBeVisible();
-    expect(screen.getByLabelText("Nombre del plan")).toBeVisible();
+    expect(screen.getByLabelText("Fecha de inicio")).not.toBeVisible();
+    expect(screen.getByLabelText("Nombre del plan")).not.toBeVisible();
     expect(screen.getByLabelText("Objetivo")).not.toBeVisible();
-    await userEvent.click(screen.getByText("Editar"));
-    expect(screen.getByLabelText("Empieza")).toBeVisible();
+    await userEvent.click(screen.getByText(/Empieza hoy ·/));
+    expect(screen.getByLabelText("Fecha de inicio")).toBeVisible();
     expect(screen.getByLabelText("Objetivo")).not.toBeVisible();
-    await userEvent.click(screen.getByText("Más opciones"));
+    await userEvent.click(screen.getByText("Detalles del plan"));
     expect(screen.getByLabelText("Objetivo")).toBeVisible();
+    expect(screen.getByLabelText("Nombre del plan")).toBeVisible();
   });
   it("remembers explicitly chosen rest days without requiring every day to be configured", async () => {
     const onCreate = vi.fn().mockResolvedValue({ id: "plan" });
@@ -92,11 +93,9 @@ describe("QuickPlanSetup", () => {
     ).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(screen.getByRole("button", { name: "Volver" }));
     expect(
-      screen.getByText("1 día de entrenamiento · 4 semanas"),
+      screen.getByText("1 día de entrenamiento", { exact: true }),
     ).toBeVisible();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Activar plan" }));
     await waitFor(() =>
       expect(onCreate).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -114,12 +113,12 @@ describe("QuickPlanSetup", () => {
     const onCreate = vi.fn().mockResolvedValue({ id: "plan" });
     render(<QuickPlanSetup {...props} onCreate={onCreate} />);
     await choose("Lunes", "Torso");
-    await userEvent.click(screen.getByText("Editar"));
-    fireEvent.change(screen.getByLabelText("Empieza"), {
+    await userEvent.click(screen.getByText(/Empieza hoy ·/));
+    fireEvent.change(screen.getByLabelText("Fecha de inicio"), {
       target: { value: "2099-01-01" },
     });
     await userEvent.selectOptions(screen.getByLabelText("Duración"), "1");
-    await userEvent.click(screen.getByText("Más opciones"));
+    await userEvent.click(screen.getByText("Detalles del plan"));
     await userEvent.type(
       screen.getByLabelText("Nombre del plan"),
       "Mi nuevo plan",
@@ -130,9 +129,9 @@ describe("QuickPlanSetup", () => {
       "intermediate",
     );
     await userEvent.type(screen.getByLabelText("Notas"), "Semana habitual");
-    expect(screen.getByText("1 día de entrenamiento · 1 semana")).toBeVisible();
+    expect(screen.getByText("Desde 01/01/2099 · 1 semana")).toBeVisible();
     await userEvent.click(
-      screen.getByRole("button", { name: "Crear planificación" }),
+      screen.getByRole("button", { name: "Programar plan" }),
     );
     expect(onCreate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -151,21 +150,22 @@ describe("QuickPlanSetup", () => {
       .mockResolvedValue({ id: "plan-1", status: "active" });
     const onView = vi.fn();
     render(<QuickPlanSetup {...props} onCreate={onCreate} onView={onView} />);
-    expect(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Activar plan" })).toBeDisabled();
     expect(screen.queryByRole("combobox", { name: /^Rutina del/ })).toBeNull();
     await userEvent.click(
       screen.getByRole("button", { name: "Lunes: Añadir rutina" }),
     );
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
-    expect(screen.getByRole("dialog", { name: "Lunes" })).toBeVisible();
+    expect(
+      screen.getByRole("dialog", { name: "Organiza tu semana" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("region", { name: "Rutina para el lunes" }),
+    ).toBeVisible();
     expect(
       screen.getByRole("searchbox", { name: "Buscar rutina" }),
     ).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: "Crear planificación" }),
-    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Activar plan" })).toBeDisabled();
     expect(
       screen.getByRole("button", { name: "Descanso", exact: true }),
     ).toHaveAttribute("aria-pressed", "false");
@@ -179,9 +179,7 @@ describe("QuickPlanSetup", () => {
       "placeholder",
       "Torso · Pierna",
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Activar plan" }));
     expect(onCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         routineIds: ["torso", "pierna"],
@@ -207,9 +205,7 @@ describe("QuickPlanSetup", () => {
     ).toBeVisible();
     await choose("Lunes", "Descanso");
     await choose("Jueves", "Descanso");
-    expect(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Activar plan" })).toBeDisabled();
   });
   it("updates the suggestion while preserving a name written by the user", async () => {
     render(<QuickPlanSetup {...props} />);
@@ -255,7 +251,7 @@ describe("QuickPlanSetup", () => {
     await userEvent.click(screen.getByRole("button", { name: "Lunes: Torso" }));
     await userEvent.keyboard("{Escape}");
     expect(
-      screen.getByRole("dialog", { name: "Nueva planificación" }),
+      screen.getByRole("dialog", { name: "Organiza tu semana" }),
     ).toBeVisible();
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -283,10 +279,10 @@ describe("QuickPlanSetup", () => {
     await userEvent.type(screen.getByRole("searchbox"), "no existe");
     expect(screen.getByText("No hay rutinas con ese nombre.")).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Descanso", exact: true }),
-    ).toBeVisible();
+      screen.queryByRole("button", { name: "Descanso", exact: true }),
+    ).toBeNull();
     await userEvent.click(
-      screen.getByRole("button", { name: "Ver todas las rutinas" }),
+      screen.getByRole("button", { name: "Limpiar búsqueda" }),
     );
     expect(
       screen.getByRole("button", { name: "Torso", exact: true }),
@@ -311,29 +307,30 @@ describe("QuickPlanSetup", () => {
     await userEvent.click(
       within(group).getByRole("button", { name: "Torso", exact: true }),
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Activar plan" }));
     expect(onCreate).toHaveBeenCalledWith(
       expect.objectContaining({ routineIds: ["assigned"] }),
     );
   });
   it("uses exercise photos and recovers from broken images without losing the assignment", async () => {
     render(<QuickPlanSetup {...props} />);
-    await choose("Lunes", "Torso");
-    const day = screen.getByRole("button", { name: "Lunes: Torso" });
-    expect(day.querySelector("img")).toHaveAttribute(
+    await userEvent.click(
+      screen.getByRole("button", { name: "Lunes: Añadir rutina" }),
+    );
+    const option = screen.getByRole("button", { name: "Torso", exact: true });
+    expect(option.querySelector("img")).toHaveAttribute(
       "src",
       "/exercise-torso.webp",
     );
-    fireEvent.error(day.querySelector("img"));
-    expect(day.querySelector("img")).toHaveAttribute(
+    fireEvent.error(option.querySelector("img"));
+    expect(option.querySelector("img")).toHaveAttribute(
       "src",
       "/images/routine-upper.webp",
     );
-    fireEvent.error(day.querySelector("img"));
-    expect(day.querySelector("img")).toBeNull();
-    expect(day).toHaveTextContent("Torso");
+    fireEvent.error(option.querySelector("img"));
+    expect(option.querySelector("img")).toBeNull();
+    await userEvent.click(option);
+    expect(screen.getByRole("button", { name: "Lunes: Torso" })).toHaveFocus();
   });
   it("locks a failed server draft and retries the same draft", async () => {
     const draft = { id: "draft-1", status: "draft" };
@@ -345,14 +342,10 @@ describe("QuickPlanSetup", () => {
       .mockResolvedValue({ id: "draft-1", status: "active" });
     render(<QuickPlanSetup {...props} onCreate={onCreate} />);
     await configureWeek();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Activar plan" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Offline");
     expect(screen.getByRole("button", { name: "Lunes: Torso" })).toBeDisabled();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Reintentar creación" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(2));
     expect(onCreate.mock.calls[1][0].existingDraft).toEqual(draft);
   });
@@ -367,9 +360,7 @@ describe("QuickPlanSetup", () => {
     );
     await configureWeek();
     await userEvent.click(screen.getByRole("button", { name: "Lunes: Torso" }));
-    await userEvent.click(
-      screen.getByRole("button", { name: "Crear una rutina" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Crear rutina" }));
     expect(onCreateRoutine).toHaveBeenCalledOnce();
     unmount();
     render(<QuickPlanSetup {...props} storageKey="test-plan" />);
@@ -414,9 +405,7 @@ describe("QuickPlanSetup", () => {
       screen.getByRole("button", { name: "Lunes: Añadir rutina" }),
     );
     await userEvent.type(screen.getByRole("searchbox"), "no existe");
-    await userEvent.click(
-      screen.getByRole("button", { name: "Crear una rutina" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Crear rutina" }));
     const added = { id: "new", name: "Nueva rutina", exercises: [] };
     rerender(
       <QuickPlanSetup
@@ -446,9 +435,8 @@ describe("QuickPlanSetup", () => {
         onCreateRoutine={onCreateRoutine}
       />,
     );
-    expect(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    ).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Activar plan" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Tu semana" })).toBeNull();
     await userEvent.click(
       screen.getByRole("button", { name: "Crear una rutina" }),
     );
@@ -459,13 +447,9 @@ describe("QuickPlanSetup", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Pierna ya está disponible",
     );
-    expect(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Activar plan" })).toBeDisabled();
     await choose("Lunes", "Pierna");
-    expect(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Activar plan" })).toBeEnabled();
   });
   it("allows unavailable assignments to be replaced or cleared", async () => {
     sessionStorage.setItem(
@@ -473,13 +457,9 @@ describe("QuickPlanSetup", () => {
       JSON.stringify({ dayRoutines: { 1: "deleted" } }),
     );
     render(<QuickPlanSetup {...props} storageKey="missing" />);
-    expect(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Activar plan" })).toBeDisabled();
     await choose("Lunes", "Torso");
-    expect(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Activar plan" })).toBeEnabled();
   });
   it("restores the full draft after leaving the week and starting a new browser session", async () => {
     const onClose = vi.fn();
@@ -488,13 +468,13 @@ describe("QuickPlanSetup", () => {
     );
     await configureWeek();
     await choose("Martes", "Descanso");
-    await userEvent.type(screen.getByLabelText("Nombre del plan"), "Mi bloque");
-    await userEvent.click(screen.getByText("Editar"));
-    fireEvent.change(screen.getByLabelText("Empieza"), {
+    await userEvent.click(screen.getByText(/Empieza hoy ·/));
+    fireEvent.change(screen.getByLabelText("Fecha de inicio"), {
       target: { value: "2099-01-01" },
     });
     await userEvent.selectOptions(screen.getByLabelText("Duración"), "8");
-    await userEvent.click(screen.getByText("Más opciones"));
+    await userEvent.click(screen.getByText("Detalles del plan"));
+    await userEvent.type(screen.getByLabelText("Nombre del plan"), "Mi bloque");
     await userEvent.selectOptions(screen.getByLabelText("Objetivo"), "Fuerza");
     await userEvent.selectOptions(
       screen.getByLabelText("Nivel"),
@@ -516,7 +496,7 @@ describe("QuickPlanSetup", () => {
       screen.getByRole("button", { name: "Martes: Descanso" }),
     ).toBeVisible();
     expect(screen.getByLabelText("Nombre del plan")).toHaveValue("Mi bloque");
-    expect(screen.getByLabelText("Empieza")).toHaveValue("2099-01-01");
+    expect(screen.getByLabelText("Fecha de inicio")).toHaveValue("2099-01-01");
     expect(screen.getByLabelText("Duración")).toHaveValue("8");
     expect(screen.getByLabelText("Objetivo")).toHaveValue("Fuerza");
     expect(screen.getByLabelText("Nivel")).toHaveValue("intermediate");
@@ -557,14 +537,10 @@ describe("QuickPlanSetup", () => {
     render(
       <QuickPlanSetup {...props} storageKey="created" onCreate={onCreate} />,
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Activar plan" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Offline");
     expect(localStorage.getItem("created")).not.toBeNull();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Activar plan" }));
     expect(
       await screen.findByRole("button", { name: "Ver mi plan" }),
     ).toBeVisible();
@@ -583,18 +559,14 @@ describe("QuickPlanSetup", () => {
       <QuickPlanSetup {...props} storageKey="retry" onCreate={onCreate} />,
     );
     await configureWeek();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Activar plan" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Offline");
     await userEvent.click(screen.getByRole("button", { name: "Volver" }));
     unmount();
     render(
       <QuickPlanSetup {...props} storageKey="retry" onCreate={onCreate} />,
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Reintentar creación" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(onCreate.mock.calls[1][0].existingDraft).toEqual(draft);
   });
   it("keeps optional settings collapsed and explains switching active plans", async () => {
@@ -606,9 +578,9 @@ describe("QuickPlanSetup", () => {
       />,
     );
     expect(screen.getByText(/Su historial se conserva/)).toBeVisible();
-    expect(screen.getByLabelText("Empieza")).not.toBeVisible();
-    await userEvent.click(screen.getByText("Editar"));
-    fireEvent.change(screen.getByLabelText("Empieza"), {
+    expect(screen.getByLabelText("Fecha de inicio")).not.toBeVisible();
+    await userEvent.click(screen.getByText(/Empieza hoy ·/));
+    fireEvent.change(screen.getByLabelText("Fecha de inicio"), {
       target: { value: "2099-01-01" },
     });
     expect(screen.getByText(/Al empezar, se pausará/)).toBeVisible();

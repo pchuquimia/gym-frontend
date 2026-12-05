@@ -65,7 +65,10 @@ import {
   getPlanExtensionPreview,
   planStartsInFuture,
 } from "../utils/trainingPlanDates";
-import { consumeTrainingPlanExtension } from "../utils/trainingPlanNavigation";
+import {
+  consumeTrainingPlanExtension,
+  TRAINING_PLAN_LIST_INTENT_KEY,
+} from "../utils/trainingPlanNavigation";
 import { CREATE_ROUTINE_INTENT_KEY } from "../utils/appNavigation";
 import { useRoutines } from "../context/RoutineContext";
 import { useTrainingData } from "../context/TrainingContext";
@@ -93,7 +96,7 @@ import MobilePageHeader from "../components/layout/MobilePageHeader";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
 import planningOverviewImage from "../assets/planning-overview.webp";
 import { optionMatches, toArray } from "../constants/exerciseTaxonomy";
-import { QUICK_PLAN_INTENT_KEY } from "../utils/quickPlan";
+import { QUICK_PLAN_INTENT_KEY, QUICK_PLAN_RETURN_KEY } from "../utils/quickPlan";
 import { buildExerciseFamilies } from "../utils/exerciseDiscovery";
 import {
   fetchCachedPlanTemplates,
@@ -438,7 +441,7 @@ const getRoutineExerciseSummary = (routine) => {
   const exercises = routine?.exercises || [];
   const optionalCount = exercises.filter((exercise) => exercise.isExtra).length;
   const baseCount = exercises.length - optionalCount;
-  return `${baseCount} ejercicios${optionalCount ? ` + ${optionalCount} ${optionalCount === 1 ? "opcional" : "opcionales"}` : ""}`;
+  return `${baseCount} ${baseCount === 1 ? "ejercicio" : "ejercicios"}${optionalCount ? ` + ${optionalCount} ${optionalCount === 1 ? "opcional" : "opcionales"}` : ""}`;
 };
 
 const normalizeRoutineName = (value) =>
@@ -4373,7 +4376,7 @@ function SecondaryPlanRow({ plan, onOpen }) {
         loading="lazy"
       />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-base font-semibold text-[color:var(--text)]">
+        <span className="block break-words text-base font-semibold text-[color:var(--text)]">
           {plan.name}
         </span>
         <span className="mt-1 block text-[0.8125rem] text-[color:var(--text-muted)]">
@@ -4458,6 +4461,16 @@ export function TrainingPlanSchedule({
     : completedTrainingDays;
   const progressTotal = Math.max(1, totalTrainingDays);
 
+  if (!schedule.length) {
+    return (
+      <div className="plan-schedule mt-5">
+        <p className="text-sm text-[color:var(--text-muted)]">
+          Esta planificación no tiene días configurados.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="plan-schedule mt-5">
       <div className="plan-schedule__header flex items-start justify-between gap-3">
@@ -4466,7 +4479,9 @@ export function TrainingPlanSchedule({
             {isConfiguring
               ? "Rutinas del plan"
               : sequential
-                ? "Próxima sesión"
+                ? plan.status === "active"
+                  ? "Próxima sesión"
+                  : "Ciclo de entrenamiento"
                 : `Semana ${selectedWeek + 1} de ${Math.max(1, Number(plan.durationWeeks || 1))}`}
           </p>
           <p className="mt-1 text-xs font-normal text-[color:var(--text-muted)]">
@@ -4475,7 +4490,9 @@ export function TrainingPlanSchedule({
                 ? `${schedule.length} días`
                 : `${configuredTrainingDays} de ${totalTrainingDays} asignadas`
               : sequential
-                ? `Día ${currentCycleIndex + 1} de ${schedule.length}`
+                ? plan.status === "active"
+                  ? `Día ${currentCycleIndex + 1} de ${schedule.length}`
+                  : `${schedule.length} ${schedule.length === 1 ? "día" : "días"}`
                 : `${formatPlanDayDate(weekStart)} - ${formatPlanDayDate(weekEnd)}`}
           </p>
         </div>
@@ -4522,7 +4539,9 @@ export function TrainingPlanSchedule({
             : getPlanDayDate(plan, selectedWeek, index);
           const dateIso = date ? toPlanIsoDate(date) : "";
           const isToday = dateIso === todayIso;
-          const isCurrent = sequential ? index === currentCycleIndex : isToday;
+          const isCurrent =
+            plan.status === "active" &&
+            (sequential ? index === currentCycleIndex : isToday);
           const routine = day.routineId
             ? routineById.get(String(day.routineId))
             : null;
@@ -4560,9 +4579,9 @@ export function TrainingPlanSchedule({
               ? sequential
                 ? "Actual"
                 : "Hoy"
-              : !sequential && !isRest && dateIso < todayIso
+              : plan.status === "active" && !sequential && !isRest && dateIso < todayIso
                 ? "Pendiente"
-                : !sequential && !isRest && dateIso > todayIso
+                : ["active", "scheduled"].includes(plan.status) && !sequential && !isRest && dateIso > todayIso
                   ? "Programada"
                   : "";
           const dayStateClass =
@@ -4614,7 +4633,7 @@ export function TrainingPlanSchedule({
                       <button
                         type="button"
                         onClick={() => onOpenRoutine(routine)}
-                        className="block max-w-full truncate text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181918]/35 dark:focus-visible:ring-[#e2ff00]/40"
+                        className="block max-w-full break-words text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181918]/35 dark:focus-visible:ring-[#e2ff00]/40"
                         aria-label={`Ver ejercicios de ${routine.name}`}
                       >
                         {primaryLabel}
@@ -4641,7 +4660,7 @@ export function TrainingPlanSchedule({
                   </p>
                 ) : null}
               </div>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1 empty:hidden">
                 {training ? (
                   <Check
                     className="theme-accent-text h-4 w-4"
@@ -5253,7 +5272,16 @@ function Routines({
   const bootstrapActivePlan = dashboardBootstrap.data?.activePlan || null;
   const [activePlan, setActivePlan] = useState(null);
   const [workspaceView, setWorkspaceView] = useState(() => "plans");
-  const [showPlanHistory, setShowPlanHistory] = useState(false);
+  const [planListFromTraining] = useState(
+    () =>
+      !isCoach &&
+      typeof window !== "undefined" &&
+      window.sessionStorage.getItem(TRAINING_PLAN_LIST_INTENT_KEY) === "1",
+  );
+  useEffect(() => {
+    window.sessionStorage.removeItem(TRAINING_PLAN_LIST_INTENT_KEY);
+  }, []);
+  const [showPlanHistory, setShowPlanHistory] = useState(planListFromTraining);
   const [trainingPlans, setTrainingPlans] = useState(() =>
     Array.isArray(cachedTrainingPlans)
       ? cachedTrainingPlans
@@ -5294,6 +5322,13 @@ function Routines({
   );
   const [quickIntentPlansChecked, setQuickIntentPlansChecked] = useState(false);
   const quickPlanIntentHandledRef = useRef(false);
+  const quickPlanOpenedFromTraining = useRef(quickPlanIntent);
+  const openingQuickPlan =
+    quickPlanIntent &&
+    !quickPlanIntentHandledRef.current &&
+    !plansError &&
+    !isCoach &&
+    !isManagedClient;
   useEffect(() => {
     if (quickPlanIntent) {
       window.sessionStorage.removeItem(QUICK_PLAN_INTENT_KEY);
@@ -5319,9 +5354,11 @@ function Routines({
     modalMode ||
     starterRoutineRequested ||
     viewingRoutine ||
+    planListFromTraining ||
     planDayChoice ||
     planModalOpen ||
     quickPlanOpen ||
+    openingQuickPlan ||
     firstSavedRoutine ||
     planToExtend ||
     routineToDuplicate ||
@@ -5402,16 +5439,7 @@ function Routines({
     }
     quickPlanIntentHandledRef.current = true;
     setWorkspaceView("plans");
-    if (visibleTrainingPlans.length) {
-      const draft = visibleTrainingPlans.find(
-        (plan) => plan.status === "draft",
-      );
-      if (draft) {
-        setActivePlan(draft);
-      }
-    } else {
-      setQuickPlanOpen(true);
-    }
+    setQuickPlanOpen(true);
   }, [
     isCoach,
     isManagedClient,
@@ -5419,9 +5447,7 @@ function Routines({
     plansLoading,
     plansError,
     quickPlanIntent,
-    quickPlanRoutines.length,
     routinesLoading,
-    visibleTrainingPlans,
   ]);
   const currentActivePlan = useMemo(
     () => visibleTrainingPlans.find((plan) => plan.status === "active") || null,
@@ -6216,6 +6242,7 @@ function Routines({
       await Promise.allSettled([
         refreshPlans(),
         reloadRoutines({ silent: true }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-bootstrap"] }),
       ]);
       return active;
     } catch (error) {
@@ -6583,6 +6610,7 @@ function Routines({
   const openNewPlan = () => {
     if (isManagedClient) return;
     if (!isCoach) {
+      quickPlanOpenedFromTraining.current = false;
       setQuickPlanAddedRoutineId(null);
       setQuickPlanOpen(true);
       return;
@@ -6608,6 +6636,7 @@ function Routines({
     setQuickPlanRoutineToSchedule(getEntityId(firstSavedRoutine));
     setFirstSavedRoutine(null);
     setWorkspaceView("plans");
+    quickPlanOpenedFromTraining.current = false;
     setQuickPlanOpen(true);
   };
   const visiblePlans = isCoach ? planTemplates : visibleTrainingPlans;
@@ -6645,10 +6674,29 @@ function Routines({
 
   return (
     <div
-      className={`routines-shell w-full max-w-none ${activePlan ? "routines-shell--plan-detail" : !isCoach ? "routines-shell--library" : ""}`}
+      className={`routines-shell w-full max-w-none ${activePlan ? "routines-shell--plan-detail" : !isCoach ? "routines-shell--library" : ""} ${planListFromTraining ? "routines-shell--plan-list" : ""}`}
     >
       <section className="space-y-5">
-        {!activePlan && !isCoach && (
+        {!activePlan && planListFromTraining && (
+          <MobilePageHeader
+            title="Tus planificaciones"
+            variant="detail"
+            mobileOnly={false}
+            className="training-plan-list-header"
+            onBack={() => onNavigate?.("registrar")}
+            actions={!isManagedClient && workspaceReady && visibleTrainingPlans.length > 0 ? (
+              <Button
+                size="touchIcon"
+                className="rounded-full"
+                aria-label="Nuevo plan"
+                onClick={openNewPlan}
+              >
+                <Plus className="h-5 w-5" aria-hidden="true" />
+              </Button>
+            ) : null}
+          />
+        )}
+        {!activePlan && !isCoach && !planListFromTraining && (
           <TrainingWorkspaceHeader
             onReturn={canReturnToTraining ? handleReturnToTraining : undefined}
           />
@@ -6799,7 +6847,7 @@ function Routines({
           </div>
         </div>
 
-        {!activePlan && pendingRoutineDraft ? (
+        {!activePlan && !planListFromTraining && pendingRoutineDraft ? (
           <aside className="flex items-center gap-3 rounded-xl bg-[color:var(--surface-subtle)] px-3 py-3">
             <span
               className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--text)]"
@@ -6836,7 +6884,7 @@ function Routines({
           </aside>
         ) : null}
 
-        {!activePlan ? (
+        {!activePlan && !planListFromTraining ? (
           <div
             className={`routines-workspace-tabs grid gap-1 rounded-full bg-[#f0eef2] p-1 dark:bg-[#1b1b1b] ${isCoach ? "grid-cols-3" : "grid-cols-2"}`}
             role="tablist"
@@ -6904,7 +6952,7 @@ function Routines({
           </div>
         ) : null}
 
-        {!activePlan && !isCoach && (
+        {!activePlan && !isCoach && !planListFromTraining && (
           <TrainingWorkspaceSection
             view={workspaceView}
             hasActivePlan={Boolean(currentActivePlan)}
@@ -7057,13 +7105,13 @@ function Routines({
                 <h2 className="text-xl font-semibold">
                   {currentActivePlan
                     ? "Otras planificaciones"
-                    : "Tus planificaciones"}
+                    : "Planes personales"}
                 </h2>
                 <span className="shrink-0 text-xs text-[color:var(--text-muted)]">
                   {secondaryTrainingPlans.length}
                 </span>
               </div>
-              <div className="training-other-plans divide-y divide-[color:var(--border)] overflow-hidden rounded-3xl bg-[color:var(--card)] md:grid md:grid-cols-2 md:divide-x md:divide-y-0">
+              <div className="training-other-plans">
                 {secondaryTrainingPlans.map((plan) => (
                   <SecondaryPlanRow
                     key={plan._id || plan.id}
@@ -7260,71 +7308,73 @@ function Routines({
               </p>
             </div>
           </div>
-          {activePlan.coachId && !isManagedClient ? (
-            <p className="mx-4 mt-4 text-sm text-[color:var(--text-muted)] md:mx-0">
-              Planificación asignada por un coach. Solo lectura.
-            </p>
-          ) : null}
-          <TrainingPlanSchedule
-            plan={activePlan}
-            routines={routines}
-            trainings={trainings}
-            isManagedClient={!canManageActivePlan}
-            onChooseRoutine={setPlanDayChoice}
-            onOpenRoutine={setViewingRoutine}
-            onDuplicateRoutine={handleDuplicateRoutine}
-            onDeleteRoutine={requestDeleteRoutine}
-            duplicatingRoutineId={duplicatingRoutineId}
-            onStartRoutine={startPlanRoutine}
-            onAdvanceCycle={advanceCycle}
-            advancingCycle={advancingCycle}
-          />
-          <details className="plan-detail-info group mt-3 border-y border-[color:var(--detail-row-divider)]">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-              Detalles
-              <ChevronDown className="h-4 w-4 text-[color:var(--text-muted)] transition-transform group-open:rotate-180" />
-            </summary>
-            <dl className="grid gap-3 border-t border-[color:var(--border)] py-3 text-xs sm:grid-cols-2">
-              <div>
-                <dt className="font-black uppercase text-[color:var(--text-muted)]">
-                  Objetivo
-                </dt>
-                <dd className="mt-1 font-semibold text-[color:var(--text)]">
-                  {activePlan.goal || "Objetivo general"}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-black uppercase text-[color:var(--text-muted)]">
-                  Duración
-                </dt>
-                <dd className="mt-1 font-semibold text-[color:var(--text)]">
-                  {activePlan.durationWeeks} semanas ·{" "}
-                  {activePlan.scheduleMode === "fixed"
-                    ? "Semana recurrente"
-                    : "Ciclo libre"}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-black uppercase text-[color:var(--text-muted)]">
-                  Fechas
-                </dt>
-                <dd className="mt-1 font-semibold text-[color:var(--text)]">
-                  {formatPlanDate(activePlan.startDate)} -{" "}
-                  {formatPlanDate(getPlanEndDate(activePlan))}
-                </dd>
-              </div>
-              {activePlan.notes ? (
+          <div className="plan-detail-content">
+            {activePlan.coachId && !isManagedClient ? (
+              <p className="plan-detail-read-only text-sm text-[color:var(--text-muted)]">
+                Planificación asignada por un coach. Solo lectura.
+              </p>
+            ) : null}
+            <TrainingPlanSchedule
+              plan={activePlan}
+              routines={routines}
+              trainings={trainings}
+              isManagedClient={!canManageActivePlan}
+              onChooseRoutine={setPlanDayChoice}
+              onOpenRoutine={setViewingRoutine}
+              onDuplicateRoutine={handleDuplicateRoutine}
+              onDeleteRoutine={requestDeleteRoutine}
+              duplicatingRoutineId={duplicatingRoutineId}
+              onStartRoutine={startPlanRoutine}
+              onAdvanceCycle={advanceCycle}
+              advancingCycle={advancingCycle}
+            />
+            <details className="plan-detail-info group mt-3 border-y border-[color:var(--detail-row-divider)]">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                Detalles
+                <ChevronDown className="h-4 w-4 text-[color:var(--text-muted)] transition-transform group-open:rotate-180" />
+              </summary>
+              <dl className="grid gap-3 border-t border-[color:var(--border)] py-3 text-xs sm:grid-cols-2">
                 <div>
                   <dt className="font-black uppercase text-[color:var(--text-muted)]">
-                    Notas
+                    Objetivo
                   </dt>
                   <dd className="mt-1 font-semibold text-[color:var(--text)]">
-                    {activePlan.notes}
+                    {activePlan.goal || "Objetivo general"}
                   </dd>
                 </div>
-              ) : null}
-            </dl>
-          </details>
+                <div>
+                  <dt className="font-black uppercase text-[color:var(--text-muted)]">
+                    Duración
+                  </dt>
+                  <dd className="mt-1 font-semibold text-[color:var(--text)]">
+                    {activePlan.durationWeeks} semanas ·{" "}
+                    {activePlan.scheduleMode === "fixed"
+                      ? "Semana recurrente"
+                      : "Ciclo libre"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-black uppercase text-[color:var(--text-muted)]">
+                    Fechas
+                  </dt>
+                  <dd className="mt-1 font-semibold text-[color:var(--text)]">
+                    {formatPlanDate(activePlan.startDate)} -{" "}
+                    {formatPlanDate(getPlanEndDate(activePlan))}
+                  </dd>
+                </div>
+                {activePlan.notes ? (
+                  <div>
+                    <dt className="font-black uppercase text-[color:var(--text-muted)]">
+                      Notas
+                    </dt>
+                    <dd className="mt-1 font-semibold text-[color:var(--text)]">
+                      {activePlan.notes}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            </details>
+          </div>
         </section>
       ) : null}
 
@@ -7810,8 +7860,9 @@ function Routines({
           </p>
         </Modal>
       ) : null}
-      {quickPlanOpen && !isCoach && !isManagedClient ? (
+      {(quickPlanOpen || openingQuickPlan) && !isCoach && !isManagedClient ? (
         <QuickPlanSetup
+          loading={openingQuickPlan}
           routines={quickPlanRoutines}
           storageKey={quickPlanStorageKey}
           addedRoutineId={quickPlanAddedRoutineId}
@@ -7823,12 +7874,19 @@ function Routines({
           )}
           onCreateRoutine={() => openCreate()}
           onCreate={createQuickPlan}
-          onClose={() => {
+          onClose={(created) => {
+            quickPlanIntentHandledRef.current = true;
             setQuickPlanOpen(false);
             setQuickPlanAddedRoutineId(null);
             setQuickPlanRoutineToSchedule(null);
+            if (quickPlanOpenedFromTraining.current) {
+              quickPlanOpenedFromTraining.current = false;
+              if (!created) window.sessionStorage.setItem(QUICK_PLAN_RETURN_KEY, "1");
+              onNavigate?.("registrar");
+            }
           }}
           onView={(plan) => {
+            quickPlanOpenedFromTraining.current = false;
             setQuickPlanOpen(false);
             setQuickPlanAddedRoutineId(null);
             setQuickPlanRoutineToSchedule(null);

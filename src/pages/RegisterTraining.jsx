@@ -127,7 +127,10 @@ import {
   getTrainingPlanLineageIds,
   resolveRoutinePlanContext,
 } from "../utils/trainingPlanContext";
-import { requestTrainingPlanExtension } from "../utils/trainingPlanNavigation";
+import {
+  requestTrainingPlanExtension,
+  TRAINING_PLAN_LIST_INTENT_KEY,
+} from "../utils/trainingPlanNavigation";
 import { QUICK_PLAN_INTENT_KEY } from "../utils/quickPlan";
 import { getCurrentPlanWeek } from "../utils/trainingPlanDates";
 import { estimateTrainingCalories } from "../utils/calorieEstimate";
@@ -7548,7 +7551,10 @@ export default function RegisterTraining({
                       reloadTrainings();
                       reloadRoutines?.();
                     }}
-                    onOpenPlans={() => onNavigate?.("rutinas")}
+                    onOpenPlans={() => {
+                      window.sessionStorage.setItem(TRAINING_PLAN_LIST_INTENT_KEY, "1");
+                      onNavigate?.("rutinas");
+                    }}
                     onCreateQuickPlan={() => {
                       window.sessionStorage.setItem(QUICK_PLAN_INTENT_KEY, "1");
                       onNavigate?.("rutinas");

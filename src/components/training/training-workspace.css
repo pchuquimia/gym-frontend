@@ -2,6 +2,39 @@
   font-family: var(--mobile-ui-font);
   --text-muted: color-mix(in srgb, var(--text) 65%, var(--bg));
 }
+
+.routines-shell:is(.routines-shell--plan-list, .routines-shell--plan-detail) {
+  font-family: var(--mobile-ui-font);
+  font-stretch: normal;
+}
+
+.routines-shell--plan-list :is(h1, h2, h3, h4, button),
+.routines-shell--plan-detail :is(h1, h2, h3, h4, button) {
+  font-family: inherit;
+}
+
+.routines-shell--plan-list .training-plan-list-header {
+  min-height: 3.5rem;
+  grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+  align-items: center;
+  column-gap: 0.375rem;
+}
+
+.routines-shell--plan-list .training-plan-list-header h1 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+
+.routines-shell--plan-list .training-plan-overview {
+  max-width: none;
+}
+
+.plan-detail-read-only {
+  margin-top: 1rem;
+  line-height: 1.45;
+}
 .training-workspace__header {
   display: flex;
   align-items: center;
@@ -351,9 +384,15 @@
 .training-workspace__history {
   margin-top: 20px;
 }
-.routines-shell--library .training-other-plans {
+.training-other-plans {
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 18px;
+  background: var(--card);
+}
+
+.training-other-plans > button + button {
+  border-top: 1px solid var(--border);
 }
 .training-workspace__history > button {
   display: flex;
@@ -378,7 +417,8 @@
   border-top: 1px solid var(--border);
 }
 @media (min-width: 768px) {
-  .routines-shell--library {
+  .routines-shell--library,
+  .routines-shell--plan-detail {
     max-width: 1040px;
     margin-inline: auto;
   }

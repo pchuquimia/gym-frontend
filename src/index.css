@@ -1730,6 +1730,21 @@ button,
   letter-spacing: 0.015em;
 }
 
+.training-schedule__hero-badge {
+  position: absolute;
+  z-index: 3;
+  top: 1rem;
+  left: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(24, 20, 17, 0.68);
+  padding: 0.45rem 0.75rem;
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  backdrop-filter: blur(12px);
+}
+
 .training-schedule__selected-title {
   font-size: 1.75rem;
   font-weight: 600;
@@ -5330,21 +5345,6 @@ button,
     );
   }
 
-  .training-schedule__hero-badge {
-    position: absolute;
-    z-index: 3;
-    top: 1rem;
-    left: 1rem;
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    border-radius: 999px;
-    background: rgba(24, 20, 17, 0.68);
-    padding: 0.45rem 0.75rem;
-    color: #fff;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    backdrop-filter: blur(12px);
-  }
-
   .training-schedule__selection--hero .training-schedule__details > .flex.items-start {
     position: relative;
     z-index: 4;
@@ -5777,17 +5777,27 @@ button,
     width: 100%;
   }
 
-  .routines-shell--plan-detail .plan-schedule {
+  .routines-shell--plan-detail .plan-detail-content {
     position: relative;
     z-index: 2;
     margin-top: -1.5rem;
     border-radius: 1.75rem 1.75rem 0 0;
     background: var(--bg);
-    padding: 1.5rem var(--mobile-page-gutter) 0;
+    padding-top: 1.5rem;
+  }
+
+  .routines-shell--plan-detail .plan-schedule {
+    margin-top: 0;
+    padding-inline: var(--mobile-page-gutter);
+  }
+
+  .routines-shell--plan-detail .plan-detail-read-only {
+    margin: 0 var(--mobile-page-gutter) 0.875rem;
   }
 
   .routines-shell--plan-detail .plan-schedule__list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
     overflow: visible;
     border-radius: 0;
@@ -5795,6 +5805,7 @@ button,
   }
 
   .routines-shell--plan-detail .plan-schedule__day {
+    min-width: 0;
     border-radius: 1.25rem;
     background: var(--card) !important;
   }

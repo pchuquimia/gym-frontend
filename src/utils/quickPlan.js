@@ -1,4 +1,5 @@
 export const QUICK_PLAN_INTENT_KEY = "rirfit_create_quick_plan_intent";
+export const QUICK_PLAN_RETURN_KEY = "rirfit_return_from_quick_plan";
 
 export const getLocalPlanDate = (date = new Date()) => {
   const local = new Date(date);

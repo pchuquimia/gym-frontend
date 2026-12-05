@@ -1,3 +1,5 @@
+export const TRAINING_PLAN_LIST_INTENT_KEY = "rirfit_training_plan_list_intent";
+
 const TRAINING_PLAN_EXTENSION_INTENT_KEY = "training_plan_extension_intent";
 
 export const requestTrainingPlanExtension = (planId) => {

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   BedDouble,
@@ -6,7 +6,6 @@ import {
   Check,
   Clock3,
   Dumbbell,
-  ListChecks,
   Play,
   RotateCcw,
 } from "lucide-react";
@@ -22,6 +21,7 @@ import {
   formatSessionDuration,
 } from "../../utils/sessionDurationEstimate";
 import { getTrainingLoadMetrics } from "../../utils/trainingLoad";
+import { QUICK_PLAN_RETURN_KEY } from "../../utils/quickPlan";
 import restDayRecoveryImage from "../../assets/rest-day-recovery.webp";
 import completedPlanImage from "../../assets/plan-completed-v2.webp";
 import "./free-training.css";
@@ -138,6 +138,55 @@ function ProgressRing({ value }) {
       <strong className="absolute text-base font-bold tabular-nums">
         {progress}%
       </strong>
+    </div>
+  );
+}
+
+function FreeTrainingHero() {
+  const heroRef = useRef(null);
+
+  useEffect(() => {
+    const hero = heroRef.current;
+    const section = hero.parentElement;
+    let frame = 0;
+    let restoreFrame = 0;
+    const update = () => {
+      frame = 0;
+      const { top, height } = hero.getBoundingClientRect();
+      const offset = Math.max(section.scrollTop, -top, 0);
+      const progress = Math.min(offset / Math.max(height, 1), 1);
+      hero.style.setProperty("--free-training-scroll", progress.toFixed(3));
+    };
+    const scheduleUpdate = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    // Capture both the internal mobile scroll and the document scroll on desktop.
+    window.addEventListener("scroll", scheduleUpdate, { capture: true, passive: true });
+    window.addEventListener("resize", scheduleUpdate);
+    update();
+    if (window.sessionStorage.getItem(QUICK_PLAN_RETURN_KEY) === "1") {
+      // Let the page layout finish its navigation scroll reset first.
+      restoreFrame = window.requestAnimationFrame(() => {
+        restoreFrame = window.requestAnimationFrame(() => {
+          const trigger = section.querySelector(".free-training__plan-link");
+          if (!trigger) return;
+          window.sessionStorage.removeItem(QUICK_PLAN_RETURN_KEY);
+          trigger.focus({ preventScroll: true });
+          trigger.scrollIntoView({ block: "nearest" });
+        });
+      });
+    }
+    return () => {
+      window.cancelAnimationFrame(restoreFrame);
+      window.removeEventListener("scroll", scheduleUpdate, true);
+      window.removeEventListener("resize", scheduleUpdate);
+      window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  return (
+    <div ref={heroRef} className="free-training__hero">
+      <span className="training-schedule__hero-badge">Entrenamiento libre</span>
     </div>
   );
 }
@@ -316,46 +365,19 @@ export default function ActivePlanWorkoutPlanner({
         <section
           className="training-schedule-state free-training"
           aria-labelledby="free-training-title"
+          tabIndex={0}
         >
-          <div className="free-training__hero">
-            <div className="free-training__hero-top">
-              <span className="free-training__eyebrow">
-                <Dumbbell aria-hidden="true" />
-                Entrenamiento libre
-              </span>
-              <span className="free-training__hero-index" aria-hidden="true">
-                RIRFIT / ENTRENAR
-              </span>
-            </div>
-            <div className="free-training__hero-copy">
-              <h2 id="free-training-title">
-                Hoy entrenas
-                <br />a tu ritmo<span>.</span>
-              </h2>
-              <p>
-                Tu rutina está lista. Elige con cuál empezar y registra cada
-                serie a tu manera.
-              </p>
-            </div>
-            <span className="free-training__hero-foot">
-              Sin horarios. Con progreso.
-            </span>
-          </div>
+          <FreeTrainingHero />
 
           <div className="free-training__content">
-            <div className="free-training__list-heading">
-              <div>
-                <span className="free-training__section-label">
-                  Elige tu sesión
-                </span>
-                <h3>Tus rutinas</h3>
-              </div>
-              <span className="free-training__count">
-                {String(standaloneRoutines.length).padStart(2, "0")}
-              </span>
-            </div>
+            <header className="free-training__list-heading">
+              <h2 id="free-training-title" className="training-schedule__selected-title">
+                Tus rutinas
+              </h2>
+              <p>Elige una rutina para empezar.</p>
+            </header>
             <div className="free-training__list">
-              {standaloneRoutines.map((routine, index) => {
+              {standaloneRoutines.map((routine) => {
                 const routineId = routine.id || routine._id;
                 const exerciseCount = getRoutineExerciseCount(routine);
                 const preparing =
@@ -370,12 +392,6 @@ export default function ActivePlanWorkoutPlanner({
                     disabled={Boolean(preparingRoutineId)}
                     className="free-training__routine"
                   >
-                    <span
-                      className="free-training__routine-index"
-                      aria-hidden="true"
-                    >
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
                     <span className="free-training__routine-copy">
                       <strong>{routine.name}</strong>
                       <small>
@@ -392,9 +408,15 @@ export default function ActivePlanWorkoutPlanner({
                         ) : null}
                       </small>
                     </span>
-                    <span className="free-training__routine-action">
-                      {preparing ? "Preparando..." : "Empezar"}
-                      <Play aria-hidden="true" />
+                    <span className="free-training__routine-action training-schedule__session-action training-schedule__primary-action">
+                      <span className="training-schedule__start-icon" aria-hidden="true">
+                        {preparing ? (
+                          <RotateCcw className="h-4 w-4 motion-safe:animate-spin" />
+                        ) : (
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                        )}
+                      </span>
+                      {preparing ? "Preparando…" : "Empezar"}
                     </span>
                   </button>
                 );
@@ -414,20 +436,11 @@ export default function ActivePlanWorkoutPlanner({
               onClick={onCreateQuickPlan}
               className="free-training__plan-link"
             >
-              <span className="free-training__plan-top">
-                <span className="free-training__plan-icon">
-                  <ListChecks aria-hidden="true" />
-                </span>
-                <span className="free-training__plan-tag">Opcional</span>
-              </span>
               <span className="free-training__plan-copy">
                 <strong>Organiza tus entrenamientos</strong>
-                <small>Elige los días en que entrenarás con tu rutina.</small>
+                <small>Opcional</small>
               </span>
-              <span className="free-training__plan-action">
-                Crear planificación
-                <ArrowRight aria-hidden="true" />
-              </span>
+              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             </button>
           </div>
         </section>

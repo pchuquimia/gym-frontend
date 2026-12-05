@@ -1,11 +1,10 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   CalendarDays,
   Check,
   ChevronDown,
   ChevronRight,
-  Moon,
   Plus,
   Search,
   X,
@@ -21,6 +20,7 @@ import {
   saveQuickPlanDraft,
 } from "../../utils/quickPlanDraft";
 import Modal from "../shared/Modal";
+import OperationLoader from "../system/OperationLoader";
 import Button from "../ui/button";
 import RoutineThumbnail from "./RoutineThumbnail";
 import "./quick-plan-setup.css";
@@ -59,8 +59,10 @@ export default function QuickPlanSetup({
   addedRoutineId,
   routineToScheduleId,
   suspended = false,
+  loading = false,
 }) {
   const titleRef = useRef(null);
+  const pickerTitleRef = useRef(null);
   const dayButtons = useRef(new Map());
   const returnFocusDay = useRef(null);
   const [editingDay, setEditingDay] = useState(null);
@@ -116,6 +118,7 @@ export default function QuickPlanSetup({
     Number.isInteger(durationWeeks) &&
     durationWeeks >= 1 &&
     durationWeeks <= 52;
+  const actionLabel = future ? "Programar plan" : "Activar plan";
   const durationLabel = `${durationWeeks} ${durationWeeks === 1 ? "semana" : "semanas"}`;
   const trainingLabel = `${selectedDays.length} ${selectedDays.length === 1 ? "día" : "días"} de entrenamiento`;
   const hasDraft = Boolean(
@@ -140,7 +143,11 @@ export default function QuickPlanSetup({
   }, [addedRoutine, addedRoutineId, editingDay]);
 
   useEffect(() => {
-    if (!storageKey || createdPlan) return;
+    if (!storageKey || createdPlan || loading) return;
+    if (!hasDraft) {
+      clearQuickPlanDraft(storageKey);
+      return;
+    }
     setDraftSaved(
       saveQuickPlanDraft(storageKey, {
         dayRoutines,
@@ -157,6 +164,8 @@ export default function QuickPlanSetup({
   }, [
     storageKey,
     createdPlan,
+    loading,
+    hasDraft,
     dayRoutines,
     restDays,
     durationWeeks,
@@ -169,8 +178,16 @@ export default function QuickPlanSetup({
   ]);
 
   useEffect(() => {
-    if (createdPlan) titleRef.current?.focus();
-  }, [createdPlan]);
+    if (suspended) return;
+    if (createdPlan) {
+      titleRef.current?.focus();
+    } else if (editingDay !== null) {
+      pickerTitleRef.current?.focus();
+    } else if (returnFocusDay.current !== null) {
+      dayButtons.current.get(returnFocusDay.current)?.focus();
+      returnFocusDay.current = null;
+    }
+  }, [createdPlan, editingDay, suspended]);
 
   const closePicker = () => {
     returnFocusDay.current = editingDay;
@@ -183,7 +200,7 @@ export default function QuickPlanSetup({
       closePicker();
       return;
     }
-    onClose();
+    onClose(Boolean(createdPlan));
   };
   const discardDraft = () => {
     if (saving) return;
@@ -262,24 +279,20 @@ export default function QuickPlanSetup({
               : canAssignDirectly
                 ? "Programar"
                 : "Añadir rutina");
-        const rowClass = `quick-plan__row ${routineId ? "is-training" : isRest ? "is-rest" : "is-empty"}`;
+        const rowClass = routineId
+          ? "quick-plan__row is-training"
+          : "quick-plan__row";
+        const isEditingDay = editable && editingDay === index;
         const content = (
           <>
-            {routineId && (
-              <RoutineThumbnail
-                key={routineId}
-                routine={routine || { name: label }}
-              />
-            )}
             <span className="quick-plan__weekday">{full}</span>
-            <span className="quick-plan__day-name">
-              {isRest && <Moon size={15} aria-hidden="true" />}
-              {!routineId && !isRest && <Plus size={15} aria-hidden="true" />}
-              {label}
-            </span>
-            {editable && routineId && (
-              <ChevronRight size={17} aria-hidden="true" />
-            )}
+            <span className="quick-plan__day-name">{label}</span>
+            {editable &&
+              (routineId || isRest ? (
+                <ChevronRight size={16} aria-hidden="true" />
+              ) : (
+                <Plus size={16} aria-hidden="true" />
+              ))}
           </>
         );
         return (
@@ -297,8 +310,15 @@ export default function QuickPlanSetup({
                     ? `${full}: Programar ${routineToSchedule.name}`
                     : `${full}: ${label}`
                 }
-                aria-haspopup={canAssignDirectly ? undefined : "dialog"}
+                aria-expanded={canAssignDirectly ? undefined : isEditingDay}
+                aria-controls={
+                  isEditingDay ? "quick-plan-routine-picker" : undefined
+                }
                 onClick={() => {
+                  if (isEditingDay) {
+                    closePicker();
+                    return;
+                  }
                   if (canAssignDirectly) {
                     assignDay(index, routineToScheduleId);
                     setAnnouncement(`${full}: ${routineToSchedule.name}.`);
@@ -313,6 +333,7 @@ export default function QuickPlanSetup({
             ) : (
               <div className={rowClass}>{content}</div>
             )}
+            {isEditingDay && renderPicker()}
           </li>
         );
       })}
@@ -331,7 +352,6 @@ export default function QuickPlanSetup({
   ];
   if (planRoutines.some((item) => idOf(item) === dayRoutines[editingDay]))
     pickerGroups.reverse();
-  const pickerOpen = editingDay !== null;
   const pickerDayName = WEEKDAYS.find(([index]) => index === editingDay)?.[1];
   const pickerOption = (routine) => {
     const id = routine ? idOf(routine) : "";
@@ -366,166 +386,234 @@ export default function QuickPlanSetup({
     );
   };
 
+  const renderPicker = () => (
+    <section
+      id="quick-plan-routine-picker"
+      className="quick-plan__picker"
+      aria-labelledby="quick-plan-picker-title"
+    >
+      <div className="quick-plan__picker-heading">
+        <h3 id="quick-plan-picker-title" tabIndex={-1} ref={pickerTitleRef}>
+          Rutina para el {pickerDayName.toLocaleLowerCase("es")}
+        </h3>
+        <button
+          type="button"
+          aria-label="Cerrar selector"
+          onClick={closePicker}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="quick-plan__search">
+        <Search size={16} aria-hidden="true" />
+        <input
+          type="search"
+          aria-label="Buscar rutina"
+          placeholder="Buscar rutina"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {query && (
+          <button
+            type="button"
+            aria-label="Limpiar búsqueda"
+            onClick={() => setQuery("")}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      <div className="quick-plan__choice-list">
+        {pickerGroups
+          .filter((group) => group.items.length)
+          .map((group) => (
+            <section
+              key={group.label}
+              className="quick-plan__choices"
+              aria-label={group.label}
+            >
+              <h4>{group.label}</h4>
+              {group.items.map(pickerOption)}
+            </section>
+          ))}
+        {!pickerGroups.some((group) => group.items.length) && (
+          <p className="quick-plan__notice">No hay rutinas con ese nombre.</p>
+        )}
+        {!query.trim() && pickerOption(null)}
+      </div>
+      {onCreateRoutine && (
+        <button
+          type="button"
+          className="quick-plan__create-routine"
+          onClick={onCreateRoutine}
+        >
+          <Plus size={15} aria-hidden="true" /> Crear rutina
+        </button>
+      )}
+    </section>
+  );
+
   if (suspended) return null;
   return (
     <Modal
-      key={pickerOpen ? `day-${editingDay}` : "week"}
+      portal
       mobilePage
-      title={
-        pickerOpen
-          ? pickerDayName
-          : createdPlan
-            ? "Planificación creada"
-            : "Nueva planificación"
-      }
+      overlayClassName="quick-plan-overlay"
+      title={createdPlan ? "Planificación lista" : "Organiza tu semana"}
       onClose={close}
-      initialFocus={() =>
-        !pickerOpen && dayButtons.current.get(returnFocusDay.current)
-      }
+      initialFocus={() => (editingDay !== null ? pickerTitleRef.current : null)}
       size="small"
-      dialogClassName={`quick-plan ${pickerOpen ? "quick-plan--picker" : ""}`}
-      contentClassName={pickerOpen ? "quick-plan__picker-scroll" : ""}
+      dialogClassName="quick-plan"
+      contentClassName="quick-plan__body"
+      footerClassName="quick-plan__footer-shell"
       footer={
-        pickerOpen ? (
-          onCreateRoutine ? (
-            <div className="quick-plan__footer">
-              <Button
-                variant="outline"
-                className="h-11 w-full"
-                onClick={onCreateRoutine}
-              >
-                <Plus size={16} aria-hidden="true" />
-                Crear una rutina
-              </Button>
-            </div>
-          ) : null
-        ) : !createdPlan ? (
+        !loading && (createdPlan || routines.length > 0 || partialPlan) ? (
           <div className="quick-plan__footer">
-            <p className="quick-plan__footer-summary">
-              {selectedDays.length
-                ? `${trainingLabel} · ${durationLabel}`
-                : "Elige al menos un día"}
-            </p>
-            {activePlan && (
-              <p>
-                {future
-                  ? "Al empezar, se pausará el plan que esté activo."
-                  : `«${activePlan.name}» quedará en pausa. Su historial se conserva.`}
-              </p>
+            {createdPlan ? (
+              <Button
+                className="h-12 w-full"
+                onClick={() => onView(createdPlan)}
+              >
+                Ver mi plan <ArrowRight size={17} aria-hidden="true" />
+              </Button>
+            ) : (
+              <>
+                {routines.length > 0 && (
+                  <details className="quick-plan__schedule">
+                    <summary>
+                      <CalendarDays size={17} aria-hidden="true" />
+                      <span>
+                        {startDate === getLocalPlanDate()
+                          ? "Empieza hoy"
+                          : startDate
+                            ? `Desde ${startDate.split("-").reverse().join("/")}`
+                            : "Elige la fecha de inicio"}{" "}
+                        · {durationLabel}
+                      </span>
+                      <ChevronDown size={16} aria-hidden="true" />
+                    </summary>
+                    <fieldset
+                      disabled={saving || Boolean(partialPlan)}
+                      className="quick-plan__settings"
+                    >
+                      <label>
+                        Fecha de inicio
+                        <input
+                          type="date"
+                          min={getLocalPlanDate()}
+                          value={startDate}
+                          onChange={(event) => setStartDate(event.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Duración
+                        <select
+                          value={durationWeeks}
+                          onChange={(event) =>
+                            setDurationWeeks(Number(event.target.value))
+                          }
+                        >
+                          {[1, 2, 4, 6, 8, 12, 16, 24, 52].map((value) => (
+                            <option key={value} value={value}>
+                              {value} {value === 1 ? "semana" : "semanas"}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </fieldset>
+                  </details>
+                )}
+                {(error || invalidDate || missingRoutines) && (
+                  <p role="alert" className="quick-plan__error">
+                    {error ||
+                      (invalidDate
+                        ? "Elige hoy o una fecha futura."
+                        : "Reemplaza las rutinas que ya no están disponibles.")}
+                  </p>
+                )}
+                {activePlan && routines.length > 0 && (
+                  <p className="quick-plan__notice">
+                    {future
+                      ? "Al empezar, se pausará el plan que esté activo."
+                      : `«${activePlan.name}» quedará en pausa. Su historial se conserva.`}
+                  </p>
+                )}
+                {scheduledPlan && future && (
+                  <p className="quick-plan__notice">
+                    «{scheduledPlan.name}» quedará en pausa al programar este
+                    plan.
+                  </p>
+                )}
+                <Button
+                  className="h-12 w-full text-sm"
+                  disabled={
+                    saving || editingDay !== null || (!partialPlan && !valid)
+                  }
+                  onClick={submit}
+                >
+                  {saving
+                    ? "Guardando plan…"
+                    : partialPlan
+                      ? "Reintentar"
+                      : actionLabel}
+                  {!saving && !partialPlan && (
+                    <ArrowRight size={17} aria-hidden="true" />
+                  )}
+                </Button>
+              </>
             )}
-            <Button
-              className="quick-plan__primary h-12 w-full text-sm"
-              disabled={saving || (!partialPlan && !valid)}
-              onClick={submit}
-            >
-              {saving
-                ? "Preparando tu plan…"
-                : partialPlan
-                  ? "Reintentar creación"
-                  : "Crear planificación"}
-              {!saving && !partialPlan && (
-                <ArrowRight size={17} aria-hidden="true" />
-              )}
-            </Button>
           </div>
         ) : null
       }
     >
       <div className="quick-plan__content">
-        {pickerOpen ? (
-          <div className="quick-plan__picker">
-            <div className="quick-plan__picker-heading">
-              <h1>Elige una rutina</h1>
-              <p>Puedes cambiarla después.</p>
-              <div className="quick-plan__search">
-                <Search size={18} aria-hidden="true" />
-                <input
-                  type="search"
-                  aria-label="Buscar rutina"
-                  placeholder="Buscar rutina"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                {query && (
-                  <button
-                    type="button"
-                    aria-label="Limpiar búsqueda"
-                    onClick={() => setQuery("")}
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            </div>
-            {pickerOption(null)}
-            {pickerGroups
-              .filter((group) => group.items.length)
-              .map((group) => (
-                <section
-                  key={group.label}
-                  className="quick-plan__choices"
-                  aria-label={group.label}
-                >
-                  <h2>{group.label}</h2>
-                  {group.items.map(pickerOption)}
-                </section>
-              ))}
-            {!pickerGroups.some((group) => group.items.length) && (
-              <div className="quick-plan__no-results">
-                <p>
-                  {routines.length
-                    ? "No hay rutinas con ese nombre."
-                    : "Todavía no tienes rutinas guardadas."}
-                </p>
-                {query && (
-                  <button type="button" onClick={() => setQuery("")}>
-                    Ver todas las rutinas
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+        {loading ? (
+          <OperationLoader
+            active
+            mode="inline"
+            title="Preparando tu semana"
+            description="Cargando tus rutinas y planificaciones."
+          />
         ) : createdPlan ? (
           <>
             <span className="quick-plan__success-icon">
               <Check aria-hidden="true" />
             </span>
-            <h1 ref={titleRef} tabIndex={-1}>
-              Tu semana está lista.
-            </h1>
-            <p className="quick-plan__intro-text">
-              {createdPlan.status === "scheduled"
-                ? `Comienza el ${startDate.split("-").reverse().join("/")}.`
-                : "Ya puedes empezar a entrenar."}
-            </p>
-            <h2 className="quick-plan__created-name">
+            <h2
+              ref={titleRef}
+              tabIndex={-1}
+              className="quick-plan__created-name"
+            >
               {createdPlan.name || name || suggestedName}
             </h2>
+            <p className="quick-plan__intro-text">
+              {createdPlan.status === "scheduled"
+                ? `Plan programado. Comienza el ${startDate.split("-").reverse().join("/")}.`
+                : "Plan activo. Consulta tu próxima sesión en Entrenar."}
+            </p>
             <p className="quick-plan__summary">
               {trainingLabel} · {durationLabel}
             </p>
             {week(false)}
-            <Button
-              className="mt-5 h-12 w-full"
-              onClick={() => onView(createdPlan)}
-            >
-              Ver mi plan <ArrowRight size={18} aria-hidden="true" />
-            </Button>
           </>
         ) : (
           <>
-            <div className="quick-plan__intro">
-              <h1>Organiza tu semana</h1>
-              <p>
-                {routineToSchedule ? (
-                  <>Elige los días para <strong>{routineToSchedule.name}</strong>.</>
-                ) : addedRoutine && !routineIds.includes(addedRoutineId) ? (
-                  `Elige un día para «${addedRoutine.name}».`
-                ) : (
-                  "Elige un día para añadir una rutina."
-                )}
-              </p>
-            </div>
+            {routines.length > 0 && (
+              <div className="quick-plan__intro">
+                <p>
+                  {routineToSchedule ? (
+                    <>
+                      Elige los días para{" "}
+                      <strong>{routineToSchedule.name}</strong>.
+                    </>
+                  ) : addedRoutine && !routineIds.includes(addedRoutineId) ? (
+                    `Elige un día para «${addedRoutine.name}».`
+                  ) : (
+                    "Elige un día para añadir una rutina."
+                  )}
+                </p>
+              </div>
+            )}
             {!routines.length && (
               <div className="quick-plan__empty">
                 <p>Primero crea una rutina con tus ejercicios.</p>
@@ -542,121 +630,67 @@ export default function QuickPlanSetup({
                 )}
               </div>
             )}
-            <fieldset
-              disabled={saving || Boolean(partialPlan)}
-              className="quick-plan__fields"
-            >
-              <div className="quick-plan__week-heading">
-                <h2>Tu semana</h2>
-                <span>
-                  {selectedDays.length}{" "}
-                  {selectedDays.length === 1 ? "día" : "días"}
-                </span>
-              </div>
-              {week(true)}
-              <div className="quick-plan__week-footer">
-                <p>Los días sin rutina quedan de descanso.</p>
-              </div>
-              <div className="quick-plan__settings quick-plan__identity">
-                <label className="quick-plan__name">
-                  Nombre del plan
-                  <input
-                    maxLength={100}
-                    placeholder={suggestedName}
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                </label>
-              </div>
-              <details className="quick-plan__schedule">
-                <summary>
-                  <CalendarDays size={18} aria-hidden="true" />
-                  <span>
-                    {startDate === getLocalPlanDate()
-                      ? "Empieza hoy"
-                      : startDate
-                        ? `Desde ${startDate.split("-").reverse().join("/")}`
-                        : "Elige inicio"}{" "}
-                    · {durationLabel}
-                  </span>
-                  <strong>Editar</strong>
-                </summary>
-                <div className="quick-plan__settings">
-                  <label>
-                    Empieza
-                    <input
-                      type="date"
-                      min={getLocalPlanDate()}
-                      value={startDate}
-                      onChange={(event) => setStartDate(event.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Duración
-                    <select
-                      value={durationWeeks}
-                      onChange={(event) =>
-                        setDurationWeeks(Number(event.target.value))
-                      }
-                    >
-                      {[1, 2, 4, 6, 8, 12, 16, 24, 52].map((value) => (
-                        <option key={value} value={value}>
-                          {value} {value === 1 ? "semana" : "semanas"}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+            {routines.length > 0 && (
+              <fieldset
+                disabled={saving || Boolean(partialPlan)}
+                className="quick-plan__fields"
+              >
+                <div className="quick-plan__week-heading">
+                  <p>Los días sin rutina son de descanso.</p>
+                  <span aria-live="polite">{trainingLabel}</span>
                 </div>
-              </details>
-              <details className="quick-plan__options">
-                <summary>
-                  Más opciones <ChevronDown size={16} aria-hidden="true" />
-                </summary>
-                <div className="quick-plan__settings">
-                  <label>
-                    Objetivo
-                    <select
-                      value={goal}
-                      onChange={(event) => setGoal(event.target.value)}
-                    >
-                      <option>General</option>
-                      <option>Hipertrofia</option>
-                      <option>Fuerza</option>
-                      <option>Salud y bienestar</option>
-                    </select>
-                  </label>
-                  <label>
-                    Nivel
-                    <select
-                      value={level}
-                      onChange={(event) => setLevel(event.target.value)}
-                    >
-                      <option value="beginner">Principiante</option>
-                      <option value="intermediate">Intermedio</option>
-                      <option value="advanced">Avanzado</option>
-                    </select>
-                  </label>
-                  <label className="quick-plan__name">
-                    Notas
-                    <textarea
-                      rows={2}
-                      maxLength={2000}
-                      value={notes}
-                      onChange={(event) => setNotes(event.target.value)}
-                    />
-                  </label>
-                </div>
-              </details>
-              {routines.length > 0 && onCreateRoutine && (
-                <button
-                  className="quick-plan__create-routine"
-                  type="button"
-                  onClick={onCreateRoutine}
-                >
-                  <Plus size={15} aria-hidden="true" /> Crear rutina
-                </button>
-              )}
-            </fieldset>
+                {week(true)}
+                <details className="quick-plan__options">
+                  <summary>
+                    Detalles del plan{" "}
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </summary>
+                  <div className="quick-plan__settings">
+                    <label className="quick-plan__name">
+                      Nombre del plan
+                      <input
+                        maxLength={100}
+                        placeholder={suggestedName}
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Objetivo
+                      <select
+                        value={goal}
+                        onChange={(event) => setGoal(event.target.value)}
+                      >
+                        <option>General</option>
+                        <option>Hipertrofia</option>
+                        <option>Fuerza</option>
+                        <option>Salud y bienestar</option>
+                      </select>
+                    </label>
+                    <label>
+                      Nivel
+                      <select
+                        value={level}
+                        onChange={(event) => setLevel(event.target.value)}
+                      >
+                        <option value="beginner">Principiante</option>
+                        <option value="intermediate">Intermedio</option>
+                        <option value="advanced">Avanzado</option>
+                      </select>
+                    </label>
+                    <label className="quick-plan__name">
+                      Notas
+                      <textarea
+                        rows={2}
+                        maxLength={2000}
+                        value={notes}
+                        onChange={(event) => setNotes(event.target.value)}
+                      />
+                    </label>
+                  </div>
+                </details>
+              </fieldset>
+            )}
             {hasDraft && storageKey && (
               <div className="quick-plan__draft">
                 <p>
@@ -675,22 +709,9 @@ export default function QuickPlanSetup({
                 </button>
               </div>
             )}
-            {invalidDate && (
-              <p className="quick-plan__error">
-                Elige hoy o una fecha futura en «Editar».
-              </p>
-            )}
-            {missingRoutines && (
+            {scheduledPlan && !future && (
               <p className="quick-plan__notice">
-                Reemplaza las rutinas que ya no están disponibles o deja esos
-                días como descanso.
-              </p>
-            )}
-            {scheduledPlan && (
-              <p className="quick-plan__notice">
-                {future
-                  ? `«${scheduledPlan.name}» quedará en pausa al programar este plan.`
-                  : `«${scheduledPlan.name}» sigue programado para su fecha de inicio.`}
+                «{scheduledPlan.name}» sigue programado para su fecha de inicio.
               </p>
             )}
             {partialPlan && (
@@ -706,14 +727,9 @@ export default function QuickPlanSetup({
                 </button>
               </div>
             )}
-            {error && (
-              <p role="alert" className="quick-plan__error">
-                {error}
-              </p>
-            )}
           </>
         )}
-        <span className="quick-plan__sr-only" role="status" aria-live="polite">
+        <span className="sr-only" role="status" aria-live="polite">
           {announcement}
         </span>
       </div>
