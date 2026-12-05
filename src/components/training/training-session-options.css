@@ -58,7 +58,13 @@
   line-height: 1.1;
   letter-spacing: -0.045em;
 }
-.training-options__header > .ui-button {
+.training-options__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.training-options__header-actions > .ui-button {
   flex-shrink: 0;
   min-height: 40px;
   border-radius: var(--radius-control);

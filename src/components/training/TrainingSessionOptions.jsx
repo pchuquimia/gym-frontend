@@ -1,9 +1,8 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { useThemeMode } from "../../hooks/useThemeMode";
+import ThemeToggle from "../ThemeToggle";
 import Button from "../ui/button";
 import ModalSurface from "../shared/ModalSurface";
-import ExerciseOptionSwitch from "./ExerciseOptionSwitch";
 import RestTimingControl from "./RestTimingControl";
 import "./training-session-options.css";
 
@@ -21,7 +20,6 @@ export default function TrainingSessionOptions({
 }) {
   const titleId = useId();
   const panelRef = useRef(null);
-  const { theme, setTheme } = useThemeMode();
   const isSheet = presentation === "sheet";
   useLayoutEffect(() => {
     if (isSheet) return;
@@ -51,32 +49,23 @@ export default function TrainingSessionOptions({
             Opciones<span className="sr-only"> del entrenamiento</span>
           </h2>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onClose}
-          aria-label="Listo, cerrar opciones"
-          data-dialog-autofocus
-          data-session-options-close
-        >
-          Listo
-        </Button>
+        <div className="training-options__header-actions">
+          <ThemeToggle />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onClose}
+            aria-label="Listo, cerrar opciones"
+            data-dialog-autofocus
+            data-session-options-close
+          >
+            Listo
+          </Button>
+        </div>
       </header>
 
       <div className="training-options__settings">
-        <div className="training-options__field">
-          <p className="training-options__label">Apariencia</p>
-          <ExerciseOptionSwitch
-            label="Apariencia del entrenamiento"
-            value={theme}
-            options={[
-              ["light", "Claro"],
-              ["dark", "Oscuro"],
-            ]}
-            onChange={setTheme}
-          />
-        </div>
         <RestTimingControl
           variant="options"
           enabled={enabled}

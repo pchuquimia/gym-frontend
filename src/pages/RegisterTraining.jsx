@@ -30,8 +30,8 @@ import {
   Pause,
   Pencil,
   Play,
-  Plus,
   RotateCcw,
+  Search,
   Timer,
   Trash2,
   X,
@@ -65,6 +65,7 @@ import MobileMenuButton from "../components/layout/MobileMenuButton";
 import MobilePageHeader from "../components/layout/MobilePageHeader";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
 import ExerciseThumbnail from "../components/analytics/ExerciseThumbnail";
+import ExercisePickerOption from "../components/library/ExercisePickerOption";
 import OperationLoader from "../components/system/OperationLoader";
 import { useRoutines } from "../context/RoutineContext";
 import { useTrainingData } from "../context/TrainingContext";
@@ -1418,6 +1419,7 @@ export default function RegisterTraining({
   const [showSeriesRemoval, setShowSeriesRemoval] = useState(false);
   const [exerciseSearch, setExerciseSearch] = useState("");
   const [selectedMuscleGroup, setSelectedMuscleGroup] = useState("");
+  const [selectedLibraryExerciseIds, setSelectedLibraryExerciseIds] = useState([]);
   const [expandedExerciseId, setExpandedExerciseId] = useState("");
   const [trackingExerciseId, setTrackingExerciseId] = useState("");
   const [showTracking, setShowTracking] = useState(false);
@@ -1897,10 +1899,10 @@ export default function RegisterTraining({
     );
   }, [historyPlanCandidates, selectedHistoryPlanIds]);
   const libraryExerciseOptions = useMemo(() => {
-    const seen = new Set();
+    const seen = new Set(exercises.map(({ id }) => id));
     return (libraryExercises || [])
       .filter((ex) => {
-        if (seen.has(ex.id)) return false;
+        if (!ex.id || seen.has(ex.id)) return false;
         seen.add(ex.id);
         return true;
       })
@@ -1920,7 +1922,7 @@ export default function RegisterTraining({
         supportsUnilateral: Boolean(ex.supportsUnilateral),
         branches: ex.branches || [],
       }));
-  }, [libraryExercises, currentBranch]);
+  }, [libraryExercises, currentBranch, exercises]);
   const muscleGroupOptions = useMemo(() => {
     const set = new Set();
     libraryExerciseOptions.forEach((ex) => {
@@ -6013,15 +6015,8 @@ export default function RegisterTraining({
     );
   };
 
-  const handleAddExerciseFromLibrary = (exercise) => {
-    if (!exercise) return;
-    const exerciseId = exercise.id || slugify(exercise.name || "");
-    if (!exerciseId) return;
-    if (exercisesRef.current.some((ex) => ex.id === exerciseId)) {
-      toast.message("Este ejercicio ya esta en la sesion.");
-      return;
-    }
-    restoreRemovedExercise(exerciseId);
+  const buildLibraryExercise = (exercise) => {
+    const exerciseId = exercise.id;
     const nameKey = slugify(exercise.name || "");
     const supportsUnilateral = Boolean(exercise.supportsUnilateral);
     const movementMode = "bilateral";
@@ -6068,71 +6063,87 @@ export default function RegisterTraining({
       : prSummary || "Sin referencia";
     const newSetId = `${exerciseId}-set-${Date.now()}`;
 
-    setExercises((prev) =>
-      prev.some((ex) => ex.id === exerciseId)
-        ? prev
-        : applyExerciseOrder([
-            ...prev,
-            {
-              id: exerciseId,
-              name: exercise.name || "Ejercicio",
-              prText,
-              globalPrText,
-              prSummary,
-              prWeight: best?.weight ?? null,
-              image: exercise.image || "",
-              imagePublicId: exercise.imagePublicId || "",
-              muscle: exercise.muscle || exercise.muscleGroup || "Sin grupo",
-              primaryMuscleGroup:
-                exercise.primaryMuscleGroup || exercise.muscle || "",
-              primaryMuscles: exercise.primaryMuscles || [],
-              secondaryMuscles: exercise.secondaryMuscles || [],
-              stabilizerMuscles: exercise.stabilizerMuscles || [],
-              equipment: exercise.equipment || [],
-              loadType: exercise.loadType || "",
-              ...inferWeightConfig({ ...exercise, movementMode }),
-              supportsUnilateral,
-              movementMode,
-              seriesType,
-              sets: [
-                {
-                  id: newSetId,
-                  prSummary: perSetSummary,
-                  prBranchLabel: perSet
-                    ? getRemoteBranchLabel(perSet.branch, effectiveBranch)
-                    : "",
-                  entries: normalizeEntries({
-                    entries: [
-                      {
-                        previousText: buildPrevText(
-                          previousByIndex[0],
-                          fallbackPrev,
-                        ),
-                        kg: "",
-                        reps: "",
-                        done: false,
-                      },
-                    ],
-                    seriesType,
-                    setId: newSetId,
-                    fallbackPrev: buildPrevText(
-                      previousByIndex[0],
-                      fallbackPrev,
-                    ),
-                    previousByIndex,
-                    compareByIndex,
-                  }),
-                },
-              ],
-            },
-          ]),
+    return {
+      id: exerciseId,
+      name: exercise.name || "Ejercicio",
+      prText,
+      globalPrText,
+      prSummary,
+      prWeight: best?.weight ?? null,
+      image: exercise.image || "",
+      imagePublicId: exercise.imagePublicId || "",
+      muscle: exercise.muscle || exercise.muscleGroup || "Sin grupo",
+      primaryMuscleGroup:
+        exercise.primaryMuscleGroup || exercise.muscle || "",
+      primaryMuscles: exercise.primaryMuscles || [],
+      secondaryMuscles: exercise.secondaryMuscles || [],
+      stabilizerMuscles: exercise.stabilizerMuscles || [],
+      equipment: exercise.equipment || [],
+      loadType: exercise.loadType || "",
+      ...inferWeightConfig({ ...exercise, movementMode }),
+      supportsUnilateral,
+      movementMode,
+      seriesType,
+      sets: [
+        {
+          id: newSetId,
+          prSummary: perSetSummary,
+          prBranchLabel: perSet
+            ? getRemoteBranchLabel(perSet.branch, effectiveBranch)
+            : "",
+          entries: normalizeEntries({
+            entries: [
+              {
+                previousText: buildPrevText(
+                  previousByIndex[0],
+                  fallbackPrev,
+                ),
+                kg: "",
+                reps: "",
+                done: false,
+              },
+            ],
+            seriesType,
+            setId: newSetId,
+            fallbackPrev: buildPrevText(
+              previousByIndex[0],
+              fallbackPrev,
+            ),
+            previousByIndex,
+            compareByIndex,
+          }),
+        },
+      ],
+    };
+  };
+
+  const handleAddSelectedLibraryExercises = () => {
+    const options = new Map(
+      libraryExerciseOptions.map((exercise) => [exercise.id, exercise]),
     );
-    toast.success("Ejercicio agregado a la sesion.");
+    const selected = selectedLibraryExerciseIds.map((id) => options.get(id)).filter(Boolean);
+    if (!selected.length) return;
+    selected.forEach(({ id }) => restoreRemovedExercise(id));
+    const additions = selected.map(buildLibraryExercise);
+    setExercises((current) => {
+      const existingIds = new Set(current.map(({ id }) => id));
+      const newExercises = additions.filter(({ id }) => !existingIds.has(id));
+      return newExercises.length ? applyExerciseOrder([...current, ...newExercises]) : current;
+    });
+    setShowExercisePicker(false);
+    toast.success(selected.length === 1 ? "Ejercicio agregado" : `${selected.length} ejercicios agregados`);
+  };
+
+  const toggleLibraryExercise = (id) => {
+    setSelectedLibraryExerciseIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
   };
 
   const handleAddExercise = () => {
     setExerciseSearch("");
     setSelectedMuscleGroup("");
+    setSelectedLibraryExerciseIds([]);
     setShowExercisePicker(true);
   };
 
@@ -8374,16 +8385,16 @@ export default function RegisterTraining({
                       type="button"
                       aria-haspopup="dialog"
                       onClick={() => setOptionalExerciseSelection(new Set())}
-                      className="training-extra-options training-extra-options__header w-full overflow-hidden rounded-[1.25rem] border border-dashed border-[color:var(--border-strong)]"
+                      className="training-extra-options training-extra-options__header w-full overflow-hidden rounded-[1.25rem]"
                     >
                         <span className="training-extra-options__copy">
+                          <strong>Ejercicios opcionales</strong>
                           <span
                             className="training-extra-options__expand"
                             aria-hidden="true"
                           >
-                            <Plus size={16} />
+                            <ChevronRight size={16} />
                           </span>
-                          <strong>Ejercicios opcionales</strong>
                         </span>
                         <span
                           className="training-extra-options__reference"
@@ -8431,10 +8442,10 @@ export default function RegisterTraining({
           subtitle="Selecciona los ejercicios que quieras agregar a esta sesión."
           size="small"
           portal
-          overlayClassName="!place-items-center !p-4"
-          dialogClassName="!max-h-[85dvh] !rounded-2xl"
+          overlayClassName="!place-items-end !justify-items-center !p-0 sm:!px-4"
+          dialogClassName="!max-h-[85dvh] !rounded-t-modal !rounded-b-none"
           onClose={() => setOptionalExerciseSelection(null)}
-          contentClassName="!py-1"
+          contentClassName="!py-2"
           footer={
             <>
               <Button variant="ghost" onClick={() => setOptionalExerciseSelection(null)}>
@@ -8451,207 +8462,163 @@ export default function RegisterTraining({
             </>
           }
         >
-          <div className="divide-y divide-[color:var(--detail-row-divider)]">
+          <ul className="training-optional-list">
             {extraExerciseOptions.map((exercise) => {
               const added = exercises.some((item) => item.id === exercise.id);
+              const selected = added || optionalExerciseSelection.has(exercise.id);
               return (
-                <label
-                  key={exercise.id}
-                  className={`grid min-h-[70px] grid-cols-[44px_minmax(0,1fr)_24px] items-center gap-3 rounded-lg px-2 py-2 ${added ? "" : "cursor-pointer hover:bg-[color:var(--surface-subtle)]"}`}
-                >
-                  <ExerciseThumbnail
-                    src={getExerciseImageUrl(exercise, { width: 192, height: 192 })}
-                    alt=""
-                    fallback={(exercise.name || "?").charAt(0).toUpperCase()}
-                    className="h-11 w-11 overflow-hidden rounded-lg bg-[color:var(--surface-subtle)] text-xs font-semibold"
-                  />
-                  <span className="min-w-0">
-                    <span className="block break-words text-sm font-semibold">{exercise.name}</span>
-                    <span className="block text-xs text-[color:var(--text-muted)]">
-                      {added ? "Ya agregado" : `${exercise.muscle || "Sin grupo"} · ${exercise.sets?.length || 0} series`}
+                <li key={exercise.id}>
+                  <label className="training-optional-row" data-selected={selected}>
+                    <ExerciseThumbnail
+                      src={getExerciseImageUrl(exercise, { width: 384, height: 288, crop: "limit", gravity: null })}
+                      fallback={<Dumbbell size={26} aria-hidden="true" />}
+                      className="training-optional-row__media"
+                    />
+                    <span className="training-optional-row__copy">
+                      <strong>{exercise.name}</strong>
+                      <span>
+                        {added ? "Ya agregado" : `${exercise.muscle || "Sin grupo"} · ${exercise.sets?.length || 0} series`}
+                      </span>
                     </span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    aria-label={exercise.name}
-                    checked={added || optionalExerciseSelection.has(exercise.id)}
-                    disabled={added}
-                    className="h-5 w-5 accent-[color:var(--text)]"
-                    onChange={(event) => {
-                      const checked = event.target.checked;
-                      setOptionalExerciseSelection((current) => {
-                        const next = new Set(current);
-                        if (checked) next.add(exercise.id);
-                        else next.delete(exercise.id);
-                        return next;
-                      });
-                    }}
-                  />
-                </label>
+                    <span className="training-optional-row__selection" aria-hidden="true">
+                      {selected && <Check size={15} strokeWidth={2.5} />}
+                    </span>
+                    <input
+                      type="checkbox"
+                      aria-label={exercise.name}
+                      checked={selected}
+                      disabled={added}
+                      className="training-optional-row__input"
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setOptionalExerciseSelection((current) => {
+                          const next = new Set(current);
+                          if (checked) next.add(exercise.id);
+                          else next.delete(exercise.id);
+                          return next;
+                        });
+                      }}
+                    />
+                  </label>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </Modal>
       )}
 
-      {showExercisePicker && (
-        <Modal
+      {showExercisePicker && createPortal(
+        <ModalSurface
           title="Agregar ejercicio"
-          mobilePage
-          portal
-          overlayClassName="training-shell"
-          subtitle="Busca por nombre o explora los grupos musculares."
           onClose={() => setShowExercisePicker(false)}
-          contentClassName="max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]"
+          overlayClassName="training-shell fixed inset-0 z-[80] flex justify-center bg-[color:var(--bg)]"
         >
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-[color:var(--border)] pb-3 text-sm">
-              <span className="text-[color:var(--text-muted)]">Rutina activa</span>
-              <strong className="font-semibold [overflow-wrap:anywhere]">{selectedRoutine?.name || "Rutina"}</strong>
-              {!locationDisabled && currentBranch && (
-                <span className="text-[color:var(--text-muted)]">· {formatBranchLabel(currentBranch)}</span>
+          <div className="flex h-dvh w-full max-w-2xl flex-col overflow-hidden bg-[color:var(--bg)] pt-[env(safe-area-inset-top)]">
+            <header className="grid h-16 shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center border-b border-[color:var(--border)] px-3">
+              <button
+                type="button"
+                onClick={() => setShowExercisePicker(false)}
+                className="grid h-11 w-11 place-items-center rounded-full transition hover:bg-[color:var(--card)]"
+                aria-label="Volver"
+              >
+                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <h2 className="truncate text-center text-base font-medium">Agregar ejercicio</h2>
+            </header>
+
+            <div className="shrink-0 px-4 pb-3 pt-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--text-muted)]" aria-hidden="true" />
+                <input
+                  type="search"
+                  autoComplete="off"
+                  value={exerciseSearch}
+                  onChange={(event) => setExerciseSearch(event.target.value)}
+                  placeholder="Buscar por nombre o músculo"
+                  aria-label="Buscar ejercicios"
+                  className="theme-accent-focus h-12 w-full rounded-2xl border-0 bg-[color:var(--card)] pl-11 pr-4 text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--text-muted)]"
+                />
+              </div>
+              {muscleGroupOptions.length > 1 && (
+                <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" role="group" aria-label="Grupos musculares">
+                  {["", ...muscleGroupOptions].map((muscle) => {
+                    const active = !exerciseSearch.trim() && muscle === selectedMuscleGroup;
+                    return (
+                      <button
+                        key={muscle}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setSelectedMuscleGroup(muscle);
+                          setExerciseSearch("");
+                        }}
+                        className={`h-9 shrink-0 rounded-full px-3 text-xs font-medium transition ${
+                          active ? "theme-accent-solid" : "bg-[color:var(--card)] text-[color:var(--text-muted)]"
+                        }`}
+                      >
+                        {muscle || "Todos los grupos"}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
 
-            <div className="space-y-2">
-              <p className="text-sm font-semibold text-[color:var(--text)]">
-                Buscar ejercicio
-              </p>
-              <input
-                className="min-h-11 w-full rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] px-3 py-2 text-sm text-[color:var(--text)] focus:outline-none focus:ring-2 focus:ring-[#181918]/25 dark:focus:ring-[#e2ff00]/25"
-                placeholder="Buscar por nombre o músculo"
-                aria-label="Buscar ejercicios"
-                value={exerciseSearch}
-                onChange={(e) => setExerciseSearch(e.target.value)}
-              />
-              {exerciseSearch.trim() ? (
-                <p className="text-xs text-[color:var(--text-muted)]">
-                  Buscando en todos los grupos musculares.
-                </p>
-              ) : null}
-            </div>
-
-            {muscleGroupOptions.length > 1 && (
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-[color:var(--text)]">
-                  Grupos musculares
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedMuscleGroup("");
-                      setExerciseSearch("");
-                    }}
-                    aria-pressed={!selectedMuscleGroup && !exerciseSearch.trim()}
-                    className={`px-3 py-2 rounded-full border text-sm transition ${!selectedMuscleGroup && !exerciseSearch.trim() ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--accent-contrast)] font-semibold" : "border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text-muted)]"}`}
-                  >
-                    Todos los grupos
-                  </button>
-                  {muscleGroupOptions.map((muscle) => (
-                    <button
-                      key={muscle}
-                      type="button"
-                      onClick={() => {
-                        setSelectedMuscleGroup(muscle);
-                        setExerciseSearch("");
-                      }}
-                      aria-pressed={!exerciseSearch.trim() && selectedMuscleGroup === muscle}
-                      className={`px-3 py-2 rounded-full border text-sm transition ${
-                        !exerciseSearch.trim() && selectedMuscleGroup === muscle
-                          ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--accent-contrast)] font-semibold"
-                          : "border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text-muted)] hover:border-[#181918]/40 dark:hover:border-[#e2ff00]/40"
-                      }`}
-                    >
-                      {muscle}
-                    </button>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+              {filteredLibraryExercises.length ? (
+                <div className="divide-y divide-[color:var(--border)] overflow-hidden rounded-2xl bg-[color:var(--card)]">
+                  {filteredLibraryExercises.map((exercise) => (
+                    <ExercisePickerOption
+                      key={exercise.id}
+                      option={exercise}
+                      selected={selectedLibraryExerciseIds.includes(exercise.id)}
+                      onToggle={toggleLibraryExercise}
+                    />
                   ))}
                 </div>
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-[color:var(--text)]">
-                  Ejercicios disponibles
-                </p>
-                <Badge variant="secondary" className="text-[11px]">
-                  {filteredLibraryExercises.length} {filteredLibraryExercises.length === 1 ? "resultado" : "resultados"}
-                </Badge>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {filteredLibraryExercises.map((ex) => (
-                  <div
-                    key={ex.id}
-                    className="flex min-w-0 items-center gap-3 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-3"
-                  >
-                    <ExerciseThumbnail
-                      src={getExerciseImageUrl(ex, { width: 144, height: 144 })}
-                      alt=""
-                      fallback={(ex.name || "?").charAt(0).toUpperCase()}
-                      className="h-12 w-12 rounded-xl text-sm font-semibold"
-                    />
-                    <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                      <p className="text-sm font-semibold leading-tight">{ex.name}</p>
-                      <p className="mt-1 text-xs text-[color:var(--text-muted)]">
-                        {ex.muscle}
-                        {Array.isArray(ex.equipment) && ex.equipment.length ? ` · ${ex.equipment.slice(0, 2).join(" · ")}` : ""}
-                      </p>
-                    </div>
-                    <Button
+              ) : (
+                <div className="rounded-2xl bg-[color:var(--card)] p-5 text-center text-sm text-[color:var(--text-muted)]">
+                  <p>{libraryExerciseOptions.length ? "No encontramos ejercicios con esta búsqueda." : "No hay ejercicios disponibles para agregar."}</p>
+                  {(exerciseSearch || selectedMuscleGroup) && (
+                    <button
                       type="button"
-                      size="sm"
-                      variant="outline"
-                      className="min-h-11 shrink-0"
-                      aria-label={`Agregar ${ex.name}`}
-                      onClick={() => handleAddExerciseFromLibrary(ex)}
+                      className="theme-accent-text mt-3 text-sm font-semibold"
+                      onClick={() => {
+                        setExerciseSearch("");
+                        setSelectedMuscleGroup("");
+                      }}
                     >
-                      Agregar
-                    </Button>
-                  </div>
-                ))}
-                {filteredLibraryExercises.length === 0 && (
-                  <div className="rounded-2xl border border-dashed border-[color:var(--border)] p-4 text-sm text-[color:var(--text-muted)]">
-                    <p>{libraryExerciseOptions.length ? "No encontramos ejercicios con esta búsqueda." : "No hay ejercicios disponibles en la biblioteca."}</p>
-                    {libraryExerciseOptions.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setExerciseSearch("");
-                          setSelectedMuscleGroup("");
-                        }}
-                        className="theme-accent-text mt-2 font-semibold"
-                      >
-                        Ver todos los ejercicios
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-dashed border-[color:var(--border)] bg-[color:var(--bg)] p-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold text-[color:var(--text)]">
-                  Agregar ejercicio personalizado
-                </p>
-                <p className="text-xs text-[color:var(--text-muted)]">
-                  Usa este modo si no encuentras el ejercicio en la biblioteca.
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
+                      Ver todos los ejercicios
+                    </button>
+                  )}
+                </div>
+              )}
+              <button
+                type="button"
+                className="theme-accent-text mt-2 min-h-11 px-2 text-sm font-medium"
                 onClick={() => {
                   addCustomExercise();
                   setShowExercisePicker(false);
                 }}
               >
-                Agregar
-              </Button>
+                Agregar ejercicio personalizado
+              </button>
             </div>
+
+            <footer className="shrink-0 border-t border-[color:var(--border)] bg-[color:var(--card)] px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
+              <Button
+                className="h-12 w-full rounded-2xl text-sm"
+                disabled={!selectedLibraryExerciseIds.length}
+                onClick={handleAddSelectedLibraryExercises}
+              >
+                {selectedLibraryExerciseIds.length
+                  ? `Añadir ${selectedLibraryExerciseIds.length} ejercicio${selectedLibraryExerciseIds.length === 1 ? "" : "s"}`
+                  : "Selecciona ejercicios"}
+              </Button>
+            </footer>
           </div>
-        </Modal>
+        </ModalSurface>,
+        document.body,
       )}
 
       {showTracking && trackingExercise && (
@@ -9203,11 +9170,11 @@ export default function RegisterTraining({
         ) : null}
       </TrainingOverlayPresence>
 
-      <TrainingOverlayPresence>
-        {restTimerOpen &&
-          !restTimerMinimized &&
-          !showAutoRestCountdown &&
-          !showAutoRestComplete && (
+      {restTimerOpen &&
+        !restTimerMinimized &&
+        !showAutoRestCountdown &&
+        !showAutoRestComplete &&
+        createPortal(
             <ModalSurface
               onClose={() => setRestTimerMinimized(true)}
               dismissOnOutside
@@ -9219,11 +9186,6 @@ export default function RegisterTraining({
                   reduceMotion ? false : { y: 80, scale: 0.98, opacity: 0 }
                 }
                 animate={{ y: 0, scale: 1, opacity: 1 }}
-                exit={
-                  reduceMotion
-                    ? { opacity: 0 }
-                    : { y: 48, scale: 0.98, opacity: 0 }
-                }
                 transition={{
                   type: reduceMotion ? "tween" : "spring",
                   stiffness: 300,
@@ -9453,9 +9415,9 @@ export default function RegisterTraining({
                   </div>
                 </div>
               </motion.section>
-            </ModalSurface>
-          )}
-      </TrainingOverlayPresence>
+            </ModalSurface>,
+          document.body,
+        )}
     </main>
   );
 }

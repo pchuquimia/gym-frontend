@@ -94,7 +94,7 @@ async function openTraining(
       },
       ...(sameDay ? [{ exerciseId: "row", name: "Remo", sets: 2 }] : []),
       ...(optionalExercises ? [
-        { exerciseId: "extra-row", name: "Remo opcional", sets: 2, reps: "10", isExtra: true },
+        { exerciseId: "extra-row", name: "Remo opcional", sets: 2, reps: "10", isExtra: true, image: "/src/assets/optional-exercises-equipment.webp" },
         { exerciseId: "extra-curl", name: "Curl opcional", sets: 2, reps: "12", isExtra: true },
       ] : []),
     ],
@@ -662,7 +662,7 @@ async function openTraining(
   };
 }
 
-test("selecciona ejercicios opcionales en una ventana centrada antes de agregarlos", async ({ page }, testInfo) => {
+test("selecciona ejercicios opcionales en una lista inferior antes de agregarlos", async ({ page }, testInfo) => {
   await openTraining(page, testInfo, { editingSeries: true, optionalExercises: true });
   const trigger = page.getByRole("button", { name: "Ejercicios opcionales", exact: true });
   const dialog = page.getByRole("dialog", { name: "Ejercicios opcionales", exact: true });
@@ -673,7 +673,18 @@ test("selecciona ejercicios opcionales en una ventana centrada antes de agregarl
   const bounds = await dialog.boundingBox();
   const viewport = page.viewportSize();
   expect(Math.abs(bounds.x + bounds.width / 2 - viewport.width / 2)).toBeLessThan(3);
-  expect(Math.abs(bounds.y + bounds.height / 2 - viewport.height / 2)).toBeLessThan(3);
+  expect(Math.abs(bounds.y + bounds.height - viewport.height)).toBeLessThan(3);
+  const rows = dialog.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  const firstRow = await rows.nth(0).boundingBox();
+  const secondRow = await rows.nth(1).boundingBox();
+  expect(secondRow.y).toBeGreaterThanOrEqual(firstRow.y + firstRow.height);
+  const photo = rows.first().locator("img");
+  await expect(photo).toBeVisible();
+  await expect.poll(() => photo.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+  const photoBounds = await photo.boundingBox();
+  expect(photoBounds.width).toBeGreaterThanOrEqual(86);
+  expect(photoBounds.height).toBeGreaterThanOrEqual(64);
   await expect(dialog.getByRole("button", { name: "Agregar", exact: true })).toBeDisabled();
   await dialog.getByRole("checkbox", { name: "Remo opcional" }).check();
   await dialog.getByRole("button", { name: "Cancelar" }).click();
@@ -690,6 +701,23 @@ test("selecciona ejercicios opcionales en una ventana centrada antes de agregarl
   await expect(dialog.getByRole("checkbox", { name: "Remo opcional" })).toBeDisabled();
 });
 
+test("cambia el tema desde el encabezado de opciones del entrenamiento", async ({ page }, testInfo) => {
+  await openTraining(page, testInfo, { editingSeries: true });
+  await page.getByRole("button", { name: "Opciones del entrenamiento", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Opciones del entrenamiento", exact: true });
+  const header = panel.locator("header");
+  const activateLight = header.getByRole("button", { name: "Activar modo claro", exact: true });
+  const activateDark = header.getByRole("button", { name: "Activar modo oscuro", exact: true });
+  await expect(header.getByRole("button", { name: /^Activar modo/ }).locator("svg")).toHaveCount(1);
+  await expect(panel.getByText("Apariencia", { exact: true })).toHaveCount(0);
+  if (await activateLight.isVisible()) await activateLight.click();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await activateDark.click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await activateLight.click();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+});
+
 test("opciones del entrenamiento muestran ajustes y acciones claros", async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openTraining(page, testInfo, { editingSeries: true });
@@ -704,7 +732,6 @@ test("opciones del entrenamiento muestran ajustes y acciones claros", async ({ p
   await trigger.click();
   const panel = page.getByRole("dialog", { name: "Opciones del entrenamiento", exact: true });
   await expect(panel).toBeVisible();
-  await expect(panel.locator("svg")).toHaveCount(0);
   const rest = panel.getByRole("button", { name: "Automático", exact: true });
   await expect(panel.getByRole("button", { name: "Manual", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(panel.getByRole("button", { name: "Reiniciar cronómetro" })).toHaveCount(0);
@@ -716,16 +743,9 @@ test("opciones del entrenamiento muestran ajustes y acciones claros", async ({ p
   await expect(panel.getByText("Se inicia al completar cada serie.", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "3 min", exact: true }).click();
   await expect(panel.getByRole("button", { name: "3 min", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await panel.getByRole("button", { name: "Claro", exact: true }).click();
-  await expect(page.locator("html")).not.toHaveClass(/dark/);
-  await page.screenshot({ path: `/tmp/rirfit-opciones-final/${testInfo.project.name}-light.png`, animations: "disabled" });
-  await panel.getByRole("button", { name: "Oscuro", exact: true }).click();
-  await expect(page.locator("html")).toHaveClass(/dark/);
-  await page.screenshot({ path: `/tmp/rirfit-opciones-final/${testInfo.project.name}-dark.png`, animations: "disabled" });
   if (testInfo.project.name.includes("mobile")) {
     await page.setViewportSize({ width: 320, height: 568 });
     await expect(panel.getByRole("button", { name: "Descartar entrenamiento", exact: true })).toBeInViewport();
-    await page.screenshot({ path: "/tmp/rirfit-opciones-final/mobile-320-dark.png", animations: "disabled" });
     await page.setViewportSize({ width: 360, height: 800 });
   }
   await page.keyboard.press("Escape");
@@ -745,6 +765,76 @@ test("opciones del entrenamiento muestran ajustes y acciones claros", async ({ p
   await confirmation.getByRole("button", { name: "Descartar entrenamiento", exact: true }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("active_training_snapshot"))).toBeNull();
   await expect(page.getByRole("button", { name: "Ver Lun: Lower A" })).toBeVisible();
+});
+
+test("agrega varios ejercicios desde el selector del entrenamiento", async ({ page }, testInfo) => {
+  await openTraining(page, testInfo, {
+    editingSeries: true,
+    catalogExercises: [
+      { _id: "row", name: "Remo en polea", muscle: "Espalda" },
+      { _id: "curl", name: "Curl de bíceps", muscle: "Bíceps" },
+    ],
+  });
+  const trigger = page.locator("[data-add-training-exercise]");
+  const picker = page.getByRole("dialog", { name: "Agregar ejercicio" });
+  const search = picker.getByRole("searchbox", { name: "Buscar ejercicios" });
+  const row = picker.getByRole("button", { name: /^Remo en polea,/ });
+  const curl = picker.getByRole("button", { name: /^Curl de bíceps,/ });
+  const workoutRow = page.locator('[data-exercise-id="row"]:visible');
+  const workoutCurl = page.locator('[data-exercise-id="curl"]:visible');
+
+  await trigger.click();
+  await expect(picker.getByRole("button", { name: "Selecciona ejercicios" })).toBeDisabled();
+  await row.click();
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await picker.getByRole("button", { name: "Volver" }).click();
+  await expect(workoutRow).toHaveCount(0);
+
+  await trigger.click();
+  await expect(row).toHaveAttribute("aria-pressed", "false");
+  await picker.getByRole("button", { name: "Espalda", exact: true }).click();
+  await expect(curl).toHaveCount(0);
+  await row.click();
+  await search.fill("curl");
+  await curl.click();
+  await picker.getByRole("button", { name: "Añadir 2 ejercicios" }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(workoutRow).toHaveCount(1);
+  await expect(workoutCurl).toHaveCount(1);
+
+  await trigger.click();
+  await expect(row).toHaveCount(0);
+  await expect(curl).toHaveCount(0);
+  await expect(picker.getByRole("button", { name: "Agregar ejercicio personalizado" })).toBeVisible();
+});
+
+test("libera el entrenamiento al salir del temporizador superior", async ({ page }, testInfo) => {
+  await openTraining(page, testInfo, { editingSeries: true });
+  const trigger = page.getByRole("button", { name: /^(Abrir temporizador de descanso|Descanso|02:00)$/ });
+  const timer = page.getByRole("dialog", { name: "Temporizador", exact: true });
+  const options = page.getByRole("button", { name: "Opciones del entrenamiento", exact: true });
+  const optionsPanel = page.getByRole("dialog", { name: "Opciones del entrenamiento", exact: true });
+
+  await trigger.click();
+  await timer.getByRole("button", { name: /^2\s*min$/ }).click();
+  await timer.getByRole("button", { name: "Minimizar temporizador" }).click();
+  expect(await timer.count()).toBe(0);
+  await expect(trigger).toContainText("02:00");
+  await expect(trigger).toBeFocused();
+  await options.click();
+  await optionsPanel.getByRole("button", { name: "Listo, cerrar opciones" }).click();
+
+  await trigger.click();
+  await timer.getByRole("button", { name: "Cerrar temporizador" }).click();
+  expect(await timer.count()).toBe(0);
+  await expect(trigger).not.toContainText("02:00");
+
+  await trigger.click();
+  await expect(timer).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await timer.count()).toBe(0);
+  await options.click();
+  await expect(optionsPanel).toBeVisible();
 });
 
 test("recupera un descanso manual con la sesión pausada y conserva el descanso automático", async ({ page }, testInfo) => {
@@ -1303,7 +1393,7 @@ test("las ventanas del registro mantienen sus controles accesibles al girar el d
   await page.locator("[data-add-training-exercise]").click();
   const picker = page.getByRole("dialog", { name: "Agregar ejercicio" });
   await expect(picker.getByText("Remo en polea", { exact: true })).toBeVisible();
-  await picker.getByRole("textbox", { name: "Buscar ejercicios" }).fill("sin coincidencias");
+  await picker.getByRole("searchbox", { name: "Buscar ejercicios" }).fill("sin coincidencias");
   await expect(picker.getByText("No encontramos ejercicios con esta búsqueda.")).toBeVisible();
   await picker.getByRole("button", { name: "Ver todos los ejercicios" }).click();
   await expect(picker.getByText("Remo en polea", { exact: true })).toBeVisible();
