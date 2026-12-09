@@ -31,6 +31,19 @@ const setup = () => {
       };
       return saved;
     }),
+    updateTrainingPlan: vi.fn(async (_, { resetRoutineSlots, ...payload }) => {
+      saved = {
+        ...saved,
+        ...payload,
+        weeklySchedule: payload.weeklySchedule.map((slot) => ({
+          ...slot,
+          routineId: resetRoutineSlots.includes(slot.slotId) || slot.type !== "training"
+            ? null
+            : saved.weeklySchedule.find((day) => day.slotId === slot.slotId)?.routineId,
+        })),
+      };
+      return saved;
+    }),
     updateTrainingPlanStatus: vi.fn(async () => {
       calls.push("activate");
       return { ...saved, status: "scheduled" };
@@ -122,7 +135,7 @@ describe("createQuickTrainingPlan", () => {
     });
     expect(client.createRoutine).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: "plan_plan-1_slot_fixed_1",
+        id: "plan_plan-1_slot_fixed_1_torso",
         trainingPlanId: "plan-1",
         sourceRoutineId: "torso",
         progressMode: "inherit",
@@ -157,13 +170,18 @@ describe("createQuickTrainingPlan", () => {
     const draft = {
       id: "plan-1",
       status: "draft",
+      name: "Plan de Torso",
+      startDate: configuration.startDate,
+      durationWeeks: configuration.durationWeeks,
+      goal: "General",
+      level: "beginner",
       weeklySchedule: buildQuickPlanSchedule([1]),
     };
     client.getTrainingPlans.mockResolvedValue([draft]);
     client.getRoutines = vi
       .fn()
       .mockResolvedValue([
-        { id: "plan_plan-1_slot_fixed_1", trainingPlanId: "plan-1" },
+        { id: "plan_plan-1_slot_fixed_1", trainingPlanId: "plan-1", sourceRoutineId: "torso" },
       ]);
     client.assignRoutineToPlanSlot.mockResolvedValue({
       ...draft,
@@ -187,5 +205,49 @@ describe("createQuickTrainingPlan", () => {
       "slot_fixed_1",
       "plan_plan-1_slot_fixed_1",
     );
+  });
+
+  it("reuses the account plan if the first create response gets lost", async () => {
+    const { client, calls } = setup();
+    const create = client.createTrainingPlan.getMockImplementation();
+    let saved;
+    client.createTrainingPlan.mockImplementation(async (payload) => {
+      if (saved) return saved;
+      saved = await create(payload);
+      throw new Error("Offline");
+    });
+    const requestId = "a".repeat(32);
+    await expect(createQuickTrainingPlan({ ...configuration, client, requestId })).rejects.toThrow("Offline");
+    await createQuickTrainingPlan({ ...configuration, client, requestId });
+    expect(client.createTrainingPlan.mock.calls.map(([payload]) => payload.requestId)).toEqual([requestId, requestId]);
+    expect(calls.filter((call) => call === "create")).toHaveLength(1);
+  });
+
+  it("edits dates and replaces a previously saved assignment in the same draft", async () => {
+    const { client } = setup();
+    client.assignRoutineToPlanSlot
+      .mockImplementationOnce(client.assignRoutineToPlanSlot.getMockImplementation())
+      .mockRejectedValueOnce(new Error("Offline"));
+    let draft;
+    try {
+      await createQuickTrainingPlan({ ...configuration, client });
+    } catch (error) {
+      draft = error.draftPlan;
+    }
+    const result = await createQuickTrainingPlan({
+      ...configuration,
+      startDate: "2026-11-05",
+      durationWeeks: 5,
+      overrides: { 1: "pierna" },
+      existingDraft: draft,
+      client,
+    });
+    expect(client.createTrainingPlan).toHaveBeenCalledTimes(1);
+    expect(client.updateTrainingPlan).toHaveBeenCalledWith("plan-1", expect.objectContaining({
+      startDate: "2026-11-05",
+      durationWeeks: 5,
+      resetRoutineSlots: ["slot_fixed_1"],
+    }));
+    expect(result.weeklySchedule[0].routineId).toBe("pierna");
   });
 });

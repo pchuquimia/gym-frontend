@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
 import MobilePageHeader from "../layout/MobilePageHeader";
 import { fetchProgressTrainings } from "../../hooks/useProgressData";
 import { getTrainingPlansQueryKey } from "../../queries/trainingPlanQueries";
@@ -87,16 +86,14 @@ export default function PlanProgressFocus({ owner, planId, onNavigate, onBack }:
   const handleReturn = () => onBack ? onBack("dashboard") : onNavigate("dashboard");
 
   return (
-    <main className="dashboard-shell plan-progress-page mx-auto w-full max-w-md pb-28 text-[color:var(--text)] md:max-w-5xl md:pb-20 xl:max-w-6xl" aria-label="Progreso de la planificación">
+    <main className="dashboard-shell plan-progress-page mx-auto w-full max-w-md pb-28 text-[color:var(--text)] md:max-w-5xl md:pb-20 xl:max-w-6xl 2xl:max-w-[1280px]" aria-label="Progreso de la planificación">
       <MobilePageHeader
         title={scheduled ? "Tu planificación" : "Progreso del plan"}
         variant="detail"
+        mobileOnly={false}
         onBack={handleReturn}
       />
-      <header className="plan-progress-header">
-        <button type="button" onClick={handleReturn} aria-label="Volver a la página anterior">
-          <ArrowLeft className="h-5 w-5" strokeWidth={2.1} aria-hidden="true" />
-        </button>
+      <div className="plan-progress-header">
         <div>
           <p>PLANIFICACIÓN</p>
           <h2>{plan?.name || "Tu planificación"}</h2>
@@ -104,7 +101,7 @@ export default function PlanProgressFocus({ owner, planId, onNavigate, onBack }:
             <span>{dateLabel(range.from)} — {dateLabel(range.to)}</span>
           ) : null}
         </div>
-      </header>
+      </div>
 
       {loading ? (
         <div className="plan-progress-state" role="status">Cargando tu progreso...</div>

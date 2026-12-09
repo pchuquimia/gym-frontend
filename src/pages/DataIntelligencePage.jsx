@@ -328,8 +328,8 @@ export default function DataIntelligencePage({
           </button>
         }
       />
-      <header className="dashboard-pilot__header hidden items-center border-b border-transparent pb-3 md:flex dark:border-[#252525] dark:pb-4">
-        <h1 className="text-[22px] font-bold leading-none tracking-[-0.035em] md:text-3xl">
+      <header className="dashboard-pilot__header app-page-header hidden items-center border-b border-transparent pb-3 md:flex dark:border-[#252525] dark:pb-4">
+        <h1 className="app-page-title">
           Inteligencia
         </h1>
       </header>

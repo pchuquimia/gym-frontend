@@ -5,14 +5,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["Inter", '"Helvetica Neue"', "system-ui", "sans-serif"],
-        display: ['"Space Grotesk"', "Inter", "system-ui", "sans-serif"],
-        condensed: [
-          '"Barlow Condensed"',
-          '"Arial Narrow"',
-          "Inter",
-          "sans-serif",
-        ],
+        sans: ["var(--app-font-family)"],
+        display: ["var(--app-font-family)"],
+        condensed: ["var(--app-font-family)"],
       },
       colors: {
         background: "var(--bg)",

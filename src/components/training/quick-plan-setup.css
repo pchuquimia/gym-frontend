@@ -1,63 +1,101 @@
-.quick-plan {
+.quick-plan,
+.quick-plan-day-picker,
+.quick-plan-settings-dialog {
+  --quick-plan-label-size: 0.875rem;
+  --quick-plan-item-size: 0.9375rem;
+  --quick-plan-caption-size: 0.8125rem;
   background: var(--card);
-  font-family: var(--mobile-ui-font);
+  font-family: var(--app-font-family);
   font-stretch: normal;
+  color-scheme: light;
 }
 
-.quick-plan :is(h2, h3, h4, button, input, select, textarea) {
+.quick-plan {
+  --quick-plan-content-width: 44rem;
+  --quick-plan-gutter: clamp(0.875rem, 3.5vw, 1.5rem);
+  --quick-plan-inset: max(var(--quick-plan-gutter), calc((100% - var(--quick-plan-content-width)) / 2));
+  max-width: var(--quick-plan-content-width);
+  max-height: calc(100dvh - 2rem);
+}
+
+.dark :is(.quick-plan, .quick-plan-day-picker, .quick-plan-settings-dialog) {
+  color-scheme: dark;
+}
+
+:is(.quick-plan, .quick-plan-day-picker, .quick-plan-settings-dialog) :is(h2, h3, h4, button, input, select, option, textarea) {
   font-family: inherit;
 }
 
-.quick-plan .modal-page-header h3 {
-  color: var(--text);
-  font-size: 1.125rem;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.25;
+.quick-plan__header {
+  flex: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+
+.quick-plan__header .app-detail-title {
+  font-size: clamp(1.25rem, 3.5vw, 1.375rem);
 }
 
 .quick-plan__body {
-  background: var(--card);
+  background: var(--bg);
+}
+
+.quick-plan__header,
+.quick-plan__body,
+.quick-plan__footer-shell {
+  padding-inline: var(--quick-plan-inset);
 }
 
 .quick-plan__content,
 .quick-plan__footer {
   width: 100%;
-  max-width: 29rem;
-  margin-inline: auto;
+}
+
+.quick-plan__content > .plan-detail-hero {
+  margin-bottom: 1rem;
 }
 
 .quick-plan__intro {
-  margin-bottom: 0.875rem;
+  margin-bottom: 0.75rem;
 }
 
 .quick-plan__intro p,
 .quick-plan__intro-text,
+.quick-plan__week-note,
 .quick-plan__summary,
-.quick-plan__notice,
-.quick-plan__draft p {
+.quick-plan__notice {
   color: var(--text-muted);
-  font-size: 0.8125rem;
+  font-size: var(--quick-plan-caption-size);
   line-height: 1.45;
 }
 
 .quick-plan__week-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.25rem 0.5rem;
-  margin-bottom: 0.5rem;
-  color: var(--text-muted);
-  font-size: 0.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.125rem 0.75rem;
+  margin-bottom: 0.625rem;
+}
+
+.quick-plan__week-heading h2 {
+  color: var(--text);
+  font-size: clamp(1.125rem, 3vw, 1.25rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
 }
 
 .quick-plan__week-heading span {
-  color: var(--text);
-  font-weight: 600;
+  color: var(--text-muted);
+  font-size: var(--quick-plan-caption-size);
+  font-variant-numeric: tabular-nums;
 }
 
-.quick-plan__fields,
-.quick-plan__settings {
+.quick-plan__week-note {
+  grid-column: 1 / -1;
+}
+
+.quick-plan__fields {
   min-width: 0;
   margin: 0;
   border: 0;
@@ -65,95 +103,138 @@
 }
 
 .quick-plan__week {
-  overflow: hidden;
   margin: 0;
-  border: 1px solid var(--border);
-  border-radius: 0.875rem;
   padding: 0;
   list-style: none;
 }
 
-.quick-plan__week > li + li {
-  border-top: 1px solid var(--border);
+.quick-plan__week > li {
+  min-width: 0;
 }
 
-.quick-plan__row {
+.quick-plan__week .quick-plan__row {
   display: grid;
-  min-height: 2.75rem;
+  min-height: 4.5rem;
   width: 100%;
-  grid-template-columns: 5rem minmax(0, 1fr) 1rem;
+  grid-template-columns: auto minmax(0, 1fr) 1.375rem;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.3rem 0.625rem;
+  gap: 0.75rem;
+  padding: 0.625rem clamp(0.75rem, 2.5vw, 1rem);
   text-align: left;
 }
 
-.quick-plan__row[aria-expanded="true"],
-.quick-plan__choice.is-selected {
+.quick-plan__rest[aria-pressed="true"],
+.quick-plan__choices .training-routine-row__open[aria-pressed="true"] {
   background: var(--surface-subtle);
 }
 
 @media (hover: hover) {
-  button.quick-plan__row:hover,
-  .quick-plan__choice:hover {
+  .quick-plan .plan-detail-calendar button.quick-plan__row:hover {
+    background: var(--surface-subtle) !important;
+  }
+
+  .quick-plan__rest:hover,
+  .quick-plan__choices .training-routine-row__open:hover {
     background: var(--surface-subtle);
   }
 }
 
-.quick-plan__row:focus-visible,
-.quick-plan__choice:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+:is(.quick-plan, .quick-plan-day-picker, .quick-plan-settings-dialog) :is(.quick-plan__row, .quick-plan__rest, summary):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -3px;
 }
 
-.quick-plan__weekday {
-  font-size: 0.8125rem;
-  font-weight: 600;
+.quick-plan__day-copy {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.quick-plan__day-copy .routine-thumbnail {
+  --routine-thumbnail-width: clamp(3rem, 11vw, 3.75rem);
+  --routine-thumbnail-height: var(--routine-thumbnail-width);
+  border-radius: 0.625rem;
+}
+
+.quick-plan__day-text {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.quick-plan__day-meta {
+  color: var(--text-muted);
+  font-size: var(--quick-plan-caption-size);
+  line-height: 1.3;
 }
 
 .quick-plan__day-name {
   color: var(--text-muted);
-  font-size: 0.8125rem;
-  line-height: 1.15;
+  font-size: var(--quick-plan-label-size);
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
 .quick-plan__row.is-training .quick-plan__day-name {
   color: var(--text);
-  font-weight: 500;
+  font-size: var(--quick-plan-item-size);
+  font-weight: 600;
 }
 
 .quick-plan__row > svg {
+  justify-self: end;
   color: var(--text-muted);
 }
 
-.quick-plan__picker {
-  border-top: 1px solid var(--border);
-  background: var(--surface-subtle);
-  padding: 0.625rem;
+.quick-plan-day-overlay {
+  z-index: 85;
+  background: rgb(0 0 0 / 50%);
+  backdrop-filter: none;
 }
 
-.quick-plan__picker-heading,
+.quick-plan-day-picker {
+  max-height: min(82dvh, 38rem);
+}
+
+.quick-plan-day-picker .modal-page-header {
+  align-items: center;
+}
+
+.quick-plan-day-picker .modal-page-header h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.quick-plan-day-picker__body,
+.quick-plan__picker {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.quick-plan-day-picker__body {
+  overflow: hidden;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+.quick-plan__picker {
+  flex: 1;
+}
+
+.quick-plan__picker > :not(.quick-plan__choice-list) {
+  flex-shrink: 0;
+}
+
 .quick-plan__search,
-.quick-plan__choice,
-.quick-plan__options > summary,
-.quick-plan__schedule > summary {
+.quick-plan__rest {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.quick-plan__picker-heading {
-  justify-content: space-between;
-  margin-bottom: 0.375rem;
-}
-
-.quick-plan__picker-heading h3 {
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.quick-plan__picker-heading button,
 .quick-plan__search button {
   display: grid;
   min-width: 2.75rem;
@@ -185,9 +266,11 @@
   background: transparent;
   color: var(--text);
   font-size: 1rem;
+  font-weight: 400;
+  box-shadow: none;
 }
 
-.quick-plan .quick-plan__search input:focus-visible {
+.quick-plan-day-picker .quick-plan__search input:focus-visible {
   outline: none;
   box-shadow: none;
 }
@@ -197,63 +280,79 @@
 }
 
 .quick-plan__choice-list {
-  max-height: min(26dvh, 12rem);
+  display: grid;
+  min-height: 0;
+  align-content: start;
+  gap: 0.75rem;
   overflow-y: auto;
-  margin-top: 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  background: var(--card);
+  overscroll-behavior-y: contain;
+  margin-top: 0.75rem;
 }
 
 .quick-plan__choices h4 {
-  padding: 0.45rem 0.625rem 0.25rem;
+  margin-bottom: 0.375rem;
   color: var(--text-muted);
-  font-size: 0.75rem;
-  font-weight: 500;
+  font-size: var(--quick-plan-caption-size);
+  font-weight: 600;
 }
 
-.quick-plan__choice {
-  width: 100%;
-  min-height: 3rem;
-  border-top: 1px solid var(--border);
+.quick-plan__choices .training-routine-list {
+  border-radius: 0.75rem;
+  box-shadow: none;
+}
+
+.quick-plan__choices .training-routine-row {
+  padding-right: 0;
+}
+
+.quick-plan__choices .training-routine-row__open {
+  min-height: 3.5rem;
+  gap: 0.625rem;
+  border-radius: 0.625rem;
+  padding: 0.5rem;
+}
+
+.quick-plan__choices .training-routine-row .routine-thumbnail {
+  --routine-thumbnail-width: 2.5rem;
+  --routine-thumbnail-height: 2.5rem;
+  border-radius: 0.625rem;
+}
+
+.quick-plan__choices .training-routine-row__copy strong {
+  font-size: var(--quick-plan-item-size);
+}
+
+.quick-plan__choices .training-routine-row__copy small {
+  margin-top: 0.125rem;
+  font-size: var(--quick-plan-caption-size);
+}
+
+.quick-plan__rest {
+  min-height: 2.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
   padding: 0.375rem 0.625rem;
-  text-align: left;
+  color: var(--text);
+  font-size: var(--quick-plan-label-size);
+  font-weight: 600;
 }
 
-.quick-plan .quick-plan__thumbnail {
-  --routine-thumbnail-width: 2rem;
-  --routine-thumbnail-height: 2rem;
+.quick-plan__picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+  margin-bottom: 0.75rem;
 }
 
-.quick-plan__choice-name {
-  min-width: 0;
-  flex: 1;
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
+.quick-plan__picker-actions > .ui-button {
+  padding-inline: 0.375rem;
+  font-size: var(--quick-plan-label-size);
 }
 
-.quick-plan__choice-name > strong,
-.quick-plan__choice-name > small {
-  display: block;
-}
-
-.quick-plan__choice-name > small {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-}
-
-.quick-plan__choice-check {
-  width: 1rem;
-  flex-shrink: 0;
-}
-
-.quick-plan__choice-list > p {
-  padding: 0.625rem;
-}
-
-.quick-plan__create-routine,
-.quick-plan__notice button,
-.quick-plan__draft button {
+.quick-plan__notice button {
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
@@ -263,12 +362,10 @@
   font-weight: 600;
 }
 
-.quick-plan__notice button,
-.quick-plan__draft button {
+.quick-plan__notice button {
   text-decoration: underline;
 }
 
-.quick-plan__draft,
 .quick-plan__empty {
   margin-top: 0.75rem;
 }
@@ -279,73 +376,204 @@
   font-size: 0.875rem;
 }
 
-.quick-plan__options > summary,
-.quick-plan__schedule > summary {
-  min-height: 2.75rem;
-  cursor: pointer;
-  list-style: none;
+.quick-plan__configuration {
+  margin-top: 1.125rem;
+  overflow: hidden;
+  border: 1px solid var(--detail-row-divider, var(--border));
+  border-radius: 0.875rem;
+  background: var(--card);
+}
+
+.quick-plan__setting {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.75rem;
+  padding: 0.75rem clamp(0.875rem, 2.5vw, 1rem);
+  text-align: left;
+  transition: background-color 150ms ease;
+}
+
+.quick-plan__setting + .quick-plan__setting {
+  border-top: 1px solid var(--detail-row-divider, var(--border));
+}
+
+.quick-plan__setting:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.quick-plan__setting:disabled {
+  opacity: 0.62;
+}
+
+@media (hover: hover) {
+  .quick-plan__setting:hover:not(:disabled) {
+    background: var(--surface-subtle);
+  }
+}
+
+.quick-plan__setting > svg {
+  color: var(--text-muted);
+}
+
+.quick-plan__setting-copy {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--quick-plan-label-size);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.quick-plan__setting-copy strong {
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: var(--quick-plan-item-size);
   font-weight: 600;
 }
 
-.quick-plan__options > summary {
-  justify-content: space-between;
-  margin-top: 0.5rem;
+.quick-plan__dates-preview,
+.quick-plan__draft-status {
+  color: var(--text-muted);
+  font-size: var(--quick-plan-caption-size);
+  line-height: 1.35;
 }
 
-.quick-plan__schedule > summary > span {
-  flex: 1;
+.quick-plan__draft-status {
+  margin: 0.625rem 0 0;
 }
 
-.quick-plan__options > summary > svg,
-.quick-plan__schedule > summary > svg {
-  flex-shrink: 0;
+.quick-plan-settings-dialog {
+  --quick-plan-editor-inset: clamp(1rem, 4vw, 1.5rem);
+  max-width: 28rem;
+  border-radius: 1.25rem;
 }
 
-.quick-plan__options[open] > summary > svg,
-.quick-plan__schedule[open] > summary > svg:last-child {
-  transform: rotate(180deg);
+.quick-plan-settings-dialog .modal-page-header {
+  align-items: center;
+  padding: 0.625rem var(--quick-plan-editor-inset);
 }
 
-.quick-plan__options > summary::-webkit-details-marker,
-.quick-plan__schedule > summary::-webkit-details-marker {
-  display: none;
+.quick-plan-settings-dialog .modal-page-header h3 {
+  color: var(--text);
+  font-size: 1.1875rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+
+.quick-plan-settings-dialog .modal-page-header button {
+  border-color: transparent;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.quick-plan-settings-dialog__body {
+  padding: 1rem var(--quick-plan-editor-inset);
+}
+
+.quick-plan-settings-dialog__footer {
+  padding-inline: var(--quick-plan-editor-inset);
+  background: var(--card);
+}
+
+.quick-plan-settings-dialog__preview {
+  margin-top: 0.875rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: var(--quick-plan-label-size);
+  line-height: 1.35;
 }
 
 .quick-plan__settings {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-  padding-bottom: 0.5rem;
+  gap: 0.875rem 0.75rem;
 }
 
-.quick-plan__settings label {
-  display: grid;
-  min-width: 0;
-  gap: 0.25rem;
-  color: var(--text-muted);
-  font-size: 0.75rem;
+.quick-plan__settings .ui-field {
+  gap: 0.375rem;
 }
 
-.quick-plan__settings :is(input, select, textarea) {
-  width: 100%;
+.quick-plan__settings .ui-field__label {
+  font-size: var(--quick-plan-label-size);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.quick-plan__settings .ui-control {
   min-width: 0;
   min-height: 2.75rem;
-  border: 1px solid var(--border);
+  height: 2.75rem;
   border-radius: 0.625rem;
-  background: var(--card);
-  padding: 0.375rem;
-  color: var(--text);
+  box-shadow: none;
+  font-family: inherit;
   font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.quick-plan__settings .ui-control:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 .quick-plan__settings input[type="date"] {
   appearance: none;
+  padding-inline: 0.5rem;
+  text-align: start;
 }
 
-.quick-plan__name {
+.quick-plan__settings input[type="date"]::-webkit-date-and-time-value {
+  text-align: start;
+}
+
+.quick-plan__settings textarea {
+  min-height: 4.5rem;
+  height: auto;
+  padding-block: 0.625rem;
+}
+
+.quick-plan__wide-field {
   grid-column: 1 / -1;
+}
+
+@media (max-width: 639px) {
+  .quick-plan-settings-dialog {
+    max-width: none;
+    border-radius: 1.25rem 1.25rem 0 0;
+  }
+}
+
+@media (max-width: 419px) {
+  .quick-plan__settings--details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 359px) {
+  .quick-plan__settings {
+    column-gap: 0.5rem;
+  }
+
+  .quick-plan__settings select {
+    padding-inline: 0.5rem;
+  }
+}
+
+.quick-plan__validation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.quick-plan__validation .ui-button {
+  flex-shrink: 0;
 }
 
 .quick-plan__footer-shell {
@@ -354,7 +582,12 @@
 
 .quick-plan__footer {
   display: grid;
-  gap: 0.375rem;
+  gap: 0.5rem;
+}
+
+.quick-plan__footer > .ui-button {
+  border-radius: 0.75rem;
+  font-size: var(--quick-plan-item-size);
 }
 
 .quick-plan__error {
@@ -403,34 +636,6 @@
     padding-right: env(safe-area-inset-right, 0px);
     padding-left: env(safe-area-inset-left, 0px);
     box-shadow: none;
-  }
-
-  .quick-plan .modal-page-header {
-    display: grid;
-    min-height: 3.5rem;
-    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
-    align-items: center;
-    padding: 0 0.75rem;
-  }
-
-  .quick-plan .modal-page-header > div {
-    text-align: center;
-  }
-
-  .quick-plan .modal-page-header > button {
-    order: 0;
-    margin: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-  }
-
-  .quick-plan .modal-page-header > button > svg:first-child {
-    display: block;
-  }
-
-  .quick-plan .modal-page-header > button > svg:last-child {
-    display: none;
   }
 
   .quick-plan__footer-shell {

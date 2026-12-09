@@ -19,8 +19,7 @@ const styles = {
     padding: "24px",
     background: "var(--bg, #faf8f1)",
     color: "var(--text, #171713)",
-    fontFamily:
-      'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    fontFamily: 'var(--app-font-family, "Inter Tight", Inter, sans-serif)',
   },
   panel: {
     width: "min(420px, 100%)",

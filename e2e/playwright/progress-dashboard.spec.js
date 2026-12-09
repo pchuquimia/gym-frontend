@@ -177,6 +177,60 @@ async function openProgress(
 const weeklyChart = (page) =>
   page.getByRole("img", { name: /^Sesiones por semana(?:\.|$)/ });
 
+test("Progreso y planes comparte tipografía y márgenes con Inicio", async ({ page }, info) => {
+  await openProgress(page);
+  const measure = (heading) =>
+    heading.evaluate((element) => {
+      const { x, y } = element.getBoundingClientRect();
+      const text = getComputedStyle(element);
+      const header = getComputedStyle(element.closest(".app-page-header"));
+      return {
+        x: Math.round(x),
+        y: Math.round(y),
+        font: text.fontFamily,
+        size: text.fontSize,
+        weight: text.fontWeight,
+        lineHeight: text.lineHeight,
+        marginBefore: header.paddingBlockStart,
+        marginAfter: header.paddingBlockEnd,
+      };
+    });
+
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto("/");
+    const title = page.getByRole("heading", { name: "Analíticas", exact: true });
+    await expect(title).toBeVisible();
+    const progress = await measure(title);
+    const exerciseAccess = page.getByRole("button", { name: "Analítica por ejercicio", exact: true });
+    await expect(exerciseAccess).toBeVisible();
+    await expect(exerciseAccess).toHaveAccessibleDescription(/historial de peso, repeticiones y series/);
+    await expect(page.getByText("TU PROGRESO", { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/Una vista simple/)).toHaveCount(0);
+    const filters = await page.locator(".progress-controls").boundingBox();
+    const accessBounds = await exerciseAccess.boundingBox();
+    expect(Math.round(accessBounds.x)).toBe(progress.x);
+    expect(accessBounds.y + accessBounds.height).toBeLessThan(filters.y);
+    expect(Math.round(filters.x)).toBe(progress.x);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    if (width === 320 || width === 1440) {
+      await page.screenshot({
+        path: info.outputPath(`progreso-alineado-${width}.png`),
+        animations: "disabled",
+      });
+    }
+    await page.getByRole("navigation").getByRole("button", { name: "Inicio", exact: true })
+      .filter({ visible: true }).click();
+    const dashboardTitle = page.getByRole("heading", { name: "Tu día", exact: true });
+    await expect(dashboardTitle).toBeVisible();
+    expect(progress).toEqual(await measure(dashboardTitle));
+  }
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Analítica por ejercicio", exact: true }).click();
+  await expect(page.locator('[data-page-view="ejercicio_analitica"]')).toBeVisible();
+});
+
 for (const theme of ["light", "dark"]) {
   test(`progress ${theme}: charts, filters, plan selection and session details`, async ({
     page,

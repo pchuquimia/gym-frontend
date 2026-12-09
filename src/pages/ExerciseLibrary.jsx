@@ -1422,7 +1422,7 @@ export default function ExerciseLibrary({ onNavigate }) {
               <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#181918] dark:text-[#e2ff00]">
                 Biblioteca
               </p>
-              <h1 className="text-2xl font-black uppercase leading-none text-[color:var(--text)] sm:text-3xl">
+              <h1 className="app-page-title">
                 {activeTitle}
               </h1>
               <p className="mt-1 text-sm font-semibold text-[color:var(--text-muted)]">
@@ -1571,7 +1571,25 @@ export default function ExerciseLibrary({ onNavigate }) {
           ) : null}
         </section>
 
-        {showDiscoveryHome && isMobileLibrary ? (
+        {showDiscoveryHome && isMobileLibrary && facetsQuery.isError ? (
+          <ErrorState onRetry={() => facetsQuery.refetch()} />
+        ) : showDiscoveryHome && isMobileLibrary && facetsQuery.isSuccess && !homeMuscleGroups.length ? (
+          <section className="rounded-card border border-[color:var(--border)] bg-[color:var(--card)] px-4 py-8 text-center">
+            <h2 className="text-base font-semibold">No hay grupos musculares disponibles</h2>
+            <p className="mt-2 text-sm text-[color:var(--text-muted)]">
+              {facets.total > 0
+                ? "Puedes explorar los ejercicios desde el catálogo."
+                : "Aún no hay ejercicios para explorar."}
+            </p>
+            <Button
+              variant="outline"
+              className="mt-4 min-h-11"
+              onClick={() => facets.total > 0 ? selectSource("system") : facetsQuery.refetch()}
+            >
+              {facets.total > 0 ? "Ver catálogo" : "Actualizar catálogo"}
+            </Button>
+          </section>
+        ) : showDiscoveryHome && isMobileLibrary ? (
           <section
             className="library-muscle-list md:hidden"
             aria-label="Grupos musculares"

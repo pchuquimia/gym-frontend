@@ -9,6 +9,7 @@ export default function ModalSurface({
   overlayClassName,
   initialFocus,
   returnFocus,
+  ariaHidden,
   dismissOnOutside = false,
 }) {
   const opener = useRef(null);
@@ -20,6 +21,7 @@ export default function ModalSurface({
           asChild
           aria-label={title}
           aria-modal="true"
+          aria-hidden={ariaHidden || undefined}
           aria-describedby={describedBy}
           onOpenAutoFocus={(event) => {
             opener.current = document.activeElement;

@@ -20,8 +20,6 @@
 }
 .daily-workspace .mobile-daily-plan__header {
   align-items: flex-start;
-  min-height: 0;
-  padding: 0.4rem 0 1.35rem;
   border: 0;
 }
 .daily-workspace__brand {
@@ -30,11 +28,6 @@
   font-size: 0.75rem;
   font-weight: 750;
   letter-spacing: 0.18em;
-}
-.daily-workspace .mobile-daily-plan__header h1 {
-  font-size: clamp(2.1rem, 8vw, 2.75rem);
-  line-height: 1.08 !important;
-  letter-spacing: -0.05em;
 }
 .daily-workspace .mobile-daily-plan__header p {
   margin-top: 0.35rem;
@@ -897,9 +890,6 @@
   margin-top: 1rem;
 }
 @media (min-width: 768px) {
-  .daily-workspace .mobile-daily-plan__header {
-    padding-bottom: 1.5rem;
-  }
   .daily-workspace .mobile-daily-plan__week {
     max-width: 40rem;
     margin-bottom: 1.5rem;
@@ -1001,7 +991,7 @@
 .managed-start__content h2 {
   max-width: 80%;
   margin-top: 11px;
-  font-family: "Barlow Condensed", sans-serif;
+  font-family: var(--app-font-family);
   font-size: 27px;
   font-weight: 600;
   text-transform: uppercase;

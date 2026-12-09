@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import PropTypes from "prop-types";
 import {
-  ArrowLeft,
   CalendarDays,
   Check,
   ChevronDown,
@@ -593,32 +592,12 @@ export default function SessionSummaryPage({
         onBack={() =>
           onBack ? onBack("dashboard") : onNavigate?.("dashboard")
         }
-        className="session-summary-page__mobile-header"
+        mobileOnly={false}
+        className="border-b border-[color:var(--border)]"
       />
-
-      <header className="session-summary-page__desktop-header hidden items-end justify-between gap-3 border-b border-[color:var(--border)] pb-4 md:flex">
-        <div className="min-w-0">
-          <p className="text-[10px] font-black uppercase text-[#181918] dark:text-[#e2ff00]">
-            Lectura posterior
-          </p>
-          <h1 className="mt-1 text-[30px] font-black uppercase leading-none md:text-[36px]">
-            Resumen diario
-          </h1>
-          <p className="mt-2 text-[13px] font-semibold text-[color:var(--text-muted)]">
-            Revisa tus series y compáralas con tu historial.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() =>
-            onBack ? onBack("dashboard") : onNavigate?.("dashboard")
-          }
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] px-3 text-xs font-black uppercase text-[color:var(--text)] transition-colors hover:border-[#181918]/50 dark:hover:border-[#e2ff00]/50"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span className="hidden sm:inline">Volver</span>
-        </button>
-      </header>
+      <p className="hidden text-sm text-[color:var(--text-muted)] md:block">
+        Revisa tus series y compáralas con tu historial.
+      </p>
 
       {sortedSessions.length ? (
         <section
@@ -670,7 +649,7 @@ export default function SessionSummaryPage({
 
             <div className="session-summary-hero__title">
               <p>Resumen diario · {formatDateLong(currentRaw?.date)}</p>
-              <h1>{currentRaw?.routineName || "Entrenamiento"}</h1>
+              <h2>{currentRaw?.routineName || "Entrenamiento"}</h2>
             </div>
 
             <div className="session-summary-hero__metrics">

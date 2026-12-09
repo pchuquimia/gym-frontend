@@ -7,7 +7,7 @@
   --diet-muted: #6f7a70;
   --diet-line: #e9ede6;
   color: var(--diet-ink);
-  font-family: Inter, sans-serif;
+  font-family: var(--app-font-family);
 }
 .dark .diet-plan {
   --diet-green: #8dd4a3;

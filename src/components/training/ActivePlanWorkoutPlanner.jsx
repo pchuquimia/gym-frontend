@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowRight,
   BedDouble,
   CalendarDays,
   Check,
-  Clock3,
   Dumbbell,
   Play,
   RotateCcw,
 } from "lucide-react";
 import OperationLoader from "../system/OperationLoader";
+import Button from "../ui/button";
+import { RoutineListRow } from "./TrainingWorkspace";
 import RestTimingControl from "./RestTimingControl";
 import TrainingScheduleConfirmation from "./TrainingScheduleConfirmation";
 import {
@@ -19,6 +19,7 @@ import {
 import {
   estimateFullSessionDuration,
   formatSessionDuration,
+  estimateRoutineListMinutes,
 } from "../../utils/sessionDurationEstimate";
 import { getTrainingLoadMetrics } from "../../utils/trainingLoad";
 import { QUICK_PLAN_RETURN_KEY } from "../../utils/quickPlan";
@@ -155,7 +156,7 @@ function FreeTrainingHero() {
       // Let the page layout finish its navigation scroll reset first.
       restoreFrame = window.requestAnimationFrame(() => {
         restoreFrame = window.requestAnimationFrame(() => {
-          const trigger = section.querySelector(".free-training__plan-link");
+          const trigger = section.querySelector("[data-quick-plan-trigger]");
           if (!trigger) return;
           window.sessionStorage.removeItem(QUICK_PLAN_RETURN_KEY);
           trigger.focus({ preventScroll: true });
@@ -198,6 +199,7 @@ export default function ActivePlanWorkoutPlanner({
   onAdvance,
   advancing,
   preparingRoutineId,
+  getRoutinePreview,
   weightKg,
   restTimingEnabled = true,
   restDurationSeconds = 120,
@@ -357,78 +359,46 @@ export default function ActivePlanWorkoutPlanner({
           <FreeTrainingHero />
 
           <div className="free-training__content">
-            <header className="free-training__list-heading">
-              <h2 id="free-training-title" className="training-schedule__selected-title">
-                Tus rutinas
-              </h2>
-              <p>Elige una rutina para empezar.</p>
+            <header className="training-workspace__section-heading free-training__list-heading">
+              <h2 id="free-training-title">Tus rutinas</h2>
             </header>
-            <div className="free-training__list">
+            <div className="training-routine-list">
               {standaloneRoutines.map((routine) => {
                 const routineId = routine.id || routine._id;
-                const exerciseCount = getRoutineExerciseCount(routine);
-                const preparing =
-                  String(preparingRoutineId) === String(routineId);
+                const details = routine.raw || routine;
+                const exerciseCount = details.exercises?.length ?? getRoutineExerciseCount(routine);
+                const preparing = String(preparingRoutineId) === String(routineId);
                 return (
-                  <button
+                  <RoutineListRow
                     key={routineId}
-                    type="button"
-                    onClick={() =>
-                      onStart?.(routineId, "", { standalone: true })
-                    }
+                    routine={details}
+                    image={getRoutinePreview?.(details)}
+                    exerciseCount={exerciseCount}
+                    estimatedMinutes={estimateRoutineListMinutes(details)}
+                    label={`${preparing ? "Preparando" : "Empezar"} ${routine.name}`}
+                    onSelect={() => onStart?.(routineId, "", { standalone: true })}
                     disabled={Boolean(preparingRoutineId)}
-                    className="free-training__routine"
-                  >
-                    <span className="free-training__routine-copy">
-                      <strong>{routine.name}</strong>
-                      <small>
-                        <span>
-                          <Dumbbell aria-hidden="true" />
-                          {exerciseCount}{" "}
-                          {exerciseCount === 1 ? "ejercicio" : "ejercicios"}
-                        </span>
-                        {routine.estimatedDuration ? (
-                          <span>
-                            <Clock3 aria-hidden="true" />≈{" "}
-                            {routine.estimatedDuration} min
-                          </span>
-                        ) : null}
-                      </small>
-                    </span>
-                    <span className="free-training__routine-action training-schedule__session-action training-schedule__primary-action">
-                      <span className="training-schedule__start-icon" aria-hidden="true">
+                    action={
+                      <span className="free-training__routine-action" aria-hidden="true">
                         {preparing ? (
                           <RotateCcw className="h-4 w-4 motion-safe:animate-spin" />
-                        ) : (
-                          <Play className="h-3.5 w-3.5 fill-current" />
-                        )}
+                        ) : "Empezar"}
                       </span>
-                      {preparing ? "Preparando…" : "Empezar"}
-                    </span>
-                  </button>
+                    }
+                  />
                 );
               })}
             </div>
-            {(scheduledPlan || completedPlan) && (
-              <button type="button" onClick={onOpenPlans} className="free-training__save-note underline">
-                Ver planificaciones
-              </button>
-            )}
-            <p className="free-training__save-note">
-              Tus series, pesos y marcas se guardarán al terminar la sesión.
-            </p>
-
-            <button
-              type="button"
-              onClick={onCreateQuickPlan}
-              className="free-training__plan-link"
-            >
-              <span className="free-training__plan-copy">
-                <strong>Organiza tus entrenamientos</strong>
-                <small>Opcional</small>
-              </span>
-              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-            </button>
+            <div className="free-training__plan-actions" role="group" aria-label="Planificación">
+              <Button type="button" onClick={onCreateQuickPlan} data-quick-plan-trigger>
+                Organizar mi semana
+              </Button>
+              {(scheduledPlan || completedPlan) && (
+                <Button type="button" variant="outline" onClick={onOpenPlans}>
+                  Ver planificaciones
+                </Button>
+              )}
+            </div>
           </div>
         </section>
       );

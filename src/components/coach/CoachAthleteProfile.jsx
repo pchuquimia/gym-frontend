@@ -84,11 +84,11 @@ export function CoachAthleteHeader({
     : "Alumno vinculado";
   return (
     <div className="athlete-profile-header">
-      <header className="athlete-profile-header__nav">
+      <header className="athlete-profile-header__nav app-detail-header">
         <button type="button" onClick={onBack} aria-label="Volver a alumnos">
           <ArrowLeft size={22} />
         </button>
-        <h1>{title}</h1>
+        <h1 className="app-detail-title">{title}</h1>
         <details className="overflow-menu relative">
           <summary
             aria-label="Opciones del alumno"
@@ -235,6 +235,7 @@ export function CoachAthleteSummary({
     scheduled: "Programado",
     paused: "Pausado",
     completed: "Finalizado",
+    expired: "Vencido sin iniciar",
     cancelled: "Archivado",
   };
   return (

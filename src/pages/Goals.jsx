@@ -246,9 +246,9 @@ export default function Goals() {
     <main className="min-h-screen bg-[color:var(--bg)] text-[color:var(--text)]">
       <div className="mx-auto max-w-3xl px-3 sm:px-4 py-6 space-y-5">
         {/* Header (como screenshot) */}
-        <div className="flex items-start justify-between gap-4">
+        <div className="app-page-header flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+            <h1 className="app-page-title">
               Objetivos
             </h1>
             <p className="mt-1 text-sm text-[color:var(--text-muted)]">

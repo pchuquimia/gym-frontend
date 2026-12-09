@@ -107,8 +107,8 @@ function PremiumAuthLayout({
               </button>
             ) : null}
 
-            <header className={isRegister ? "mb-5 lg:mb-8" : "mb-8"}>
-              <h1 className="font-display text-[22px] font-medium tracking-tight text-[color:var(--auth-text)] lg:text-2xl">
+            <header className="app-page-header">
+              <h1 className="app-page-title text-[color:var(--auth-text)]">
                 {title}
               </h1>
               {subtitle ? (

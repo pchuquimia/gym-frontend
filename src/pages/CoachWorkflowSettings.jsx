@@ -808,7 +808,7 @@ export default function CoachWorkflowSettings({ onBack, onNavigate }) {
   if (!settings) {
     return (
       <section className="settings-shell mx-auto max-w-[760px] space-y-3 p-4">
-        <h1 className="text-lg font-semibold">Evaluaciones y seguimiento</h1>
+        <h1 className="app-page-title">Evaluaciones y seguimiento</h1>
         <p role="alert" className="text-sm text-[color:var(--text-muted)]">
           {loadError || "No se pudo cargar la configuración."}
         </p>
@@ -846,7 +846,7 @@ export default function CoachWorkflowSettings({ onBack, onNavigate }) {
   return (
     <>
       <main className="settings-shell profile-reference-shell mx-auto w-full max-w-[760px] pb-28 text-[color:var(--text)] sm:pb-10">
-        <header className="sticky top-0 z-30 -mx-3 flex min-h-16 items-center gap-3 border-b border-[color:var(--detail-row-divider)] bg-[color:var(--bg)]/95 px-3 backdrop-blur sm:-mx-4 sm:px-4 lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
+        <header className="app-detail-header sticky top-0 z-30 -mx-3 flex min-h-16 items-center gap-3 border-b border-[color:var(--detail-row-divider)] bg-[color:var(--bg)]/95 px-3 backdrop-blur sm:-mx-4 sm:px-4 lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
           <button
             type="button"
             onClick={() => (onBack ? onBack() : onNavigate?.("perfil"))}
@@ -856,7 +856,7 @@ export default function CoachWorkflowSettings({ onBack, onNavigate }) {
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[17px] font-semibold lg:text-[28px] lg:tracking-[-0.04em]">
+            <h1 className="app-detail-title">
               Evaluaciones y seguimiento
             </h1>
             <p className="hidden text-xs text-[color:var(--text-muted)] lg:mt-1 lg:block">

@@ -88,7 +88,7 @@ function WeightTracking({ coachAthlete = null, onBack, onNavigate }) {
       {
         id: "Peso",
         data: entries.map((entry) => ({
-          x: entry.dateKey,
+          x: new Date(`${entry.dateKey}T00:00:00Z`),
           y: entry.weightKg,
         })),
       },
@@ -96,12 +96,17 @@ function WeightTracking({ coachAthlete = null, onBack, onNavigate }) {
     [entries],
   );
   const tickValues = useMemo(() => {
-    if (entries.length <= 6) return entries.map((entry) => entry.dateKey);
-    const step = Math.ceil(entries.length / 6);
-    return entries
-      .filter((_, index) => index % step === 0 || index === entries.length - 1)
-      .map((entry) => entry.dateKey);
-  }, [entries]);
+    const points = chartData[0].data;
+    if (points.length < 2) return [];
+    const first = points[0].x.getTime();
+    const last = points[points.length - 1].x.getTime();
+    const dayMs = 86_400_000;
+    const days = (last - first) / dayMs;
+    const intervals = Math.min(3, days);
+    return Array.from({ length: intervals + 1 }, (_, index) =>
+      new Date(first + Math.round((index * days) / intervals) * dayMs),
+    );
+  }, [chartData]);
 
   const handleSave = async (weightKg, note) => {
     await api.saveWeighIn({
@@ -176,43 +181,41 @@ function WeightTracking({ coachAthlete = null, onBack, onNavigate }) {
       </section>
 
       <section className="grid grid-cols-3 gap-2 sm:gap-3">
-        <article className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-3 sm:p-4">
+        <article className="min-w-0 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-2 sm:p-4">
           <p className="text-[9px] font-semibold text-[color:var(--text-muted)]">
             Actual
           </p>
-          <p className="mt-2 text-2xl font-semibold leading-none sm:text-3xl">
+          <p className="mt-2 break-words text-lg font-semibold tabular-nums leading-none min-[360px]:text-xl min-[400px]:text-2xl sm:text-3xl">
             {summary.latest ? summary.latest.weightKg : "--"}
-            <span className="ml-1 text-xs text-[color:var(--text-muted)]">
+            <span className="mt-1 block text-xs text-[color:var(--text-muted)] sm:ml-1 sm:inline-block">
               kg
             </span>
           </p>
         </article>
-        <article className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-3 sm:p-4">
-          <p className="text-[9px] font-semibold text-[color:var(--text-muted)]">
+        <article className="min-w-0 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-2 sm:p-4">
+          <p className="flex items-center gap-1 text-[9px] font-semibold text-[color:var(--text-muted)]">
             Cambio
-          </p>
-          <div className="mt-2 flex items-center gap-1.5">
             {summary.changeKg != null ? (
-              <ChangeIcon className="h-4 w-4 text-[color:var(--text-muted)]" />
+              <ChangeIcon aria-hidden="true" className="h-3 w-3 shrink-0" />
             ) : null}
-            <p className="text-2xl font-semibold leading-none sm:text-3xl">
-              {summary.changeKg == null
-                ? "--"
-                : `${change > 0 ? "+" : ""}${change}`}
-              <span className="ml-1 text-xs text-[color:var(--text-muted)]">
-                kg
-              </span>
-            </p>
-          </div>
+          </p>
+          <p className="mt-2 break-words text-lg font-semibold tabular-nums leading-none min-[360px]:text-xl min-[400px]:text-2xl sm:text-3xl">
+            {summary.changeKg == null
+              ? "--"
+              : `${change > 0 ? "+" : ""}${change}`}
+            <span className="mt-1 block text-xs text-[color:var(--text-muted)] sm:ml-1 sm:inline-block">
+              kg
+            </span>
+          </p>
         </article>
-        <article className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-3 sm:p-4">
+        <article className="min-w-0 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-2 sm:p-4">
           <p className="text-[9px] font-semibold text-[color:var(--text-muted)]">
             Racha
           </p>
-          <p className="mt-2 text-2xl font-semibold leading-none sm:text-3xl">
+          <p className="mt-2 break-words text-lg font-semibold tabular-nums leading-none min-[360px]:text-xl min-[400px]:text-2xl sm:text-3xl">
             {summary.streak || 0}
-            <span className="ml-1 text-xs text-[color:var(--text-muted)]">
-              dias
+            <span className="mt-1 block text-xs text-[color:var(--text-muted)] sm:ml-1 sm:inline-block">
+              {summary.streak === 1 ? "día" : "días"}
             </span>
           </p>
         </article>
@@ -268,18 +271,19 @@ function WeightTracking({ coachAthlete = null, onBack, onNavigate }) {
             <ResponsiveLine
               data={chartData}
               theme={nivoTheme(theme)}
-              margin={{ top: 18, right: 18, bottom: 44, left: 48 }}
-              xScale={{ type: "point" }}
+              margin={{ top: 18, right: 28, bottom: 44, left: 55 }}
+              xScale={{ type: "time", format: "native", precision: "day", useUTC: true }}
               yScale={{ type: "linear", min: "auto", max: "auto" }}
               axisBottom={{
                 tickValues,
                 tickPadding: 10,
-                format: (value) => formatDate(value),
+                format: (value) => formatDate(value.toISOString().slice(0, 10)),
               }}
               axisLeft={{
+                tickValues: 5,
                 tickPadding: 7,
                 legend: "kg",
-                legendOffset: -38,
+                legendOffset: -44,
                 legendPosition: "middle",
               }}
               colors={[theme === "dark" ? "#e6ddcf" : "#5b5143"]}
@@ -295,7 +299,7 @@ function WeightTracking({ coachAthlete = null, onBack, onNavigate }) {
                 <div className="border border-[color:var(--border)] bg-[color:var(--card)] px-3 py-2 text-xs shadow-lg">
                   <p className="font-semibold">{point.data.yFormatted} kg</p>
                   <p className="text-[color:var(--text-muted)]">
-                    {formatDate(point.data.x, { year: "numeric" })}
+                    {formatDate(point.data.x.toISOString().slice(0, 10), { year: "numeric" })}
                   </p>
                 </div>
               )}

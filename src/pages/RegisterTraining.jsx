@@ -7296,13 +7296,17 @@ export default function RegisterTraining({
         </Modal>
       )}
       <div
-        className={`relative mx-auto w-full max-w-full min-w-0 overflow-x-clip md:max-w-5xl md:px-4 lg:max-w-7xl 2xl:max-w-[1500px] space-y-4 ${
+        className={`relative mx-auto w-full max-w-full min-w-0 overflow-x-clip space-y-4 ${
+          !setupStarted && !isEditing
+            ? "md:max-w-5xl xl:max-w-6xl 2xl:max-w-[1280px]"
+            : "md:max-w-5xl md:px-4 lg:max-w-7xl 2xl:max-w-[1500px]"
+        } ${
           showMobileTrainingBar
             ? sessionComplete
               ? "pt-[7.75rem] md:pt-4"
               : "pt-[3.75rem] md:pt-4"
             : !setupStarted && !isEditing
-              ? "pt-0 md:pt-4"
+              ? "pt-0"
               : "pt-4"
         } ${!setupStarted && !isEditing ? "pb-0" : "pb-28"}`}
       >
@@ -7515,14 +7519,8 @@ export default function RegisterTraining({
           <TrainingSessionOptions {...trainingOptions} presentation="sheet" />
         ) : null}
 
-        <div
-          className={`hidden items-center justify-between md:flex ${
-            !setupStarted && !isEditing
-              ? "md:mx-auto md:w-full md:max-w-4xl"
-              : ""
-          }`}
-        >
-          <h1 className="training-page-desktop-title">
+        <div className="app-page-header hidden items-start justify-between md:flex">
+          <h1 className="app-page-title min-w-0">
             {isHistoryReadOnly
               ? "Entrenamiento registrado"
               : "Registrar entrenamiento"}
@@ -7677,6 +7675,14 @@ export default function RegisterTraining({
                     onAdvance={handleAdvancePlanCycle}
                     advancing={advancingPlanCycle}
                     preparingRoutineId={pendingPlanRoutineId}
+                    getRoutinePreview={(routine) => {
+                      const firstExercise = routine.exercises?.[0];
+                      if (!firstExercise) return undefined;
+                      return getExerciseImageUrl(
+                        findExerciseMeta(libraryExercises, firstExercise) || firstExercise,
+                        { width: 240, height: 240 },
+                      );
+                    }}
                     weightKg={profile?.weight}
                     restTimingEnabled={autoFlowEnabled}
                     restDurationSeconds={autoRestDurationSeconds}

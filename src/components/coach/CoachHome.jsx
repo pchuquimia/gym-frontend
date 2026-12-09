@@ -101,10 +101,10 @@ export default function CoachHome({
   };
   return (
     <main className="coach-home">
-      <header className="coach-home__header">
+      <header className="coach-home__header app-page-header">
         <div>
           <span>RIRFIT · COACH</span>
-          <h1>Mis alumnos</h1>
+          <h1 className="app-page-title">Mis alumnos</h1>
         </div>
         <div className="coach-home__header-actions">
           <button

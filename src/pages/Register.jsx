@@ -208,9 +208,9 @@ export default function Register({ onNavigate = () => {} }) {
         <div className="space-y-4 text-center" role="status" aria-live="polite">
           <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
           <div>
-            <h1 className="text-xl font-black text-[color:var(--auth-text)]">
+            <h2 className="text-xl font-black text-[color:var(--auth-text)]">
               Cuenta creada
-            </h1>
+            </h2>
             <p className="mt-2 text-sm leading-6 text-[color:var(--auth-muted)]">
               Enviamos un enlace a {verificationEmail}. Estará disponible
               durante 24 horas.

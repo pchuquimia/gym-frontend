@@ -93,7 +93,7 @@ export default function CoachInvitation({ token, onNavigate = () => {} }) {
           <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-black text-white">
             <Dumbbell className="h-6 w-6" />
           </span>
-          <h1 className="mt-6 text-3xl font-bold tracking-[-0.045em]">
+          <h1 className="app-page-title">
             Invitación no disponible
           </h1>
           <p className="mt-3 text-sm leading-6 text-black/55">{error}</p>
@@ -130,7 +130,7 @@ export default function CoachInvitation({ token, onNavigate = () => {} }) {
               <Check className="h-4 w-4" strokeWidth={3} />
             </span>
           </div>
-          <h1 className="mt-7 text-[34px] font-bold leading-[1.02] tracking-[-0.055em]">
+          <h1 className="app-page-title">
             {coachName} te invita a entrenar
           </h1>
           <p className="mx-auto mt-4 max-w-sm text-[15px] leading-6 text-black/58">

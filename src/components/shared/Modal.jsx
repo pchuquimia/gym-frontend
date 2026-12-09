@@ -12,6 +12,7 @@ function Modal({
   size = "default",
   mobilePage = false,
   hideHeader = false,
+  header,
   headerAction,
   dialogClassName = "",
   overlayClassName = "",
@@ -19,6 +20,8 @@ function Modal({
   footerClassName = "",
   portal = false,
   initialFocus,
+  returnFocus,
+  ariaHidden,
 }) {
   const sizeClasses = {
     small: "max-w-xl",
@@ -31,6 +34,8 @@ function Modal({
       title={title || subtitle || "Ventana de diálogo"}
       onClose={onClose}
       initialFocus={initialFocus}
+      returnFocus={returnFocus}
+      ariaHidden={ariaHidden}
       overlayClassName={`fixed inset-0 z-[80] grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-end p-0 sm:place-items-center sm:p-4 ${
         mobilePage
           ? "bg-[color:var(--bg)] sm:bg-[color:var(--overlay)] sm:backdrop-blur-[3px]"
@@ -44,7 +49,7 @@ function Modal({
             : "max-h-[96dvh] rounded-t-modal border border-[color:var(--border)] shadow-overlay"
         } ${dialogClassName}`}
       >
-        {!hideHeader ? (
+        {header ?? (!hideHeader ? (
           <div
             className={`modal-page-header shrink-0 gap-3 border-b border-[color:var(--border)] px-4 ${title || subtitle ? "py-3" : "py-2"} ${
               mobilePage
@@ -100,7 +105,7 @@ function Modal({
               </div>
             ) : null}
           </div>
-        ) : null}
+        ) : null)}
         <div
           className={`min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 ${mobilePage ? "bg-[color:var(--bg)]" : ""} ${contentClassName}`}
         >

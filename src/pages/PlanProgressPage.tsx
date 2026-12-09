@@ -17,7 +17,7 @@ export default function PlanProgressPage({ dataOwnerId = "", onNavigate, onBack 
   if (!planId) {
     return (
       <section className="mx-auto max-w-xl px-5 py-10 text-[color:var(--text)]">
-        <h1 className="text-2xl font-semibold">Selecciona una planificación</h1>
+        <h1 className="app-page-title">Selecciona una planificación</h1>
         <p className="mt-3 text-sm text-[color:var(--text-muted)]">
           Abre el progreso desde la tarjeta de tu plan en Inicio.
         </p>

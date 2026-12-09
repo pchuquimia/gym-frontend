@@ -245,7 +245,7 @@ const PUBLIC_PATHS = {
   eliminar_cuenta: "/eliminar-cuenta",
 };
 const PUBLIC_PAGES = new Set(Object.keys(PUBLIC_PATHS));
-const ROUTE_PATHS = { ...AUTH_PATHS, ...PUBLIC_PATHS };
+const ROUTE_PATHS = { ...AUTH_PATHS, ...PUBLIC_PATHS, pesajes: "/pesajes" };
 const ROUTED_PAGES = new Set([...Object.keys(ROUTE_PATHS), "invitation"]);
 
 const pageFromPath = () => {

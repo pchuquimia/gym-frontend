@@ -2,7 +2,7 @@
   min-height: 100vh;
   background: #f7f8f3;
   color: #171916;
-  font-family: "Inter", "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--app-font-family);
 }
 
 .legal-header {

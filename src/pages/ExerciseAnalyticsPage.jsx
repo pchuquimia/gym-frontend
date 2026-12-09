@@ -429,7 +429,7 @@ export default function ExerciseAnalyticsPage({
         variant="detail"
         onBack={handleReturn}
       />
-      <header className="exercise-analytics-page__header hidden items-center justify-between gap-6 md:flex">
+      <header className="exercise-analytics-page__header app-detail-header hidden items-center justify-between gap-6 md:flex">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -439,7 +439,7 @@ export default function ExerciseAnalyticsPage({
           >
             <ArrowLeft className="h-5 w-5" strokeWidth={2.1} />
           </button>
-          <h1 className="text-[30px] font-semibold leading-none tracking-[-0.04em]">
+          <h1 className="app-detail-title">
             Analítica por ejercicio
           </h1>
         </div>

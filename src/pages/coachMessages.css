@@ -38,7 +38,7 @@
   background: var(--chat-panel);
   color: var(--chat-ink);
   box-shadow: 0 10px 45px rgb(27 44 32 / 4%);
-  font-family: Inter, sans-serif;
+  font-family: var(--app-font-family);
 }
 .dark .messenger {
   --chat-green: #58c7a4;

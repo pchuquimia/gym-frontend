@@ -350,9 +350,9 @@ export default function LegalPage({ kind }) {
       </header>
 
       <main className="legal-main">
-        <div className="legal-hero">
+        <div className="legal-hero app-page-header">
           <p className="legal-eyebrow">{page.eyebrow}</p>
-          <h1>{page.title}</h1>
+          <h1 className="app-page-title">{page.title}</h1>
           <p className="legal-intro">{page.intro}</p>
           <p className="legal-updated">Última actualización: {LAST_UPDATED}</p>
         </div>

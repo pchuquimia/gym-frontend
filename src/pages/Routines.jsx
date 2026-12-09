@@ -62,6 +62,7 @@ import { getExerciseImageUrl } from "../utils/cloudinary";
 import { scoreExerciseSearch } from "../utils/exerciseSearch";
 import { buildRoutineExerciseOptionMap } from "../utils/routineExerciseOptions";
 import {
+  getCurrentPlanWeek,
   getFixedSlotDate,
   getPlanExtensionPreview,
   getTrainingPlanDayDate as getPlanDayDate,
@@ -88,8 +89,11 @@ import RoutineThumbnail from "../components/training/RoutineThumbnail";
 import {
   TrainingWorkspaceHeader,
   TrainingWorkspaceSection,
+  TrainingWorkspaceCreateButton,
   TrainingPlanOverview,
   RoutineLibraryGroups,
+  PlanDetailHero,
+  PlanDetailDayLabel,
 } from "../components/training/TrainingWorkspace";
 import CoachPlanTemplates from "../components/coach/CoachPlanTemplates";
 import ExerciseThumbnail from "../components/analytics/ExerciseThumbnail";
@@ -98,10 +102,10 @@ import DetailModal from "../components/library/DetailModal";
 import OperationLoader from "../components/system/OperationLoader";
 import MobilePageHeader from "../components/layout/MobilePageHeader";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
-import planningOverviewImage from "../assets/planning-overview.webp";
 import { optionMatches, toArray } from "../constants/exerciseTaxonomy";
-import { QUICK_PLAN_INTENT_KEY, QUICK_PLAN_RETURN_KEY } from "../utils/quickPlan";
+import { getLocalPlanDate, QUICK_PLAN_INTENT_KEY, QUICK_PLAN_RETURN_KEY } from "../utils/quickPlan";
 import { buildExerciseFamilies } from "../utils/exerciseDiscovery";
+import { estimateRoutineListMinutes } from "../utils/sessionDurationEstimate";
 import {
   fetchCachedPlanTemplates,
   fetchCachedTrainingPlans,
@@ -263,6 +267,7 @@ const PLAN_STATUS_LABELS = {
   draft: "Borrador",
   paused: "Pausada",
   completed: "Completada",
+  expired: "Vencida sin iniciar",
   cancelled: "Archivada",
 };
 
@@ -287,7 +292,7 @@ function CoachAssignedPlans({ plans, onOpen, createMenu }) {
       ["active", "scheduled"].includes(plan.status),
     ),
     draft: plans.filter((plan) => ["draft", "paused"].includes(plan.status)),
-    completed: plans.filter((plan) => plan.status === "completed"),
+    completed: plans.filter((plan) => ["completed", "expired"].includes(plan.status)),
   };
   const normalizedQuery = query.trim().toLocaleLowerCase("es");
   const visible = (groups[filter] || []).filter((plan) =>
@@ -491,17 +496,7 @@ export const getAssignableRoutines = (routines = [], plan = null) => {
   return Array.from(groups.values());
 };
 const TRAINING_PLAN_ROUTINE_INTENT_KEY = "training_plan_routine_intent";
-const getPlanWeekIndex = (plan, now = new Date()) => {
-  if (!plan?.startDate) return 0;
-  const start = new Date(plan.startDate);
-  start.setUTCHours(0, 0, 0, 0);
-  const today = new Date(now);
-  today.setUTCHours(0, 0, 0, 0);
-  return Math.min(
-    Math.max(0, Number(plan.durationWeeks || 1) - 1),
-    Math.max(0, Math.floor((today - start) / (7 * 86400000))),
-  );
-};
+const getPlanWeekIndex = (plan, now = new Date()) => getCurrentPlanWeek(plan, getLocalPlanDate(now));
 const toPlanIsoDate = (date) => date.toISOString().slice(0, 10);
 const formatPlanDayDate = (date) =>
   date.toLocaleDateString("es-BO", {
@@ -4094,7 +4089,7 @@ function RoutineToolbar({
             inputMode="search"
             placeholder="Buscar rutina..."
             aria-label="Buscar rutina"
-            className="theme-accent-focus h-11 w-full rounded-none border border-[color:var(--border)] bg-[color:var(--card)] pl-10 pr-3 text-sm font-semibold text-[color:var(--text)] outline-none placeholder:text-[color:var(--text-muted)] dark:focus:border-[#e2ff00]"
+            className="theme-accent-focus h-11 w-full rounded-none border border-[color:var(--border)] bg-[color:var(--card)] pl-10 pr-3 text-base font-normal text-[color:var(--text)] outline-none placeholder:text-[color:var(--text-muted)] dark:focus:border-[#e2ff00]"
           />
         </div>
       ) : null}
@@ -4364,7 +4359,7 @@ export function TrainingPlanSchedule({
   const planId = getEntityId(plan);
   const [editingSchedulePlanId, setEditingSchedulePlanId] = useState("");
   const editingSchedule = editingSchedulePlanId === planId;
-  const todayIso = new Date().toLocaleDateString("en-CA");
+  const todayIso = getLocalPlanDate();
   const selectedWeek = getPlanWeekIndex(plan);
   const currentCycleIndex = Math.min(
     schedule.length - 1,
@@ -4474,7 +4469,7 @@ export function TrainingPlanSchedule({
         </div>
       ) : null}
 
-      <div className="plan-schedule__list mt-4 divide-y divide-[color:var(--border)] border-y border-[color:var(--border)]">
+      <div className="plan-detail-calendar plan-schedule__list mt-4 divide-y divide-[color:var(--border)] border-y border-[color:var(--border)]">
         {schedule.map((day, index) => {
           const date = sequential
             ? null
@@ -4554,20 +4549,11 @@ export function TrainingPlanSchedule({
               {isCurrent ? (
                 <span className="absolute inset-y-0 left-0 w-1 bg-[color:var(--accent)]" />
               ) : null}
-              <div className="w-12 shrink-0 border-r border-[color:var(--border)] pr-3 text-center sm:w-16">
-                <p
-                  className={`text-xs font-medium uppercase ${isCurrent ? "text-[color:var(--accent-strong)]" : ""}`}
-                >
-                  {sequential
-                    ? `Día ${index + 1}`
-                    : PLAN_DAY_NAMES[index].slice(0, 3)}
-                </p>
-                {date ? (
-                  <p className="mt-1 text-[10px] font-bold text-[color:var(--text-muted)]">
-                    {formatPlanDayDate(date)}
-                  </p>
-                ) : null}
-              </div>
+              <PlanDetailDayLabel
+                label={sequential ? `Día ${index + 1}` : PLAN_DAY_NAMES[index].slice(0, 3)}
+                date={date && formatPlanDayDate(date)}
+                current={isCurrent}
+              />
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-2">
                   <div className="min-w-0 flex-1">
@@ -5407,7 +5393,8 @@ function Routines({
       draft: 2,
       paused: 3,
       completed: 4,
-      cancelled: 5,
+      expired: 5,
+      cancelled: 6,
     };
     return [...visibleTrainingPlans].sort(
       (a, b) =>
@@ -5416,7 +5403,7 @@ function Routines({
     );
   }, [visibleTrainingPlans]);
   const isHistoricalTrainingPlan = (plan) =>
-    ["completed", "cancelled"].includes(plan.status) ||
+    ["completed", "expired", "cancelled"].includes(plan.status) ||
     (Boolean(plan.coachId) && plan.status !== "active");
   const secondaryTrainingPlans = orderedTrainingPlans.filter(
     (plan) =>
@@ -5789,19 +5776,6 @@ function Routines({
             });
           }
         });
-        const configuredMinutes = Number(
-          routine.estimatedDuration ??
-            routine.durationMinutes ??
-            routine.duration ??
-            0,
-        );
-        const estimatedMinutes =
-          configuredMinutes > 0
-            ? configuredMinutes
-            : totalSets > 0
-              ? Math.max(20, Math.round((totalSets * 2.5) / 5) * 5)
-              : 20;
-
         return {
           ...routine,
           assignment:
@@ -5820,7 +5794,7 @@ function Routines({
           muscles: Array.from(muscles),
           preview,
           hiddenPreviewCount: Math.max(0, exercises.length - preview.length),
-          estimatedMinutes,
+          estimatedMinutes: estimateRoutineListMinutes(routine, totalSets),
         };
       })
       .sort(
@@ -6619,25 +6593,28 @@ function Routines({
     <div
       className={`routines-shell w-full max-w-none ${activePlan ? "routines-shell--plan-detail" : !isCoach ? "routines-shell--library" : ""} ${planListFromTraining ? "routines-shell--plan-list" : ""}`}
     >
-      <section className="space-y-5">
+      <section
+        className={
+          !activePlan && !isCoach && !planListFromTraining
+            ? "space-y-4"
+            : "space-y-5"
+        }
+      >
         {!activePlan && planListFromTraining && (
-          <MobilePageHeader
-            title="Tus planificaciones"
-            variant="detail"
-            mobileOnly={false}
-            className="training-plan-list-header"
-            onBack={() => onNavigate?.("registrar")}
-            actions={!isManagedClient && workspaceReady && visibleTrainingPlans.length > 0 ? (
-              <Button
-                size="touchIcon"
-                className="rounded-full"
-                aria-label="Nuevo plan"
-                onClick={openNewPlan}
-              >
-                <Plus className="h-5 w-5" aria-hidden="true" />
-              </Button>
-            ) : null}
-          />
+          <>
+            <MobilePageHeader
+              title="Tus planificaciones"
+              variant="detail"
+              mobileOnly={false}
+              className="training-plan-list-header"
+              onBack={() => onNavigate?.("registrar")}
+            />
+            {!isManagedClient && workspaceReady && visibleTrainingPlans.length > 0 && (
+              <div className="training-workspace__create-row">
+                <TrainingWorkspaceCreateButton view="plans" onClick={openNewPlan} />
+              </div>
+            )}
+          </>
         )}
         {!activePlan && !isCoach && !planListFromTraining && (
           <TrainingWorkspaceHeader
@@ -6646,9 +6623,8 @@ function Routines({
         )}
         {!activePlan && isCoach ? (
           <MobilePageHeader
-            title={isCoach ? "Planes" : "Rutinas"}
+            title="Planes"
             variant="main"
-            className="routines-page-header"
             onBack={() => setActivePlan(null)}
             actions={
               <>
@@ -6719,13 +6695,13 @@ function Routines({
           className={
             activePlan || !isCoach
               ? "hidden"
-              : "hidden items-start justify-between gap-2 md:flex md:items-center md:gap-3"
+              : "app-page-header hidden items-start justify-between gap-2 md:flex md:items-center md:gap-3"
           }
         >
           <div className="min-w-0">
             {!activePlan && (
               <>
-                <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em]">
+                <h1 className="app-page-title">
                   Rutinas y planificación
                 </h1>
                 <p className="mt-1.5 text-[0.8125rem] text-[color:var(--text-muted)]">
@@ -6875,10 +6851,18 @@ function Routines({
               >
                 <span className="truncate">{item.label}</span>
                 {!isCoach && item.id === "plans" && draftPlanCount ? (
-                  <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">
-                    {draftPlanCount}{" "}
-                    {draftPlanCount === 1 ? "borrador" : "borradores"}
-                  </span>
+                  <>
+                    <span
+                      className="routines-workspace-tabs__count"
+                      aria-hidden="true"
+                    >
+                      {draftPlanCount > 99 ? "99+" : draftPlanCount}
+                    </span>
+                    <span className="sr-only">
+                      {" "}{draftPlanCount}{" "}
+                      {draftPlanCount === 1 ? "borrador" : "borradores"}
+                    </span>
+                  </>
                 ) : null}
               </button>
             ))}
@@ -6889,7 +6873,7 @@ function Routines({
           <TrainingWorkspaceSection
             view={workspaceView}
             hasActivePlan={Boolean(currentActivePlan)}
-            canCreate={!isManagedClient}
+            canCreate={!isManagedClient && (workspaceView !== "plans" || !workspaceReady || visibleTrainingPlans.length > 0)}
             onCreate={() =>
               workspaceView === "plans" ? openNewPlan() : openCreate()
             }
@@ -7034,7 +7018,7 @@ function Routines({
           )}
           {secondaryTrainingPlans.length ? (
             <div>
-              <div className="mb-2 flex items-center justify-between gap-3 px-1">
+              <div className="mb-2 flex items-center justify-between gap-3">
                 <h2 className="text-xl font-semibold">
                   {currentActivePlan
                     ? "Otras planificaciones"
@@ -7125,7 +7109,7 @@ function Routines({
                   </summary>
                   <div className="overflow-menu-panel absolute right-0 top-12 z-50 w-52 max-w-[calc(100vw-2rem)]">
                     {canManageActivePlan &&
-                    !["completed", "cancelled"].includes(activePlan.status) ? (
+                    !["completed", "expired", "cancelled"].includes(activePlan.status) ? (
                       <button
                         type="button"
                         onClick={(event) => {
@@ -7220,27 +7204,12 @@ function Routines({
               ) : null
             }
           />
-          <div className="plan-detail-hero relative h-44 overflow-hidden rounded-2xl bg-[#17130f] text-white sm:h-56">
-            <img
-              src={planningOverviewImage}
-              alt=""
-              className="absolute inset-0 h-full w-full object-cover object-center"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/35" />
-            <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 px-4 pb-5 pt-8 sm:px-6">
-              <p className="min-w-0 break-words text-sm text-white/90">
-                {activePlan.goal || "Objetivo general"} ·{" "}
-                {activePlan.durationWeeks}{" "}
-                {Number(activePlan.durationWeeks) === 1 ? "semana" : "semanas"}
-              </p>
-              <Badge
-                variant={activePlan.status}
-                className="!min-h-8 !rounded-full !border-white/20 !bg-white/90 !px-3 !text-[#171817]"
-              >
-                {PLAN_STATUS_LABELS[activePlan.status] || "Planificación"}
-              </Badge>
-            </div>
-          </div>
+          <PlanDetailHero
+            goal={activePlan.goal}
+            durationWeeks={activePlan.durationWeeks}
+            status={activePlan.status}
+            statusLabel={PLAN_STATUS_LABELS[activePlan.status] || "Planificación"}
+          />
           <div className="plan-detail-content">
             {activePlan.coachId && !isManagedClient ? (
               <p className="plan-detail-read-only text-sm text-[color:var(--text-muted)]">
@@ -7346,7 +7315,8 @@ function Routines({
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
                 placeholder="Buscar rutina"
-                className="theme-accent-focus h-14 w-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] pl-12 pr-4 text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--text-muted)]"
+                aria-label="Buscar rutina"
+                className="theme-accent-focus h-14 w-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] pl-12 pr-4 text-base text-[color:var(--text)] outline-none placeholder:text-[color:var(--text-muted)]"
               />
             </label>
             <button
@@ -7454,7 +7424,7 @@ function Routines({
         <section className="routine-library-list mt-4 space-y-7 sm:mt-5">
           {isCoach ? (
             <section>
-              <div className="mb-3 flex items-center justify-between gap-3 px-1">
+              <div className="mb-3 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-2xl font-semibold tracking-[-0.035em] text-[color:var(--text)]">
                     Biblioteca de rutinas
@@ -7507,21 +7477,21 @@ function Routines({
                   ? "Prueba con otro filtro, búsqueda o sede."
                   : isManagedClient
                     ? "Consulta con tu coach para ajustar la planificación."
-                    : "Puedes crear una nueva desde aquí."}
+                    : "Las rutinas que crees para este gimnasio aparecerán aquí."}
               </p>
-              {hasActiveRoutineFilters || !isManagedClient ? (
+              {hasActiveRoutineFilters ? (
                 <Button
                   className="mt-4"
                   onClick={() => {
-                    if (hasActiveRoutineFilters) {
-                      setSearchTerm("");
-                      setActiveBranch("all");
-                    } else {
-                      openCreate();
-                    }
+                    setSearchTerm("");
+                    setActiveBranch("all");
                   }}
                 >
-                  {hasActiveRoutineFilters ? "Limpiar filtros" : "Nueva rutina"}
+                  Limpiar filtros
+                </Button>
+              ) : isCoach && !isManagedClient ? (
+                <Button className="mt-4" onClick={openCreate}>
+                  Nueva rutina
                 </Button>
               ) : null}
             </div>

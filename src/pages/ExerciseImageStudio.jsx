@@ -274,29 +274,16 @@ export default function ExerciseImageStudio({
   };
 
   return (
-    <main className="min-h-dvh font-[var(--mobile-ui-font)]">
+    <main className="mx-auto min-h-dvh w-full max-w-md pb-10 font-[var(--app-font-family)] md:max-w-5xl xl:max-w-6xl 2xl:max-w-[1280px]">
       <MobilePageHeader
         title="Imágenes de ejercicios"
         variant="detail"
+        mobileOnly={false}
         onBack={onBack}
-        className="sticky top-0 z-40 -mx-3 bg-[color:var(--bg)] sm:-mx-4"
+        className="sticky top-0 z-40 border-b border-[color:var(--detail-row-divider)] bg-[color:var(--bg)]"
       />
 
-      <div className="mx-auto w-full max-w-[1180px] pb-10 md:pt-2">
-        <header className="hidden items-end justify-between gap-6 border-b border-[color:var(--border)] pb-5 md:flex">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[color:var(--text-muted)]">
-              Administración
-            </p>
-            <h1 className="mt-1 text-[32px] font-semibold tracking-[-0.035em] text-[color:var(--text)]">
-              Imágenes de ejercicios
-            </h1>
-          </div>
-          <p className="max-w-[380px] text-right text-sm leading-relaxed text-[color:var(--text-muted)]">
-            Gestiona las imágenes de todo el catálogo por grupo muscular.
-          </p>
-        </header>
-
+      <div>
         <div
           className="mt-4 grid grid-cols-2 rounded-[1rem] bg-[color:var(--surface-subtle)] p-1 md:mt-5 md:w-[360px]"
           role="tablist"

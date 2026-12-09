@@ -5,7 +5,7 @@
   border-radius: 1.5rem;
   background: var(--card);
   color: var(--text);
-  font-family: "Inter", "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--app-font-family);
 }
 
 .free-training:focus-visible {
@@ -42,138 +42,62 @@
   position: relative;
   margin-top: -2rem;
   border-radius: 2rem 2rem 0 0;
-  background: var(--card);
-  padding: 2.25rem var(--free-training-gutter) 1rem;
+  background: var(--bg);
+  padding: 1.5rem var(--free-training-gutter) 1rem;
 }
 
 .free-training__list-heading {
-  margin-bottom: 1.5rem;
-  text-align: center;
+  margin-bottom: 0.875rem;
 }
 
-.free-training__list-heading p {
-  margin-top: 0.625rem;
-  color: var(--text-muted);
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-}
-
-.free-training__list {
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 0.875rem;
-}
-
-.free-training__routine {
-  display: flex;
-  min-height: 4.75rem;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  background: var(--card);
-  padding: 0.75rem;
-  text-align: left;
-}
-
-.free-training__routine + .free-training__routine {
-  border-top: 1px solid var(--border);
-}
-
-.free-training__routine:hover:not(:disabled),
-.free-training__plan-link:hover {
-  background: var(--surface-subtle);
-}
-
-.free-training__routine:focus-visible,
-.free-training__plan-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -3px;
-}
-
-.free-training__routine:disabled {
+.free-training .training-routine-row__open:disabled {
   cursor: wait;
   opacity: 0.6;
 }
 
-.free-training__routine-copy {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.free-training__routine-copy strong {
-  display: block;
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.025em;
-}
-
-.free-training__routine-copy small,
-.free-training__routine-copy small span {
-  display: flex;
-  align-items: center;
-}
-
-.free-training__routine-copy small {
-  flex-wrap: wrap;
-  gap: 0.225rem 0.65rem;
-  margin-top: 0.35rem;
-  color: var(--text-muted);
-  font-size: 0.8125rem;
-}
-
-.free-training__routine-copy small span {
-  gap: 0.3rem;
-}
-
-.free-training__routine-copy small svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-
-.free-training .free-training__routine-action {
+.free-training__routine-action {
   display: inline-flex;
-  height: 2.75rem;
+  min-height: 2.25rem;
+  min-width: 4.25rem;
   flex: none;
   align-items: center;
-  gap: 0.4rem;
-  padding-inline: 0.5rem 0.7rem;
-}
-
-.free-training__save-note {
-  margin: 0.875rem 0 1rem;
-  color: var(--text-muted);
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
-}
-
-.free-training__plan-link {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.875rem;
-  padding: 0.75rem;
-  text-align: left;
-}
-
-.free-training__plan-copy strong,
-.free-training__plan-copy small {
-  display: block;
-}
-
-.free-training__plan-copy strong {
-  font-size: 0.875rem;
+  justify-content: center;
+  border-radius: 0.625rem;
+  background: var(--surface-subtle);
+  padding-inline: 0.5rem;
+  color: var(--text);
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
-.free-training__plan-copy small {
-  margin-top: 0.25rem;
-  color: var(--text-muted);
+.free-training .training-routine-row__open:hover:not(:disabled) .free-training__routine-action {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.free-training__plan-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.5rem;
+  max-width: 26rem;
+  margin-top: 1rem;
+}
+
+.free-training__plan-actions > .ui-button {
+  min-width: 0;
+  min-height: 2.75rem;
+  height: auto;
+  padding: 0.5rem;
+  border-radius: 0.75rem;
+  box-shadow: none;
+  text-align: center;
   font-size: 0.8125rem;
+  line-height: 1.25;
+  scroll-margin-block: 0.75rem;
+}
+
+.free-training__plan-actions > .ui-button:only-child {
+  max-width: 13rem;
 }
 
 @media (max-width: 639px) {
@@ -186,6 +110,10 @@
 
   .free-training {
     border-radius: 0;
+  }
+
+  .free-training__plan-actions {
+    max-width: none;
   }
 
   .free-training__hero {

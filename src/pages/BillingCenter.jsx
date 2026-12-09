@@ -113,12 +113,12 @@ export default function BillingCenter({ onBack = null }) {
 
   return (
     <main className="mx-auto w-full max-w-5xl space-y-6 pb-24 text-[color:var(--text)]">
-      <header className="flex items-end justify-between gap-3 border-b border-[color:var(--border)] pb-5">
+      <header className="app-page-header flex items-end justify-between gap-3 border-b border-[color:var(--border)] pb-5">
         <div className="min-w-0">
           <p className="text-[10px] font-black uppercase text-[#181918] dark:text-[#e2ff00]">
             Cuenta y suscripcion
           </p>
-          <h1 className="mt-1 text-[30px] font-black uppercase leading-none sm:text-[36px]">
+          <h1 className="app-page-title">
             Planes y Premium
           </h1>
           <p className="mt-2 max-w-2xl text-[13px] font-semibold leading-5 text-[color:var(--text-muted)]">

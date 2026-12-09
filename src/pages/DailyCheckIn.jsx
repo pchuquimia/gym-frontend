@@ -275,6 +275,7 @@ export default function DailyCheckIn({ onNavigate, onBack }) {
       <main className="daily-checkin-page text-[color:var(--text)]">
         <MobilePageHeader
           title="Check-in diario"
+          mobileOnly={false}
           variant="detail"
           onBack={handleBack}
           className="daily-checkin__mobile-header"
@@ -296,6 +297,7 @@ export default function DailyCheckIn({ onNavigate, onBack }) {
     <main className="daily-checkin-page text-[color:var(--text)]">
       <MobilePageHeader
         title="Check-in diario"
+        mobileOnly={false}
         variant="detail"
         onBack={handleBack}
         className="daily-checkin__mobile-header"
@@ -308,7 +310,7 @@ export default function DailyCheckIn({ onNavigate, onBack }) {
           <span>
             <Sparkles aria-hidden="true" /> Check-in diario · 1 min
           </span>
-          <h1>¿Cómo te sientes hoy?</h1>
+          <h2>¿Cómo te sientes hoy?</h2>
           <p>{formatToday()}</p>
         </div>
       </section>

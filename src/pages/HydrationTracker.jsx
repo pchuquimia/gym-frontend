@@ -234,6 +234,18 @@ export default function HydrationTracker({
     return () => controls.stop();
   }, [hydrationQuery.isLoading, reduceMotion, selectedAmount]);
 
+  const revealFocusedAmount = (event) => {
+    const button = event.currentTarget;
+    const rail = amountRailRef.current;
+    if (!rail || !button.matches(":focus-visible")) return;
+
+    amountScrollAnimationRef.current?.stop();
+    const railBounds = rail.getBoundingClientRect();
+    const buttonBounds = button.getBoundingClientRect();
+    rail.scrollLeft +=
+      buttonBounds.left - railBounds.left + (buttonBounds.width - railBounds.width) / 2;
+  };
+
   const refreshHydration = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["hydration"] }),
@@ -426,6 +438,7 @@ export default function HydrationTracker({
                     else amountButtonRefs.current.delete(amount);
                   }}
                   type="button"
+                  onFocus={revealFocusedAmount}
                   onClick={() => setSelectedAmount(amount)}
                   className={selectedAmount === amount ? "is-selected" : ""}
                   aria-pressed={selectedAmount === amount}

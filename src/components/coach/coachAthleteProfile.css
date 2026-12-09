@@ -20,10 +20,6 @@
 }
 .athlete-profile-header__nav h1 {
   overflow: hidden;
-  font-size: 17px;
-  font-weight: 550;
-  letter-spacing: -0.03em;
-  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

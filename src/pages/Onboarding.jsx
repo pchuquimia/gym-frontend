@@ -548,7 +548,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
       return (
         <div className="fixed inset-0 z-40 grid place-items-center bg-[color:var(--surface-subtle)] px-5 text-center text-[color:var(--text)]">
           <div className="w-full max-w-sm">
-            <h1 className="text-2xl font-semibold tracking-[-0.04em]">
+            <h1 className="app-page-title">
               No pudimos abrir la evaluación
             </h1>
             <p className="mt-2 text-sm leading-6 text-[color:var(--text-muted)]">
@@ -702,7 +702,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
               <p className="text-xs font-medium text-[color:var(--text-muted)]">
                 Espacio profesional
               </p>
-              <h1 className="mt-2 text-[32px] font-semibold leading-[1.02] tracking-[-0.05em]">
+              <h1 className="app-page-title">
                 Preséntate ante tus alumnos.
               </h1>
               <p className="mt-3 text-sm font-normal leading-6 text-[color:var(--text-muted)]">
@@ -777,7 +777,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
                   Evaluación inicial para tu coach
                 </p>
               ) : null}
-              <h1 className="text-[30px] font-semibold leading-[1.05] tracking-[-0.05em]">
+              <h1 className="app-page-title">
                 ¿Cuál es tu objetivo principal?
               </h1>
               <p className="mt-2 text-sm font-normal leading-6 text-[color:var(--text-muted)]">
@@ -801,7 +801,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
 
           {accountType === "athlete" && step === 1 ? (
             <div className="mt-2">
-              <h1 className="text-[30px] font-semibold leading-[1.05] tracking-[-0.05em]">
+              <h1 className="app-page-title">
                 Ajustemos el punto de partida
               </h1>
               <p className="mt-2 text-sm font-normal leading-6 text-[color:var(--text-muted)]">
@@ -864,7 +864,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
 
           {accountType === "athlete" && step === 2 ? (
             <div className="mt-2">
-              <h1 className="text-[30px] font-semibold leading-[1.05] tracking-[-0.05em]">
+              <h1 className="app-page-title">
                 Completa tu perfil base
               </h1>
               <p

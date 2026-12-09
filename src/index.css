@@ -1,6 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,600&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -84,12 +81,11 @@
   --space-12: 3rem;
   --space-16: 4rem;
 
-  --mobile-ui-font:
+  --app-font-family:
     "Inter Tight", Inter, -apple-system, BlinkMacSystemFont, "Helvetica Neue",
     Arial, sans-serif;
-  --mobile-display-font:
-    "Inter Tight", Inter, -apple-system, BlinkMacSystemFont, "Helvetica Neue",
-    Arial, sans-serif;
+  --mobile-ui-font: var(--app-font-family);
+  --mobile-display-font: var(--app-font-family);
   --mobile-page-gutter: var(--app-page-gutter);
   --mobile-section-gap: 1.5rem;
   --mobile-card-radius: 1.125rem;
@@ -316,7 +312,7 @@ details[open] > .overflow-menu-trigger--overlay {
   height: 0.875rem;
 }
 
-.daily-checkin__hero-copy h1 {
+.daily-checkin__hero-copy h2 {
   max-width: 38rem;
   margin-top: 0.9rem;
   font-size: clamp(2.35rem, 7vw, 4.5rem);
@@ -763,7 +759,7 @@ details[open] > .overflow-menu-trigger--overlay {
     left: var(--mobile-page-gutter);
   }
 
-  .daily-checkin__hero-copy h1 {
+  .daily-checkin__hero-copy h2 {
     max-width: 19rem;
     font-size: clamp(2.5rem, 12vw, 3.35rem);
   }
@@ -1075,15 +1071,7 @@ body {
   min-height: 100%;
   width: 100%;
   overflow-x: clip;
-  font-family:
-    Inter,
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    Arial,
-    "Noto Sans";
+  font-family: var(--app-font-family);
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
@@ -1185,30 +1173,18 @@ h5,
 h6,
 button,
 [role="tab"] {
-  font-family: "Barlow Condensed", "Arial Narrow", Inter, sans-serif;
+  font-family: var(--app-font-family);
   letter-spacing: 0;
 }
 
 .uppercase {
-  font-family: "Barlow Condensed", "Arial Narrow", Inter, sans-serif;
+  font-family: var(--app-font-family);
   letter-spacing: 0 !important;
 }
 
-.font-display {
-  font-family:
-    "Space Grotesk",
-    Inter,
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    Arial,
-    "Noto Sans";
-}
-
+.font-display,
 .font-condensed {
-  font-family: "Barlow Condensed", "Arial Narrow", Inter, sans-serif;
+  font-family: var(--app-font-family);
 }
 
 .dark body {
@@ -1251,13 +1227,9 @@ button,
 }
 
 .routines-shell {
-  font-family: "Barlow Condensed", "Arial Narrow", Inter, sans-serif;
-  font-stretch: condensed;
+  font-family: var(--app-font-family);
+  font-stretch: normal;
   letter-spacing: 0;
-}
-
-.dark .routines-shell {
-  font-family: "Barlow Condensed", "Arial Narrow", Inter, sans-serif;
 }
 
 .routines-shell p,
@@ -1316,17 +1288,8 @@ button,
 
 .settings-shell,
 .management-shell {
-  font-family: "Barlow Condensed", "Arial Narrow", Inter, sans-serif;
+  font-family: var(--app-font-family);
   letter-spacing: 0;
-}
-
-.settings-shell {
-  font-stretch: condensed;
-}
-
-.dark .settings-shell,
-.dark .management-shell {
-  font-family: "Barlow Condensed", "Arial Narrow", Inter, sans-serif;
 }
 
 .settings-shell p,
@@ -1538,7 +1501,7 @@ button,
 }
 
 .analytics-shell {
-  font-family: "Barlow Condensed", "Arial Narrow", Inter, sans-serif;
+  font-family: var(--app-font-family);
   letter-spacing: 0;
 }
 
@@ -1666,13 +1629,6 @@ button,
 
 .training-shell .font-medium {
   font-weight: 500;
-}
-
-.training-page-desktop-title {
-  font-size: 1.875rem;
-  font-weight: 600;
-  line-height: 1.05;
-  letter-spacing: -0.035em;
 }
 
 .training-schedule__eyebrow {
@@ -2893,14 +2849,6 @@ button,
     justify-content: space-between;
     gap: 1rem;
     padding-top: max(0.5rem, env(safe-area-inset-top));
-  }
-
-  .mobile-daily-plan__header h1 {
-    margin: 0;
-    font-size: clamp(2.35rem, 10.5vw, 2.85rem);
-    font-weight: 600;
-    line-height: 0.94;
-    letter-spacing: -0.055em;
   }
 
   .mobile-daily-plan__header p {
@@ -4195,14 +4143,6 @@ button,
   color: var(--text);
 }
 
-.hydration-tracker__page-header h1 {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 550;
-  line-height: 1.1;
-  letter-spacing: -0.03em;
-}
-
 .hydration-tracker__page-header svg {
   width: 1.35rem;
   height: 1.35rem;
@@ -4353,6 +4293,13 @@ button,
   font-size: clamp(1.35rem, 6.5vw, 1.85rem);
   font-weight: 550;
   transform: translateY(-1px);
+}
+
+.hydration-tracker__amounts button:focus-visible {
+  color: var(--text);
+  opacity: 1 !important;
+  outline-offset: -2px;
+  border-radius: 0.5rem;
 }
 
 .hydration-tracker__controls {
@@ -5079,17 +5026,9 @@ button,
 .routines-shell .plan-detail-header.mobile-page-header--detail {
   position: relative;
   z-index: 30;
-  min-height: 4rem;
-  grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
-  gap: 0.5rem;
 }
 
-.plan-detail-header h1 {
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
-.routines-shell--plan-detail .plan-schedule__list {
+.plan-detail-calendar.plan-schedule__list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
@@ -5099,16 +5038,16 @@ button,
   background: transparent;
 }
 
-.routines-shell--plan-detail .plan-schedule__day {
+.plan-detail-calendar .plan-schedule__day {
   border-radius: 1.25rem;
   background: var(--card) !important;
 }
 
-.routines-shell--plan-detail .plan-schedule__day + .plan-schedule__day {
+.plan-detail-calendar .plan-schedule__day + .plan-schedule__day {
   border-top: 0;
 }
 
-.routines-shell--plan-detail .plan-schedule__day > span:first-child {
+.plan-detail-calendar .plan-schedule__day > span.absolute:first-child {
   border-radius: 1.25rem 0 0 1.25rem;
 }
 
@@ -5216,7 +5155,7 @@ button,
 
   .training-schedule__title {
     margin-top: 0.3rem;
-    font-family: "Inter", "Space Grotesk", system-ui, sans-serif;
+    font-family: var(--app-font-family);
     font-size: 1.375rem;
     font-weight: 600;
     letter-spacing: -0.025em;
@@ -5422,7 +5361,7 @@ button,
 
   .training-schedule__selected-title {
     margin-top: 0;
-    font-family: "Inter", "Space Grotesk", system-ui, sans-serif;
+    font-family: var(--app-font-family);
     font-size: 1.625rem;
     font-weight: 500;
     letter-spacing: -0.025em;
@@ -6806,26 +6745,6 @@ button,
     letter-spacing: -0.048em;
   }
 
-  .routines-page-header h1 {
-    transform: translateX(-0.0625rem);
-  }
-
-  .mobile-page-header--detail {
-    min-height: var(--mobile-header-detail-height);
-    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
-  }
-
-  .mobile-page-header--detail.has-actions {
-    grid-template-columns: 5.5rem minmax(0, 1fr) 5.5rem;
-  }
-
-  .mobile-page-header--detail h1 {
-    font-size: 1.25rem;
-    font-weight: 550;
-    line-height: 1.1;
-    letter-spacing: -0.03em;
-  }
-
   .mobile-page-header__actions {
     gap: 0.625rem;
   }
@@ -7590,7 +7509,7 @@ button,
   font-weight: 500;
 }
 
-.session-summary-hero__title h1 {
+.session-summary-hero__title h2 {
   max-width: 15ch;
   margin-top: 0.35rem;
   color: #fff;
@@ -7916,7 +7835,7 @@ button,
     font-size: 0.75rem !important;
   }
 
-  .session-summary-hero__title h1 {
+  .session-summary-hero__title h2 {
     margin-top: 0.4rem;
     font-size: clamp(2.25rem, 11vw, 3.25rem);
     line-height: 0.94;
@@ -8323,7 +8242,7 @@ button,
 
 .operation-loader__copy h2 {
   color: var(--text);
-  font-family: "Inter Tight", Inter, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--app-font-family);
   font-size: 1.0625rem;
   font-weight: 650;
   line-height: 1.2;
@@ -8429,7 +8348,7 @@ button,
     0 18px 48px rgba(15, 17, 16, 0.16),
     0 4px 12px rgba(15, 17, 16, 0.08);
   color: #181918;
-  font-family: "Inter Tight", Inter, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--app-font-family);
   backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
   transition:
@@ -9335,11 +9254,6 @@ button,
     padding: 0.25rem 0 1.5rem;
   }
 
-  .mobile-daily-plan__header h1 {
-    font-size: clamp(2.75rem, 4vw, 3.75rem);
-    line-height: 0.94 !important;
-  }
-
   .mobile-daily-plan__header p {
     margin-top: 0.65rem;
     font-size: 0.95rem;
@@ -9516,4 +9430,71 @@ button,
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+
+/* Shared page headings follow the title and spacing of Tu día. */
+:root {
+  --app-page-title-size: clamp(2.1rem, 8vw, 2.75rem);
+  --app-page-kicker-top: 0.4rem;
+  --app-page-header-start: 2.325rem;
+  --app-page-header-end: 1.35rem;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --app-page-header-end: 1.5rem;
+  }
+}
+
+.app-page-header {
+  align-items: start !important;
+  min-height: 0 !important;
+  margin-block: 0 !important;
+  padding-block: var(--app-page-header-start) var(--app-page-header-end) !important;
+}
+
+:where(.app-page-header:not(.sticky, .fixed, .absolute)) {
+  position: relative;
+}
+
+.app-page-header :is(p, span):has(+ .app-page-title) {
+  position: absolute;
+  inset-block-start: var(--app-page-kicker-top);
+  margin-block: 0 !important;
+}
+
+.app-page-title {
+  min-inline-size: 0;
+  margin: 0 !important;
+  font-family: var(--app-font-family) !important;
+  font-size: var(--app-page-title-size) !important;
+  font-weight: 600 !important;
+  line-height: 1.08 !important;
+  letter-spacing: -0.05em !important;
+  text-transform: none !important;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.app-detail-header {
+  align-items: center;
+  min-height: var(--mobile-header-detail-height);
+  padding-block: 0.5rem;
+}
+
+.app-detail-title {
+  min-inline-size: 0;
+  margin: 0;
+  font-family: var(--app-font-family);
+  font-size: clamp(1.125rem, 3.5vw, 1.375rem);
+  font-weight: 600;
+  line-height: 1.2 !important;
+  letter-spacing: -0.025em !important;
+  overflow-wrap: anywhere;
+}
+
+.mobile-page-header--detail.app-detail-header {
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  column-gap: 0.5rem;
 }

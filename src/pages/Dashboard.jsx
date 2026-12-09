@@ -3325,15 +3325,6 @@ function Dashboard({
             }
             onNavigate("medidas");
           } else if (type === "final_evaluation") {
-            const mission = mobileTrackingMissions.find(
-              (item) => item.type === "final_evaluation",
-            );
-            if (mission?.planId) {
-              sessionStorage.setItem(
-                "final_assessment_plan_id",
-                mission.planId,
-              );
-            }
             onNavigate("evaluacion_final");
           }
         }}
@@ -4555,6 +4546,10 @@ function Dashboard({
         open={quickWeightOpen}
         onClose={() => setQuickWeightOpen(false)}
         onSave={saveQuickWeight}
+        onOpenHistory={() => {
+          setQuickWeightOpen(false);
+          onNavigate("pesajes");
+        }}
       />
     </motion.div>
   );

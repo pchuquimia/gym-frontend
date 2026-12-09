@@ -170,7 +170,7 @@ export default function IndependentOnboarding({
               <h1
                 ref={headingRef}
                 tabIndex={-1}
-                className="text-[1.8rem] font-semibold leading-tight tracking-[-0.04em] outline-none sm:text-[2rem]"
+                className="app-page-title outline-none"
               >
                 {start ? "Tu punto de partida" : "Tu perfil"}
               </h1>

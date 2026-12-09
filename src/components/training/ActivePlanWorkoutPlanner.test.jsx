@@ -31,9 +31,8 @@ describe("ActivePlanWorkoutPlanner", () => {
     expect(onStart).toHaveBeenCalledWith("first-routine", "", {
       standalone: true,
     });
-    expect(screen.getByText("Opcional")).toBeVisible();
     await userEvent.click(
-      screen.getByRole("button", { name: /Organiza tus entrenamientos/ }),
+      screen.getByRole("button", { name: "Organizar mi semana" }),
     );
     expect(onCreateQuickPlan).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: /Rutina archivada/ })).toBeNull();

@@ -12,7 +12,7 @@ function TopBar({
 }) {
   return (
     <header className={`topbar-shell topbar-shell--${variant}`}>
-      <div className="topbar-surface rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 py-4 shadow-sm">
+      <div className="topbar-surface app-page-header rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 shadow-sm">
         <div className="flex min-w-0 flex-1 items-start justify-between gap-4">
           <div className="min-w-0">
             {subtitle ? (
@@ -20,7 +20,7 @@ function TopBar({
                 {subtitle}
               </p>
             ) : null}
-            <h1 className="topbar-title mt-1 text-3xl font-bold tracking-tight text-[color:var(--text)]">
+            <h1 className="topbar-title app-page-title text-[color:var(--text)]">
               {title}
             </h1>
             {meta ? (

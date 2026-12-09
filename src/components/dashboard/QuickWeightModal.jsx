@@ -32,6 +32,7 @@ export default function QuickWeightModal({
   open,
   onClose,
   onSave,
+  onOpenHistory,
   dateKey,
   minDate,
   maxDate,
@@ -273,7 +274,7 @@ export default function QuickWeightModal({
                     )}
                   </div>
 
-                  <footer className="shrink-0 border-t border-[color:var(--detail-row-divider)] bg-[color:var(--bg)] px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:px-7">
+                  <footer className="grid shrink-0 gap-2 border-t border-[color:var(--detail-row-divider)] bg-[color:var(--bg)] px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:px-7">
                     <button
                       type="submit"
                       disabled={!validWeight}
@@ -281,6 +282,15 @@ export default function QuickWeightModal({
                     >
                       {editing ? "Guardar cambios" : "Agregar"}
                     </button>
+                    {onOpenHistory && (
+                      <button
+                        type="button"
+                        onClick={onOpenHistory}
+                        className="min-h-11 rounded-xl text-sm font-medium text-[color:var(--text)] hover:bg-[color:var(--surface-subtle)]"
+                      >
+                        Ver historial de pesajes
+                      </button>
+                    )}
                   </footer>
                 </motion.form>
               )}
@@ -297,6 +307,7 @@ QuickWeightModal.propTypes = {
   currentWeight: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
   onClose: PropTypes.func.isRequired,
   onSave: PropTypes.func.isRequired,
+  onOpenHistory: PropTypes.func,
   open: PropTypes.bool.isRequired,
   dateKey: PropTypes.string,
   minDate: PropTypes.string,

@@ -1,5 +1,5 @@
 const base = {
-  fontFamily: '"Barlow Condensed", "Arial Narrow", Inter, sans-serif',
+  fontFamily: 'var(--app-font-family)',
   fontSize: 11,
   axis: {
     domain: { line: { strokeWidth: 1 } },

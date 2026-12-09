@@ -363,7 +363,10 @@ for (const role of ["Entrenador", "Cliente"]) {
           size: getComputedStyle(element).fontSize,
           weight: getComputedStyle(element).fontWeight,
         })),
-    ).toEqual({ size: "32px", weight: "600" });
+    ).toEqual({
+      size: await page.evaluate(() => `${Math.min(44, Math.max(33.6, window.innerWidth * 0.08))}px`),
+      weight: "600",
+    });
     await page.screenshot({
       path: testInfo.outputPath(`messages-list-${role}.png`),
       fullPage: true,

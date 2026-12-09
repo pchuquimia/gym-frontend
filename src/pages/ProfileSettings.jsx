@@ -268,9 +268,9 @@ function ProfileHero({
           </span>
         </button>
         <div className="mt-4 min-w-0">
-          <h1 className="truncate font-sans text-[18px] font-medium text-[color:var(--text)]">
+          <h2 className="truncate font-sans text-[18px] font-medium text-[color:var(--text)]">
             {user?.name || "Usuario"}
-          </h1>
+          </h2>
           <p className="mt-1 truncate font-sans text-sm text-[color:var(--text-muted)]">
             {user?.email || "Cuenta RIRFIT"}
           </p>
@@ -304,10 +304,11 @@ function ProfilePageHeader({ title, onBack, variant = "detail" }) {
     <MobilePageHeader
       title={title}
       variant={variant}
+      mobileOnly={false}
       onBack={onBack}
       className={
         variant === "detail"
-          ? "sticky top-0 z-30 -mx-[var(--mobile-page-gutter)] border-b border-[color:var(--detail-row-divider)] bg-[color:var(--card)] px-1"
+          ? "border-b border-[color:var(--detail-row-divider)]"
           : ""
       }
     />
@@ -1186,15 +1187,9 @@ export default function ProfileSettings({ onNavigate }) {
     return (
       <main className="settings-shell profile-reference-shell mx-auto w-full max-w-4xl space-y-5 pb-8">
         <ProfilePageHeader title="Información personal" onBack={goBack} />
-        <BackButton onClick={goBack} />
-        <div className="hidden md:block">
-          <h1 className="text-3xl font-black uppercase leading-none text-[color:var(--text)]">
-            Información personal
-          </h1>
-          <p className="mt-1 text-sm text-[color:var(--text-muted)]">
-            Revisa los cambios antes de guardarlos.
-          </p>
-        </div>
+        <p className="hidden text-sm text-[color:var(--text-muted)] md:block">
+          Revisa los cambios antes de guardarlos.
+        </p>
         <form onSubmit={savePersonal} className="grid gap-5 lg:grid-cols-2">
           <Section title="Cuenta">
             <div className="space-y-4 p-4">
@@ -1486,15 +1481,9 @@ export default function ProfileSettings({ onNavigate }) {
     return (
       <main className="settings-shell profile-reference-shell mx-auto w-full max-w-3xl space-y-5 pb-8">
         <ProfilePageHeader title="Seguridad" onBack={goBack} />
-        <BackButton onClick={goBack} />
-        <div className="hidden md:block">
-          <h1 className="text-3xl font-black uppercase leading-none text-[color:var(--text)]">
-            Contraseña y sesiones
-          </h1>
-          <p className="mt-1 text-sm text-[color:var(--text-muted)]">
-            Administra el acceso real a tu cuenta.
-          </p>
-        </div>
+        <p className="hidden text-sm text-[color:var(--text-muted)] md:block">
+          Administra el acceso real a tu cuenta.
+        </p>
         <Section title="Contraseña">
           <button
             type="button"
@@ -1671,15 +1660,9 @@ export default function ProfileSettings({ onNavigate }) {
     return (
       <main className="settings-shell profile-reference-shell mx-auto w-full max-w-2xl space-y-5 pb-8">
         <ProfilePageHeader title="Lugares de entrenamiento" onBack={goBack} />
-        <BackButton onClick={goBack} />
-        <div className="hidden md:block">
-          <h1 className="text-3xl font-black uppercase leading-none text-[color:var(--text)]">
-            Lugares de entrenamiento
-          </h1>
-          <p className="mt-1 text-sm text-[color:var(--text-muted)]">
-            Decide cuándo debe aparecer la selección de sede.
-          </p>
-        </div>
+        <p className="hidden text-sm text-[color:var(--text-muted)] md:block">
+          Decide cuándo debe aparecer la selección de sede.
+        </p>
         <Section title="Cómo entrenas">
           {locationModes.map((mode) => {
             const selected = locationDraft.locationMode === mode.id;
@@ -1799,14 +1782,6 @@ export default function ProfileSettings({ onNavigate }) {
         title="Mi perfil"
         onBack={() => onNavigate?.("dashboard")}
       />
-      <div className="mb-7 hidden md:block">
-        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[color:var(--text-muted)]">
-          Cuenta
-        </p>
-        <h1 className="mt-1 font-sans text-3xl font-semibold text-[color:var(--text)]">
-          Perfil y ajustes
-        </h1>
-      </div>
       <div className="grid gap-5 md:px-0 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-7">
         <div className="min-w-0">
           <ProfileHero

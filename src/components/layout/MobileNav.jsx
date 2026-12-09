@@ -202,7 +202,7 @@ function MobileNav({
   ];
 
   return (
-    <nav className="mobile-bottom-nav mx-[18px] mb-[max(0.125rem,calc(env(safe-area-inset-bottom)-0.375rem))] rounded-[2rem] border border-[color:var(--mobile-nav-border)] bg-[color:var(--mobile-nav-bg)] p-1.5 shadow-[var(--mobile-nav-shadow)] backdrop-blur-[var(--mobile-nav-blur)] backdrop-saturate-[1.12] lg:hidden">
+    <nav className="mobile-bottom-nav mx-[18px] mb-[max(0.125rem,calc(env(safe-area-inset-bottom)-0.375rem))] rounded-[2rem] border border-[color:var(--mobile-nav-border)] bg-[color:var(--mobile-nav-bg)] p-1.5 shadow-[var(--mobile-nav-shadow)] backdrop-blur-[var(--mobile-nav-blur)] backdrop-saturate-[1.12] max-[359px]:mx-2.5 lg:hidden">
       <div
         className="grid font-sans text-[11px] font-medium"
         style={{
@@ -227,7 +227,7 @@ function MobileNav({
               aria-current={isActive ? "page" : undefined}
               aria-haspopup={opensMenu ? "dialog" : undefined}
               aria-expanded={opensMenu ? menuOpen : undefined}
-              className={`relative mx-0.5 flex min-h-[58px] min-w-0 flex-col items-center justify-center gap-1 rounded-[1.6rem] border border-transparent px-1 py-1.5 transition-[background-color,color,box-shadow,transform] duration-200 active:scale-[0.97] ${
+              className={`relative mx-0.5 flex min-h-[58px] min-w-0 flex-col items-center justify-center gap-1 rounded-[1.6rem] border border-transparent px-1 py-1.5 transition-[background-color,color,box-shadow,transform] duration-200 active:scale-[0.97] max-[359px]:px-0 ${
                 isActive
                   ? isCoach
                     ? "bg-[color:var(--mobile-nav-active)] text-[color:var(--mobile-nav-text)] shadow-[var(--mobile-nav-active-shadow)]"

@@ -10,6 +10,19 @@ const positiveNumber = (value) => {
   return Number.isFinite(number) && number > 0 ? number : 0;
 };
 
+export function estimateRoutineListMinutes(routine, totalSets) {
+  const configured = positiveNumber(
+    routine.estimatedDuration ?? routine.durationMinutes ?? routine.duration,
+  );
+  if (configured) return configured;
+
+  const sets = totalSets ?? (routine.exercises || []).reduce(
+    (total, exercise) => total + (Number(exercise.sets) || 0),
+    0,
+  );
+  return Math.max(20, Math.round((sets * 2.5) / 5) * 5);
+}
+
 const normalizeId = (value) => String(value || "").trim();
 
 const getRoutineIds = (routine = {}) =>

@@ -10,8 +10,9 @@ import {
 describe("planStartsInFuture", () => {
   const now = new Date("2026-08-13T23:30:00-04:00");
 
-  it("no considera futura una planificación que comienza hoy en UTC", () => {
-    expect(planStartsInFuture("2026-08-14T00:00:00.000Z", now)).toBe(false);
+  it("usa la fecha de Bolivia aunque en UTC ya sea el día siguiente", () => {
+    expect(planStartsInFuture("2026-08-13T00:00:00.000Z", now)).toBe(false);
+    expect(planStartsInFuture("2026-08-14T00:00:00.000Z", now)).toBe(true);
   });
 
   it("detecta una planificación programada para un día posterior", () => {
@@ -77,7 +78,7 @@ describe("getPlanExtensionPreview", () => {
       getPlanExtensionPreview(
         { startDate: "2026-08-10", endDate: "2026-10-25" },
         4,
-        new Date("2026-10-20"),
+        new Date("2026-10-20T12:00:00-04:00"),
       ),
     ).toEqual({ endDate: new Date("2026-11-22"), durationWeeks: 15 });
   });
@@ -86,7 +87,7 @@ describe("getPlanExtensionPreview", () => {
       getPlanExtensionPreview(
         { startDate: "2026-08-10", endDate: "2026-10-11" },
         1,
-        new Date("2026-10-20"),
+        new Date("2026-10-20T12:00:00-04:00"),
       ),
     ).toEqual({ endDate: new Date("2026-10-26"), durationWeeks: 12 });
     expect(getPlanExtensionPreview({}, 4)).toBeNull();

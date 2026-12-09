@@ -177,11 +177,11 @@ const monthLabelFromKey = (key) => {
 function MetricBox({ label, value, suffix = "", accent = false }) {
   return (
     <div className="min-w-0 text-left">
-      <p className="truncate text-[10px] font-black uppercase tracking-[0.12em] text-[color:var(--text-muted)]">
+      <p className="min-h-[2lh] break-words text-[10px] font-bold uppercase leading-tight tracking-[0.06em] text-[color:var(--text-muted)] md:min-h-0">
         {label}
       </p>
       <p
-        className={`mt-0.5 truncate text-base font-black tabular-nums leading-none ${
+        className={`mt-0.5 break-words text-base font-black tabular-nums leading-tight ${
           accent
             ? "text-[color:var(--accent-strong)] dark:text-[color:var(--accent)]"
             : "text-[color:var(--text)]"
@@ -448,16 +448,11 @@ export function SessionHistory({
             : "mx-auto w-full max-w-md space-y-4 pb-24 md:max-w-5xl xl:max-w-6xl 2xl:max-w-[1280px]"
         }
       >
-        <header className="space-y-3">
-          <div className="flex items-end justify-between gap-3 px-1">
+        <header className={embedded ? "space-y-3" : "app-page-header space-y-3"}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             <div className="min-w-0">
-              <p className="theme-accent-text text-[10px] font-black uppercase tracking-[0.18em]">
-                Historial
-              </p>
               <h1
-                className={`mt-1 truncate font-black uppercase text-[color:var(--text)] ${
-                  embedded ? "text-xl" : "text-2xl sm:text-3xl"
-                }`}
+                className={embedded ? "mt-1 truncate text-xl font-semibold" : "app-page-title"}
               >
                 {viewingAthlete && ownerName
                   ? `Historial de ${ownerName}`
@@ -467,36 +462,38 @@ export function SessionHistory({
             {!embedded ? (
               <Button
                 type="button"
+                aria-label="Nueva sesión"
                 onClick={() => {
                   if (prepareTrainingContext() !== false) {
                     onNavigate("registrar");
                   }
                 }}
-                className="theme-accent-solid h-10 shrink-0 rounded-lg px-3 dark:rounded-[3px]"
+                className="theme-accent-solid min-h-11 shrink-0 gap-2 rounded-control px-3"
               >
-                <Plus className="h-4 w-4" />
-                <span className="hidden sm:inline">Nueva sesión</span>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Nueva sesión
               </Button>
             ) : null}
           </div>
         </header>
 
-        <section className="rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] p-3 shadow-sm dark:rounded-[4px] md:p-4">
+        <section className="rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] p-3 shadow-sm md:p-4">
           <div className="flex items-center gap-2">
-            <label className="relative block flex-1">
-              <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[color:var(--text-muted)]" />
+            <label className="relative block min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-[color:var(--text-muted)]" />
               <input
                 type="text"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar rutina o fecha..."
-                className="theme-accent-focus h-12 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] pl-12 pr-4 text-sm font-semibold outline-none transition placeholder:text-[color:var(--text-muted)] dark:rounded-[3px]"
+                placeholder="Buscar sesión"
+                aria-label="Buscar sesión por rutina o fecha"
+                className="theme-accent-focus h-12 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] pl-10 pr-3 text-base font-normal outline-none transition placeholder:text-[color:var(--text-muted)]"
               />
             </label>
             <button
               type="button"
               onClick={() => setFiltersOpen((value) => !value)}
-              className={`relative grid h-12 w-12 place-items-center rounded-lg border transition dark:rounded-[3px] ${
+              className={`relative grid h-12 w-12 shrink-0 place-items-center rounded-lg border transition ${
                 filtersOpen || activeFiltersCount
                   ? "theme-accent-soft"
                   : "border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text-muted)]"
@@ -563,7 +560,7 @@ export function SessionHistory({
                     type="date"
                     value={from}
                     onChange={(event) => setFrom(event.target.value)}
-                    className="theme-accent-focus h-11 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] px-3 text-sm outline-none dark:rounded-[3px]"
+                    className="theme-accent-focus h-11 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] px-3 text-sm outline-none"
                   />
                 </label>
 
@@ -575,7 +572,7 @@ export function SessionHistory({
                     type="date"
                     value={to}
                     onChange={(event) => setTo(event.target.value)}
-                    className="theme-accent-focus h-11 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] px-3 text-sm outline-none dark:rounded-[3px]"
+                    className="theme-accent-focus h-11 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] px-3 text-sm outline-none"
                   />
                 </label>
               </div>
@@ -587,7 +584,7 @@ export function SessionHistory({
                 <select
                   value={routineFilter}
                   onChange={(event) => setRoutineFilter(event.target.value)}
-                  className="theme-accent-focus h-12 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] px-4 text-sm font-semibold outline-none dark:rounded-[3px]"
+                  className="theme-accent-focus h-12 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] px-4 text-sm font-semibold outline-none"
                 >
                   <option value="">Todas</option>
                   {routinesInData.map((routine) => (
@@ -602,13 +599,13 @@ export function SessionHistory({
                 <Button
                   onClick={() => historyQuery.refetch()}
                   disabled={refreshing}
-                  className="h-11 rounded-lg dark:rounded-[3px]"
+                  className="h-11 rounded-lg"
                 >
                   {refreshing ? "Cargando..." : "Actualizar"}
                 </Button>
                 <Button
                   variant="outline"
-                  className="h-11 rounded-lg dark:rounded-[3px]"
+                  className="h-11 rounded-lg"
                   onClick={clearFilters}
                 >
                   Limpiar
@@ -619,7 +616,7 @@ export function SessionHistory({
         </section>
 
         {error ? (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:rounded-[3px] dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-300">
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-300">
             {error}
           </div>
         ) : null}
@@ -630,7 +627,7 @@ export function SessionHistory({
               Sesiones registradas
             </p>
             <span className="text-xs font-bold text-[color:var(--text-muted)]">
-              {filtered.length} sesiones
+              {filtered.length} {filtered.length === 1 ? "sesión" : "sesiones"}
             </span>
           </div>
 
@@ -669,7 +666,7 @@ export function SessionHistory({
                         [group.key]: !isMonthOpen,
                       }))
                     }
-                    className={`flex h-11 w-full items-center gap-3 rounded-lg border px-3 text-left transition dark:rounded-[3px] ${
+                    className={`flex h-11 w-full items-center gap-3 rounded-lg border px-3 text-left transition ${
                       isMonthOpen
                         ? "border-[color:var(--accent)] bg-[color:var(--card)]"
                         : "border-[color:var(--border)] bg-[color:var(--card)] hover:border-[color:var(--accent)]"
@@ -729,63 +726,64 @@ export function SessionHistory({
                               event.preventDefault();
                               handleViewTraining(training);
                             }}
-                            className="grid min-w-0 cursor-pointer grid-cols-1 gap-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] p-3 shadow-sm outline-none transition hover:border-[color:var(--accent)] focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] dark:rounded-[4px] md:grid-cols-[minmax(240px,1.7fr)_72px_120px_120px] md:items-center md:gap-4 md:px-4"
+                            className="grid min-w-0 cursor-pointer grid-cols-1 gap-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] p-3 shadow-sm outline-none transition hover:border-[color:var(--accent)] focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] md:grid-cols-[minmax(0,1fr)_minmax(72px,.28fr)_minmax(88px,.42fr)_minmax(88px,.42fr)] md:items-center md:gap-4 md:px-4"
                           >
                             <div className="flex min-w-0 items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <h2 className="truncate text-lg font-black uppercase text-[color:var(--text)]">
+                              <div className="min-w-0 flex-1">
+                                <h2 className="break-words text-base font-bold leading-tight text-[color:var(--text)] md:text-lg">
                                   {training.routineName || "Sin nombre"}
                                 </h2>
-                                <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold capitalize text-[color:var(--text-muted)]">
-                                  <CalendarDays className="h-3.5 w-3.5" />
-                                  {formatDate(training.date)}
-                                </p>
+                                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold capitalize text-[color:var(--text-muted)]">
+                                    <CalendarDays className="h-3.5 w-3.5" />
+                                    {formatDate(training.date)}
+                                  </p>
+                                  <span
+                                    className={`rounded-[3px] border px-2 py-1 text-[10px] font-black tracking-[0.1em] ${branchPillClass(
+                                      branch,
+                                    )}`}
+                                  >
+                                    {branchLabel(branch)}
+                                  </span>
+                                </div>
                               </div>
-                              <div className="relative flex shrink-0 items-center gap-1">
-                                <span
-                                  className={`rounded-[3px] border px-2 py-1 text-[10px] font-black tracking-[0.1em] ${branchPillClass(
-                                    branch,
-                                  )}`}
-                                >
-                                  {branchLabel(branch)}
-                                </span>
-                                {canManage ? (
-                                  <div data-session-actions>
-                                    <button
-                                      type="button"
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        setActionMenuId((current) =>
-                                          current === id ? "" : id,
-                                        );
-                                      }}
-                                      className="overflow-menu-trigger !h-9 !w-9"
-                                      aria-label="Opciones de la sesión"
-                                      aria-expanded={actionMenuId === id}
-                                      aria-haspopup="menu"
+                              {canManage ? (
+                                <div data-session-actions className="relative shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      setActionMenuId((current) =>
+                                        current === id ? "" : id,
+                                      );
+                                    }}
+                                    className="overflow-menu-trigger !h-9 !w-9"
+                                    aria-label="Opciones de la sesión"
+                                    aria-expanded={actionMenuId === id}
+                                    aria-haspopup="menu"
+                                  >
+                                    <MoreVertical className="h-4 w-4" />
+                                  </button>
+                                  {actionMenuId === id ? (
+                                    <div
+                                      role="menu"
+                                      className="overflow-menu-panel absolute right-0 top-11 z-30 w-48"
                                     >
-                                      <MoreVertical className="h-4 w-4" />
-                                    </button>
-                                    {actionMenuId === id ? (
-                                      <div
-                                        role="menu"
-                                        className="overflow-menu-panel absolute right-0 top-11 z-30 w-48"
-                                      >
-                                        {isAdmin ? (
-                                          <button
-                                            type="button"
-                                            role="menuitem"
-                                            onClick={(event) => {
-                                              event.stopPropagation();
-                                              setActionMenuId("");
-                                              openDurationEditor(training);
-                                            }}
-                                            className="flex h-10 w-full items-center gap-2 rounded-[3px] px-3 text-left text-sm font-bold hover:bg-[color:var(--bg)]"
-                                          >
-                                            <Clock3 className="h-4 w-4" />
-                                            Editar duración
-                                          </button>
-                                        ) : null}
+                                      {isAdmin ? (
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={(event) => {
+                                            event.stopPropagation();
+                                            setActionMenuId("");
+                                            openDurationEditor(training);
+                                          }}
+                                          className="flex h-10 w-full items-center gap-2 rounded-[3px] px-3 text-left text-sm font-bold hover:bg-[color:var(--bg)]"
+                                        >
+                                          <Clock3 className="h-4 w-4" />
+                                          Editar duración
+                                        </button>
+                                      ) : null}
                                         <button
                                           type="button"
                                           role="menuitem"
@@ -802,11 +800,10 @@ export function SessionHistory({
                                       </div>
                                     ) : null}
                                   </div>
-                                ) : null}
-                              </div>
+                              ) : null}
                             </div>
 
-                            <div className="grid grid-cols-3 gap-3 border-y border-[color:var(--border)] py-2.5 md:contents">
+                            <div className="grid grid-cols-3 gap-2 border-y border-[color:var(--border)] py-2.5 md:contents">
                               <MetricBox
                                 label={completedSets == null ? "Series registradas" : "Series completas"}
                                 value={completedSets == null ? totalSets : `${completedSets}/${totalSets}`}
@@ -851,7 +848,7 @@ export function SessionHistory({
           footer={
             <Button
               type="button"
-              className="h-11 min-w-32 rounded-lg dark:rounded-[3px]"
+              className="h-11 min-w-32 rounded-lg"
               disabled={savingDuration}
               onClick={handleSaveDuration}
             >
@@ -860,7 +857,7 @@ export function SessionHistory({
           }
         >
           <div className="space-y-4">
-            <div className="theme-accent-soft flex items-center gap-3 rounded-lg border p-3 dark:rounded-[3px]">
+            <div className="theme-accent-soft flex items-center gap-3 rounded-lg border p-3">
               <Clock3 className="h-5 w-5 shrink-0" />
               <p className="text-sm font-semibold text-[color:var(--text-muted)]">
                 Este ajuste reemplaza la duración calculada por el cronómetro.
@@ -885,7 +882,7 @@ export function SessionHistory({
                       updateDurationPart(field, event.target.value)
                     }
                     onFocus={(event) => event.currentTarget.select()}
-                    className="theme-accent-focus h-12 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] px-2 text-center text-lg font-black tabular-nums outline-none dark:rounded-[3px]"
+                    className="theme-accent-focus h-12 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] px-2 text-center text-lg font-black tabular-nums outline-none"
                     aria-label={label}
                   />
                 </label>
@@ -916,7 +913,7 @@ export function SessionHistory({
                 type="button"
                 disabled={deleting}
                 onClick={handleDelete}
-                className="h-11 rounded-lg bg-red-600 px-4 text-sm font-bold text-white disabled:opacity-60 dark:rounded-[3px]"
+                className="h-11 rounded-lg bg-red-600 px-4 text-sm font-bold text-white disabled:opacity-60"
               >
                 {deleting ? "Eliminando..." : "Eliminar"}
               </button>

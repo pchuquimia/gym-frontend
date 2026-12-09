@@ -8,9 +8,7 @@ import {
 import { ShieldCheck } from "lucide-react";
 import Sidebar from "./Sidebar";
 import MobileNav from "./MobileNav";
-import MobileMenuButton from "./MobileMenuButton";
 import ActiveTrainingTopbar from "./ActiveTrainingTopbar";
-import ThemeToggle from "../ThemeToggle";
 import ModalSurface from "../shared/ModalSurface";
 import { useAuth } from "../../context/AuthContext";
 import { useMessageNotifications } from "../../hooks/useMessageNotifications";
@@ -53,9 +51,7 @@ function MainLayout({
     activePage === "registrar" ||
     activePage === "rutinas" ||
     activePage === "library" ||
-    activePage === "trainer" ||
-    activePage === "coach_athletes" ||
-    activePage === "coach_messages" ||
+    useCoachChrome ||
     activePage === "perfil" ||
     activePage === "fotos" ||
     activePage === "admin_sesiones" ||
@@ -66,21 +62,11 @@ function MainLayout({
     activePage === "data_intelligence" ||
     activePage === "pesajes" ||
     activePage === "imagenes_ejercicios";
-  const useImageStudioChrome = activePage === "imagenes_ejercicios";
   const useTrainingChrome = activePage === "registrar";
   const useOnboardingChrome = activePage === "onboarding";
   const useProfileChrome =
     activePage === "perfil" || activePage === "coach_workflow";
   const useSessionSummaryChrome = activePage === "resumen_sesion";
-  const useLibraryChrome = activePage === "library";
-  const useRoutinesChrome = activePage === "rutinas";
-  const usePhotosChrome = activePage === "fotos";
-  const useAnalyticsChrome =
-    activePage === "progreso" ||
-    activePage === "plan_progreso" ||
-    activePage === "ejercicio_analitica" ||
-    activePage === "data_intelligence";
-
   useLayoutEffect(() => {
     const syncPageSystemChrome = () => {
       const shell = shellRef.current;
@@ -199,24 +185,9 @@ function MainLayout({
     useProfileChrome ||
     useBodyTrackingChrome ||
     useSessionSummaryChrome;
-  const mobileContentSpacing = hideMobileNav
-    ? "max-lg:pb-4 max-lg:pt-0"
-    : useDashboardChrome ||
-        useDailyCheckInChrome ||
-        activePage === "plan_progreso" ||
-        useLibraryChrome ||
-        useRoutinesChrome ||
-        usePhotosChrome ||
-        useNutritionChrome ||
-        useCoachChrome
-      ? "max-lg:pb-28 max-lg:pt-0"
-      : useProfileChrome || useSessionSummaryChrome
-        ? "max-lg:pb-4 max-lg:pt-0"
-        : useTrainingChrome
-          ? hideMobileNavDuringTraining
-            ? "max-lg:pb-4 max-lg:pt-0"
-            : "max-lg:pb-28 max-lg:pt-0"
-          : "max-lg:pb-28";
+  const mobileContentSpacing = hideMobileNav || useOnboardingChrome
+    ? "max-lg:pb-4"
+    : "max-lg:pb-28";
 
   return (
     <div
@@ -268,35 +239,8 @@ function MainLayout({
           </div>
         ) : null}
         <div
-          className={`mobile-app-content desktop-page-content min-w-0 w-full px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4 sm:px-4 lg:px-8 lg:py-8 ${mobileContentSpacing}`}
+          className={`mobile-app-content desktop-page-content min-w-0 w-full px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-4 lg:px-8 lg:py-8 ${mobileContentSpacing}`}
         >
-          <div
-            className={`items-center justify-between mb-4 gap-3 ${
-              useDashboardChrome ||
-              useDailyCheckInChrome ||
-              useHydrationChrome ||
-              useBodyTrackingChrome ||
-              useNutritionChrome ||
-              useOnboardingChrome ||
-              useProfileChrome ||
-              useSessionSummaryChrome ||
-              useLibraryChrome ||
-              useRoutinesChrome ||
-              usePhotosChrome ||
-              useImageStudioChrome ||
-              useAnalyticsChrome ||
-              useCoachChrome
-                ? "hidden"
-                : useTrainingChrome
-                  ? "hidden"
-                  : "flex lg:hidden"
-            }`}
-          >
-            <MobileMenuButton onClick={openDrawer} />
-
-            <div className="flex-1" />
-            <ThemeToggle />
-          </div>
           {coachAthlete ? (
             <div
               className={`mb-5 flex min-h-14 items-center justify-between gap-3 rounded-card border border-[color:var(--accent)] bg-[color:var(--accent)] px-3 py-2 text-[color:var(--accent-contrast)] ${

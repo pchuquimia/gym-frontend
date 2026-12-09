@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useProgressData } from "../hooks/useProgressData";
 import AppChart from "../components/progress/AppChart";
@@ -198,25 +198,30 @@ function ProgressContent({
 
   return (
     <section
-      className="progress-dashboard"
+      className="progress-dashboard mx-auto w-full max-w-md pb-10 md:max-w-5xl xl:max-w-6xl 2xl:max-w-[1280px]"
       aria-label="Analíticas de entrenamiento"
     >
-      <header className="progress-header">
-        <div>
-          <p className="progress-kicker">TU PROGRESO</p>
-          <h1>Analíticas</h1>
-          <p className="progress-note">
-            {athleteName ? `${athleteName} · ` : ""}Una vista simple de cómo
-            avanzan tus entrenamientos.
-          </p>
-        </div>
-        <button
-          className="progress-text-link"
-          onClick={() => onNavigate("ejercicio_analitica")}
-        >
-          Ver por ejercicio <ArrowUpRight size={16} aria-hidden="true" />
-        </button>
+      <header className="app-page-header">
+        <h1 className="app-page-title">Analíticas</h1>
+        {athleteName && <p className="text-sm text-[color:var(--text-muted)]">{athleteName}</p>}
       </header>
+
+      <div className="progress-exercise-access">
+        <button
+          type="button"
+          onClick={() => onNavigate("ejercicio_analitica")}
+          aria-labelledby="progress-exercise-title"
+          aria-describedby="progress-exercise-description"
+        >
+          <span className="progress-exercise-access__copy">
+            <strong id="progress-exercise-title">Analítica por ejercicio</strong>
+            <span id="progress-exercise-description">
+              Consulta el historial de peso, repeticiones y series de cada ejercicio.
+            </span>
+          </span>
+          <ChevronRight size={20} aria-hidden="true" />
+        </button>
+      </div>
 
       <ProgressFilters
         filters={filters}

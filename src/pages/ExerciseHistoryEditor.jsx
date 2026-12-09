@@ -461,12 +461,12 @@ export default function ExerciseHistoryEditor({
 
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-4 pb-24 text-[color:var(--text)]">
-      <header className="flex flex-col gap-3 border-b border-[color:var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="app-page-header flex flex-col gap-3 border-b border-[color:var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[10px] font-black uppercase tracking-[0.12em] text-[color:var(--text-muted)]">
             Administración de datos
           </p>
-          <h1 className="mt-1 text-3xl font-black uppercase leading-none">
+          <h1 className="app-page-title">
             Editor de ejercicios
           </h1>
           <p className="mt-2 max-w-2xl text-sm font-semibold text-[color:var(--text-muted)]">

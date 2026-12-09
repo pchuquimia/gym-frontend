@@ -6,7 +6,6 @@ import {
 } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
-  ArrowLeft,
   CalendarDays,
   Camera,
   Check,
@@ -1055,59 +1054,38 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
         <MobilePageHeader
           title="Fotos de progreso"
           variant="detail"
+          mobileOnly={false}
           onBack={handleReturn}
-          className="-mx-[var(--mobile-page-gutter)] border-b border-[color:var(--detail-row-divider)] px-1"
+          className="border-b border-[color:var(--detail-row-divider)]"
           actions={
             canManage ? (
               <button
                 type="button"
                 onClick={() => setUploadOpen(true)}
-                className="grid h-11 w-11 place-items-center rounded-full bg-[color:var(--accent)] text-[color:var(--accent-contrast)] shadow-[var(--shadow-xs)] transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]"
+                className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full bg-[color:var(--accent)] px-2 text-sm font-semibold text-[color:var(--accent-contrast)] transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)] md:px-4"
                 aria-label="Añadir foto de progreso"
               >
-                <Camera className="h-5 w-5" strokeWidth={1.8} />
+                <Camera className="h-5 w-5" aria-hidden="true" />
+                <span className="hidden md:inline">Nueva foto</span>
               </button>
             ) : null
           }
         />
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-3">
-            <button
-              type="button"
-              onClick={handleReturn}
-              aria-label="Volver a la página anterior"
-              className="hidden h-11 w-11 shrink-0 place-items-center rounded-full text-[color:var(--text)] transition-colors hover:bg-[color:var(--surface-subtle)] md:grid"
-            >
-              <ArrowLeft className="h-6 w-6" strokeWidth={2.1} />
-            </button>
-            <div className="min-w-0">
-              <h1 className="hidden text-[36px] font-medium leading-none tracking-[-0.035em] md:block">
-                Fotos de progreso
-              </h1>
-              <p className="text-sm font-medium text-[color:var(--text-muted)] md:mt-1">
-                {summaryQuery.isLoading
-                  ? "Cargando..."
-                  : photoSummaryMissing
-                    ? `${photoSummaryAvailable} disponibles · ${photoSummaryMissing} por recuperar`
-                    : `${photoSummaryAvailable} ${photoSummaryAvailable === 1 ? "foto guardada" : "fotos guardadas"}`}
-              </p>
-            </div>
-          </div>
-          {canManage ? (
-            <Button
-              className="hidden h-10 gap-2 px-4 text-sm font-semibold md:inline-flex"
-              onClick={() => setUploadOpen(true)}
-            >
-              <Plus className="h-4 w-4" />
-              Nueva foto
-            </Button>
-          ) : (
-            <span className="inline-flex items-center gap-2 text-xs font-bold text-[color:var(--text-muted)]">
-              <UsersRound className="h-4 w-4" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-medium text-[color:var(--text-muted)]">
+            {summaryQuery.isLoading
+              ? "Cargando..."
+              : photoSummaryMissing
+                ? `${photoSummaryAvailable} disponibles · ${photoSummaryMissing} por recuperar`
+                : `${photoSummaryAvailable} ${photoSummaryAvailable === 1 ? "foto guardada" : "fotos guardadas"}`}
+          </p>
+          {!canManage && (
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-[color:var(--text-muted)]">
+              <UsersRound className="h-4 w-4" aria-hidden="true" />
               Solo fotos compartidas contigo
             </span>
           )}
-        </header>
+        </div>
 
         {canManage && uploadOpen ? (
           <Modal

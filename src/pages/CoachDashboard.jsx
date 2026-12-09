@@ -132,6 +132,7 @@ const PLAN_STATUS_LABELS = {
   draft: "Inactiva",
   paused: "Desactivada",
   completed: "Finalizado",
+  expired: "Vencido sin iniciar",
   cancelled: "Archivado",
 };
 
@@ -518,18 +519,7 @@ function MobileAthletePlanView({
   onOpenRoutine,
 }) {
   const isLivePlan = activePlan?.status === "active";
-  const planStatusLabel =
-    activePlan?.status === "scheduled"
-      ? "Programado"
-      : activePlan?.status === "draft"
-        ? "Borrador"
-        : activePlan?.status === "paused"
-          ? "Pausado"
-          : activePlan?.status === "completed"
-            ? "Finalizado"
-            : activePlan?.status === "cancelled"
-              ? "Archivado"
-              : "Activo";
+  const planStatusLabel = PLAN_STATUS_LABELS[activePlan?.status] || "Activo";
   const todayKey = localDateKey();
   const today = new Date(`${todayKey}T12:00:00`);
   const planStart = activePlan?.startDate
@@ -1935,7 +1925,8 @@ export default function CoachDashboard({
       draft: 2,
       paused: 3,
       completed: 4,
-      cancelled: 5,
+      expired: 5,
+      cancelled: 6,
     };
     return (
       (statusOrder[a.status] ?? 99) - (statusOrder[b.status] ?? 99) ||
@@ -2234,7 +2225,7 @@ export default function CoachDashboard({
   if (!loading && loadError && !athletes.length) {
     return (
       <main className="mx-auto w-full max-w-4xl pb-24 text-[color:var(--text)]">
-        <h1 className="text-3xl font-semibold">
+        <h1 className="app-page-title">
           {pageId === "trainer" ? "Inicio coach" : "Mis alumnos"}
         </h1>
         <CoachDataError message={loadError} onRetry={() => loadAthletes()} />
@@ -2297,8 +2288,8 @@ export default function CoachDashboard({
   return (
     <main className="coach-directory dashboard-shell routines-shell mx-auto w-full max-w-[1440px] pb-24 text-[color:var(--text)] sm:pb-12">
       {!selectedId ? (
-        <header className="flex items-center justify-between gap-4 px-1 pb-2 pt-5 lg:hidden">
-          <h1 className="text-[30px] font-semibold leading-none tracking-[-0.04em]">
+        <header className="flex items-center justify-between gap-4 app-page-header lg:hidden">
+          <h1 className="app-page-title">
             Alumnos
           </h1>
           <div className="flex items-center gap-4">
@@ -2337,14 +2328,14 @@ export default function CoachDashboard({
       ) : null}
 
       <header
-        className={`hidden items-end justify-between gap-4 border-b border-[color:var(--border)] pb-4 ${selectedId ? "" : "lg:flex"}`}
+        className={`app-page-header hidden items-end justify-between gap-4 border-b border-[color:var(--border)] pb-4 ${selectedId ? "" : "lg:flex"}`}
       >
         <div>
           <p className="text-[10px] font-black uppercase text-[#181918] dark:text-[#eeeae2]">
             Coach · {athletes.length}{" "}
             {athletes.length === 1 ? "atleta" : "atletas"}
           </p>
-          <h1 className="mt-1 text-[28px] font-black uppercase leading-none sm:text-[32px]">
+          <h1 className="app-page-title">
             Mis atletas
           </h1>
         </div>
@@ -2924,7 +2915,7 @@ export default function CoachDashboard({
                                 <MoreVertical className="h-5 w-5" />
                               </summary>
                               <div className="overflow-menu-panel absolute right-0 top-12 z-50 w-52 max-w-[calc(100vw-2rem)]">
-                                {!["completed", "cancelled"].includes(
+                                {!["completed", "expired", "cancelled"].includes(
                                   activePlan.status,
                                 ) ? (
                                   <button

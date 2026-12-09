@@ -1,8 +1,8 @@
+import { getLocalPlanDate } from "./quickPlan";
+
 export const planStartsInFuture = (startDate, now = new Date()) => {
   if (!startDate) return false;
-  const todayUtc = new Date(now);
-  todayUtc.setUTCHours(0, 0, 0, 0);
-  return new Date(startDate).getTime() > todayUtc.getTime();
+  return new Date(startDate).getTime() > Date.parse(getLocalPlanDate(now));
 };
 
 export const getPlanExtensionPreview = (
@@ -15,7 +15,7 @@ export const getPlanExtensionPreview = (
     return null;
   const end = new Date(plan.endDate);
   const start = new Date(plan.startDate);
-  const today = new Date(now);
+  const today = new Date(getLocalPlanDate(now));
   [end, start, today].forEach((date) => date.setUTCHours(0, 0, 0, 0));
   if (
     ![end, start, today].every((date) => Number.isFinite(date.getTime())) ||

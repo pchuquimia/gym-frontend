@@ -78,12 +78,12 @@ function DashboardHeader({
   onOpenNotification,
 }) {
   return (
-    <header className="mobile-daily-plan__header">
+    <header className="mobile-daily-plan__header app-page-header">
       <div>
         <span className="daily-workspace__brand" aria-hidden="true">
           RIRFIT
         </span>
-        <h1>Tu día</h1>
+        <h1 className="app-page-title">Tu día</h1>
         <p>{formatHeaderDate(date)}</p>
       </div>
       <div className="mobile-daily-plan__header-actions">

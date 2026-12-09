@@ -1,3 +1,4 @@
+import { useId } from "react";
 import {
   ArrowRight,
   ChevronRight,
@@ -9,6 +10,10 @@ import {
   Trash2,
 } from "lucide-react";
 import RoutineThumbnail from "./RoutineThumbnail";
+import MobilePageHeader from "../layout/MobilePageHeader";
+import Badge from "../ui/badge";
+import Button from "../ui/button";
+import planningOverviewImage from "../../assets/planning-overview.webp";
 import "./training-workspace.css";
 
 const planningImage = "/images/dashboard-workout-completed-color.jpg";
@@ -26,21 +31,30 @@ const INITIALS = ["L", "M", "X", "J", "V", "S", "D"];
 
 export function TrainingWorkspaceHeader({ onReturn }) {
   return (
-    <header className="training-workspace__header">
-      <div>
-        <h1>Tu entrenamiento</h1>
-        <p>Organiza tus semanas y sesiones.</p>
-      </div>
-      {onReturn && (
+    <MobilePageHeader
+      title="Tu entrenamiento"
+      mobileOnly={false}
+      className="training-workspace__header"
+      actions={onReturn && (
         <button
           type="button"
           onClick={onReturn}
+          className="grid size-11 place-items-center rounded-full bg-[color:var(--surface-subtle)]"
           aria-label="Volver al entrenamiento"
         >
           <RotateCcw size={20} />
         </button>
       )}
-    </header>
+    />
+  );
+}
+
+export function TrainingWorkspaceCreateButton({ view, onClick }) {
+  return (
+    <Button type="button" className="training-workspace__create" onClick={onClick}>
+      <Plus size={18} aria-hidden="true" />
+      {view === "plans" ? "Nuevo plan" : "Nueva rutina"}
+    </Button>
   );
 }
 
@@ -52,28 +66,59 @@ export function TrainingWorkspaceSection({
 }) {
   const plans = view === "plans";
   return (
-    <div className="training-workspace__context">
-      <p>
+    <div className="training-workspace__section-heading">
+      <h2>
         {plans
-          ? "Tus rutinas, organizadas por semanas."
-          : "Las sesiones que usas en tus planes."}
-      </p>
-      <div className="training-workspace__section-heading">
-        <h2>
-          {plans
-            ? hasActivePlan
-              ? "Plan actual"
-              : "Tus planificaciones"
-            : "Tus rutinas"}
-        </h2>
-        {canCreate && (
-          <button type="button" onClick={onCreate}>
-            <Plus size={16} aria-hidden="true" />
-            {plans ? "Nuevo plan" : "Nueva rutina"}
-          </button>
-        )}
+          ? hasActivePlan
+            ? "Plan actual"
+            : "Tus planificaciones"
+          : "Tus rutinas"}
+      </h2>
+      {canCreate && (
+        <TrainingWorkspaceCreateButton view={view} onClick={onCreate} />
+      )}
+    </div>
+  );
+}
+
+export function PlanDetailHero({ goal, durationWeeks, status, statusLabel }) {
+  const duration = Number(durationWeeks);
+  return (
+    <div className="plan-detail-hero relative h-44 overflow-hidden rounded-2xl bg-[#17130f] text-white sm:h-56">
+      <img
+        src={planningOverviewImage}
+        alt=""
+        className="absolute inset-0 h-full w-full object-cover object-center"
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/35" />
+      <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 px-4 pb-5 pt-8 sm:px-6">
+        <p className="min-w-0 break-words text-sm text-white/90">
+          {goal || "Objetivo general"}
+          {duration > 0 && ` · ${duration} ${duration === 1 ? "semana" : "semanas"}`}
+        </p>
+        <Badge
+          variant={status}
+          className="!min-h-8 !rounded-full !border-white/20 !bg-white/90 !px-3 !text-[#171817]"
+        >
+          {statusLabel}
+        </Badge>
       </div>
     </div>
+  );
+}
+
+export function PlanDetailDayLabel({ label, date, current = false }) {
+  return (
+    <span className="w-12 shrink-0 border-r border-[color:var(--border)] pr-3 text-center sm:w-16">
+      <span className={`block text-xs font-medium uppercase ${current ? "text-[color:var(--accent-strong)]" : ""}`}>
+        {label}
+      </span>
+      {date && (
+        <span className="mt-1 block text-[10px] font-bold text-[color:var(--text-muted)]">
+          {date}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -158,6 +203,45 @@ export function TrainingPlanOverview({ plan, currentWeek, onOpen }) {
   );
 }
 
+export function RoutineListRow({
+  routine,
+  image,
+  exerciseCount,
+  estimatedMinutes,
+  label,
+  onSelect,
+  disabled,
+  pressed,
+  action,
+  children,
+}) {
+  const detailsId = useId();
+  return (
+    <article className="training-routine-row">
+      <button
+        type="button"
+        className="training-routine-row__open"
+        aria-label={label}
+        aria-describedby={detailsId}
+        aria-pressed={pressed}
+        onClick={onSelect}
+        disabled={disabled}
+      >
+        <RoutineThumbnail routine={routine} image={image} />
+        <span className="training-routine-row__copy">
+          <strong>{routine.name}</strong>
+          <small id={detailsId}>
+            {exerciseCount} {exerciseCount === 1 ? "ejercicio" : "ejercicios"}
+            {estimatedMinutes > 0 ? ` · ${estimatedMinutes} min aprox.` : ""}
+          </small>
+        </span>
+        {action}
+      </button>
+      {children}
+    </article>
+  );
+}
+
 export function RoutineLibraryGroups({
   groups,
   canEdit,
@@ -195,29 +279,16 @@ export function RoutineLibraryGroups({
               const exerciseCount =
                 routine.totalExerciseCount ?? routine.exercises?.length ?? 0;
               return (
-                <article key={id} className="training-routine-row">
-                  <button
-                    type="button"
-                    className="training-routine-row__open"
-                    aria-label={`Ver ejercicios de ${routine.name}`}
-                    onClick={() => onOpen(routine)}
-                  >
-                    <RoutineThumbnail
-                      routine={routine}
-                      image={routine.preview?.[0]?.url}
-                    />
-                    <span className="training-routine-row__copy">
-                      <strong>{routine.name}</strong>
-                      <small>
-                        {exerciseCount}{" "}
-                        {exerciseCount === 1 ? "ejercicio" : "ejercicios"}
-                        {routine.estimatedMinutes > 0
-                          ? ` · ${routine.estimatedMinutes} min aprox.`
-                          : ""}
-                      </small>
-                    </span>
-                    {!canEdit && <ChevronRight size={18} aria-hidden="true" />}
-                  </button>
+                <RoutineListRow
+                  key={id}
+                  routine={routine}
+                  image={routine.preview?.[0]?.url}
+                  exerciseCount={exerciseCount}
+                  estimatedMinutes={routine.estimatedMinutes}
+                  label={`Ver ejercicios de ${routine.name}`}
+                  onSelect={() => onOpen(routine)}
+                  action={!canEdit && <ChevronRight size={18} aria-hidden="true" />}
+                >
                   {canEdit && (
                     <details
                       name="routine-options"
@@ -266,7 +337,7 @@ export function RoutineLibraryGroups({
                       </div>
                     </details>
                   )}
-                </article>
+                </RoutineListRow>
               );
             })}
           </div>
