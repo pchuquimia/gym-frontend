@@ -85,11 +85,13 @@ import { api } from "../services/api";
 import { createQuickTrainingPlan } from "../services/quickPlanCreation";
 import CoachPlanModal from "../components/coach/CoachPlanModal";
 import QuickPlanSetup from "../components/training/QuickPlanSetup";
+import DraftExitDialog from "../components/training/DraftExitDialog";
 import RoutineThumbnail from "../components/training/RoutineThumbnail";
 import {
   TrainingWorkspaceHeader,
   TrainingWorkspaceSection,
   TrainingWorkspaceCreateButton,
+  TrainingDraftCard,
   TrainingPlanOverview,
   RoutineLibraryGroups,
   PlanDetailHero,
@@ -104,6 +106,13 @@ import MobilePageHeader from "../components/layout/MobilePageHeader";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
 import { optionMatches, toArray } from "../constants/exerciseTaxonomy";
 import { getLocalPlanDate, QUICK_PLAN_INTENT_KEY, QUICK_PLAN_RETURN_KEY } from "../utils/quickPlan";
+import {
+  clearQuickPlanDraft,
+  getQuickPlanDraftKey,
+  getQuickPlanDraftLabel,
+  listQuickPlanDrafts,
+  newQuickPlanDraftKey,
+} from "../utils/quickPlanDraft";
 import { buildExerciseFamilies } from "../utils/exerciseDiscovery";
 import { estimateRoutineListMinutes } from "../utils/sessionDurationEstimate";
 import {
@@ -819,6 +828,7 @@ const hydrateRoutineDraft = (draft) => {
     ...draft.routine,
     __draftEditor: {
       ...(draft.editor || {}),
+      restored: true,
       setupComplete: draft.editor?.setupComplete ?? draft.origin === "library",
     },
   };
@@ -1055,6 +1065,7 @@ export function RoutineModal({
   defaultBranch = "sopocachi",
   allowedBranches = BRANCH_OPTIONS,
   contextLabel = "",
+  replacementPlanDay = null,
 }) {
   const starter = mode === "create" && initialData?.__draftEditor?.starter === true;
   const [routineId] = useState(
@@ -1155,6 +1166,7 @@ export function RoutineModal({
   const [exerciseDetail, setExerciseDetail] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [closeConfirmationOpen, setCloseConfirmationOpen] = useState(false);
+  const [draftExitError, setDraftExitError] = useState("");
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -1909,6 +1921,7 @@ export function RoutineModal({
           sourceRoutineName: draftName,
           origin: "library",
           routine: draftRoutine,
+          replacementPlanDay,
           editor: {
             routineType,
             selectedSetupMuscles: Array.from(effectiveSetupMuscles),
@@ -1960,59 +1973,61 @@ export function RoutineModal({
           exercises: initialData?.exercises,
         });
 
+  const draftSnapshot = useMemo(() => ({
+    mode,
+    sourceRoutineId: initialData?.id || routineId,
+    sourceRoutineName: draftName,
+    routine: draftRoutine,
+    replacementPlanDay,
+    editor: {
+      routineType,
+      selectedSetupMuscles:
+        selectedSetupMuscles === null ? null : [...selectedSetupMuscles],
+      selectedMuscle,
+      setupComplete,
+      exercisePickerOpen,
+      ...(starter ? { starter } : {}),
+    },
+  }), [
+    draftName, draftRoutine, exercisePickerOpen, initialData?.id, mode,
+    replacementPlanDay, routineId, routineType, selectedMuscle, selectedSetupMuscles,
+    setupComplete, starter,
+  ]);
+
   useEffect(() => {
-    if (
-      mode !== "create" ||
-      !hasUnsavedChanges ||
-      typeof localStorage === "undefined"
-    ) {
-      return undefined;
-    }
+    if (mode !== "create" || !hasUnsavedChanges) return undefined;
     const timeoutId = window.setTimeout(() => {
-      localStorage.setItem(
-        ROUTINE_LIBRARY_DRAFT_KEY,
-        JSON.stringify({
-          mode: "create",
-          sourceRoutineId: initialData?.id || routineId,
-          sourceRoutineName: draftName,
-          origin: "autosave",
-          routine: draftRoutine,
-          editor: {
-            routineType,
-            selectedSetupMuscles:
-              selectedSetupMuscles === null ? null : [...selectedSetupMuscles],
-            selectedMuscle,
-            setupComplete,
-            exercisePickerOpen,
-            ...(starter ? { starter } : {}),
-          },
-          savedAt: Date.now(),
-        }),
-      );
+      try {
+        localStorage.setItem(ROUTINE_LIBRARY_DRAFT_KEY, JSON.stringify({
+          ...draftSnapshot, origin: "autosave", savedAt: Date.now(),
+        }));
+      } catch {
+        // Manual saving reports storage errors in the exit dialog.
+      }
     }, 350);
     return () => window.clearTimeout(timeoutId);
-  }, [
-    draftName,
-    draftRoutine,
-    exercisePickerOpen,
-    hasUnsavedChanges,
-    initialData?.id,
-    mode,
-    routineId,
-    routineType,
-    selectedMuscle,
-    selectedSetupMuscles,
-    setupComplete,
-    starter,
-  ]);
+  }, [draftSnapshot, hasUnsavedChanges, mode]);
 
   const requestClose = () => {
     if (isSaving) return;
-    if (hasUnsavedChanges) {
+    if (hasUnsavedChanges || initialData?.__draftEditor?.restored) {
+      setDraftExitError("");
       setCloseConfirmationOpen(true);
       return;
     }
     onClose();
+  };
+
+  const saveDraftAndExit = () => {
+    try {
+      localStorage.setItem(ROUTINE_LIBRARY_DRAFT_KEY, JSON.stringify({
+        ...draftSnapshot, origin: "manual", savedAt: Date.now(),
+      }));
+    } catch {
+      setDraftExitError("No pudimos guardar el borrador. Puedes seguir editando e intentarlo de nuevo.");
+      return;
+    }
+    onClose({ keepDraft: true });
   };
 
   const returnToExerciseOptions = () =>
@@ -2032,6 +2047,7 @@ export function RoutineModal({
       }
       subtitle={contextLabel || null}
       onClose={requestClose}
+      ariaHidden={closeConfirmationOpen}
       size={isSetupStep ? "default" : "wide"}
       footer={
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
@@ -3777,49 +3793,16 @@ export function RoutineModal({
             onClose={() => setExerciseDetail(null)}
           />
         ) : null}
-        {closeConfirmationOpen ? (
-          <ModalSurface
-            title="¿Salir de la edición?"
-            describedBy="routine-discard-description"
-            onClose={() => setCloseConfirmationOpen(false)}
-            overlayClassName="fixed inset-0 z-[100] flex items-end bg-black/45 p-0 sm:items-center sm:justify-center sm:p-4"
+        {closeConfirmationOpen && (
+          <DraftExitDialog
+            error={draftExitError}
+            onSave={saveDraftAndExit}
+            onDiscard={() => onClose()}
+            onContinue={() => setCloseConfirmationOpen(false)}
           >
-            <div className="max-h-[96dvh] w-full overflow-y-auto rounded-t-[1.75rem] bg-[color:var(--bg)] px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-2 shadow-2xl sm:max-h-[90dvh] sm:max-w-sm sm:rounded-[1.75rem]">
-              <div className="mx-auto h-1 w-10 rounded-full bg-[color:var(--border)] sm:hidden" />
-              <div className="px-1 pb-2 pt-5">
-                <p className="text-xs font-medium text-[color:var(--text-muted)]">
-                  Cambios sin guardar
-                </p>
-                <h3 className="mt-1 text-xl font-semibold tracking-[-0.02em] text-[color:var(--text)]">
-                  ¿Salir de la edición?
-                </h3>
-                <p
-                  id="routine-discard-description"
-                  className="mt-2 text-sm leading-relaxed text-[color:var(--text-muted)]"
-                >
-                  Si sales ahora, perderás los cambios realizados en esta
-                  rutina.
-                </p>
-              </div>
-              <div className="mt-3 grid gap-2">
-                <Button
-                  className="h-12 rounded-2xl text-sm"
-                  onClick={() => setCloseConfirmationOpen(false)}
-                  data-dialog-autofocus
-                >
-                  Seguir editando
-                </Button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="h-12 rounded-2xl bg-[color:var(--card)] px-3 text-sm font-medium text-red-600 transition hover:bg-red-500/10"
-                >
-                  Descartar cambios
-                </button>
-              </div>
-            </div>
-          </ModalSurface>
-        ) : null}
+            Guarda tus cambios para retomar la rutina más tarde.
+          </DraftExitDialog>
+        )}
       </div>
     </Modal>
   );
@@ -5165,7 +5148,7 @@ function Routines({
     isManagedClient ? null : readRoutineLibraryDraft(),
   );
   const resumesFromLibrary =
-    initialRoutineDraft && initialRoutineDraft.origin !== "autosave";
+    initialRoutineDraft && !["autosave", "manual"].includes(initialRoutineDraft.origin);
   const [pendingRoutineDraft, setPendingRoutineDraft] = useState(() =>
     resumesFromLibrary ? null : initialRoutineDraft,
   );
@@ -5236,18 +5219,22 @@ function Routines({
   const planRequestInFlightRef = useRef(null);
   const hadRoutinesOnEntryRef = useRef(Boolean(routines.length));
   const [planModalOpen, setPlanModalOpen] = useState(false);
-  const quickPlanStorageKey = `rirfit_quick_plan_${user?.id || user?._id || "self"}`;
+  const quickPlanStorageKey = getQuickPlanDraftKey(user);
+  const [quickPlanDrafts, setQuickPlanDrafts] = useState(() => listQuickPlanDrafts(quickPlanStorageKey));
   const [quickPlanOpen, setQuickPlanOpen] = useState(false);
   const [quickPlanAddedRoutineId, setQuickPlanAddedRoutineId] = useState(null);
   const [quickPlanRoutineToSchedule, setQuickPlanRoutineToSchedule] =
     useState(null);
   const [firstSavedRoutine, setFirstSavedRoutine] = useState(null);
   const [starterRoutineRequested, setStarterRoutineRequested] = useState(false);
-  const [quickPlanIntent] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.sessionStorage.getItem(QUICK_PLAN_INTENT_KEY) === "1",
+  const [quickPlanIntentValue] = useState(() =>
+    typeof window === "undefined" ? null : window.sessionStorage.getItem(QUICK_PLAN_INTENT_KEY),
   );
+  const quickPlanIntent = Boolean(quickPlanIntentValue);
+  const [quickPlanEditingKey, setQuickPlanEditingKey] = useState(() => {
+    const saved = quickPlanDrafts.find(({ key }) => key === quickPlanIntentValue);
+    return saved?.key || (quickPlanIntent ? newQuickPlanDraftKey(quickPlanStorageKey) : null);
+  });
   const [quickIntentPlansChecked, setQuickIntentPlansChecked] = useState(false);
   const [quickPlanIntentHandled, setQuickPlanIntentHandled] = useState(false);
   const quickPlanOpenedFromTraining = useRef(quickPlanIntent);
@@ -5266,7 +5253,9 @@ function Routines({
   const [viewingPlanTemplate, setViewingPlanTemplate] = useState(null);
   const [viewingRoutine, setViewingRoutine] = useState(null);
   const [planDayChoice, setPlanDayChoice] = useState(null);
-  const [replacementPlanDay, setReplacementPlanDay] = useState(null);
+  const [replacementPlanDay, setReplacementPlanDay] = useState(
+    () => resumesFromLibrary ? initialRoutineDraft.replacementPlanDay || null : null,
+  );
   const [deletePlanConfirmOpen, setDeletePlanConfirmOpen] = useState(false);
   const [deletingPlan, setDeletingPlan] = useState(false);
   const [planToExtend, setPlanToExtend] = useState(null);
@@ -5893,16 +5882,25 @@ function Routines({
     );
   }, [isCoach, visibleRoutineCards]);
 
+  const resumeRoutineDraft = () => {
+    if (!pendingRoutineDraft) return;
+    setReplacementPlanDay(pendingRoutineDraft.replacementPlanDay || null);
+    setSelectedRoutine(hydrateRoutineDraft(pendingRoutineDraft));
+    setModalMode(pendingRoutineDraft.mode === "edit" ? "edit" : "create");
+    setWorkspaceView("routines");
+    setPendingRoutineDraft(null);
+  };
+
   const openCreate = (planDay = null, { replacing = false } = {}) => {
     if (isManagedClient) return;
     if (!planDay && pendingRoutineDraft) {
-      setSelectedRoutine(hydrateRoutineDraft(pendingRoutineDraft));
-      setModalMode(pendingRoutineDraft.mode === "edit" ? "edit" : "create");
-      setWorkspaceView("routines");
-      setPendingRoutineDraft(null);
+      resumeRoutineDraft();
       return;
     }
-    setReplacementPlanDay(replacing ? planDay : null);
+    setReplacementPlanDay(replacing && activePlan ? {
+      slotId: planDay.slotId,
+      planId: activePlan._id || activePlan.id,
+    } : null);
     setSelectedRoutine(
       planDay
         ? {
@@ -5961,23 +5959,15 @@ function Routines({
     }
   }, [archivedRoutineData, editTargetRoutineId, isManagedClient, routines]);
 
-  const closeModal = () => {
+  const closeModal = ({ keepDraft = false } = {}) => {
     setSelectedRoutine(null);
     setModalMode(null);
-    setPendingRoutineDraft(null);
+    setPendingRoutineDraft(keepDraft ? readRoutineLibraryDraft() : null);
     setReplacementPlanDay(null);
     if (typeof localStorage !== "undefined") {
-      localStorage.removeItem(ROUTINE_LIBRARY_DRAFT_KEY);
+      if (!keepDraft) localStorage.removeItem(ROUTINE_LIBRARY_DRAFT_KEY);
       localStorage.removeItem(TRAINING_ROUTINE_EDIT_TARGET_KEY);
     }
-  };
-
-  const resumeRoutineDraft = () => {
-    if (!pendingRoutineDraft) return;
-    setSelectedRoutine(hydrateRoutineDraft(pendingRoutineDraft));
-    setModalMode(pendingRoutineDraft.mode === "edit" ? "edit" : "create");
-    setWorkspaceView("routines");
-    setPendingRoutineDraft(null);
   };
 
   const discardRoutineDraft = () => {
@@ -6019,11 +6009,11 @@ function Routines({
         );
       if (quickPlanOpen)
         setQuickPlanAddedRoutineId(String(savedRoutine.id || savedRoutine._id));
-      if (replacementPlanDay && activePlan) {
+      if (replacementPlanDay) {
         let savedPlan;
         try {
           savedPlan = await api.assignRoutineToPlanSlot(
-            activePlan._id || activePlan.id,
+            replacementPlanDay.planId,
             replacementPlanDay.slotId,
             savedRoutine.id || savedRoutine._id,
           );
@@ -6524,17 +6514,35 @@ function Routines({
   };
 
   const activePlanStartsInFuture = planStartsInFuture(activePlan?.startDate);
+  const openQuickPlanEditor = (key) => {
+    quickPlanOpenedFromTraining.current = false;
+    setQuickPlanEditingKey(key);
+    setQuickPlanAddedRoutineId(null);
+    setQuickPlanOpen(true);
+  };
+
   const openNewPlan = () => {
     if (isManagedClient) return;
     if (!isCoach) {
-      quickPlanOpenedFromTraining.current = false;
-      setQuickPlanAddedRoutineId(null);
-      setQuickPlanOpen(true);
+      openQuickPlanEditor(newQuickPlanDraftKey(quickPlanStorageKey));
       return;
     }
     setEditingPlan(null);
     setPlanModalOpen(true);
   };
+
+  const planDraftCards = !isCoach && !isManagedClient && quickPlanDrafts.map((draft) => (
+    <TrainingDraftCard
+      key={draft.key}
+      title="Borrador de planificación"
+      description={getQuickPlanDraftLabel(draft)}
+      onContinue={() => openQuickPlanEditor(draft.key)}
+      onDiscard={() => {
+        clearQuickPlanDraft(draft.key);
+        setQuickPlanDrafts(listQuickPlanDrafts(quickPlanStorageKey));
+      }}
+    />
+  ));
 
   const startSavedRoutine = (routine) => {
     localStorage.setItem(
@@ -6553,8 +6561,7 @@ function Routines({
     setQuickPlanRoutineToSchedule(getEntityId(firstSavedRoutine));
     setFirstSavedRoutine(null);
     setWorkspaceView("plans");
-    quickPlanOpenedFromTraining.current = false;
-    setQuickPlanOpen(true);
+    openQuickPlanEditor(newQuickPlanDraftKey(quickPlanStorageKey));
   };
   const visiblePlans = isCoach ? planTemplates : visibleTrainingPlans;
   const isPlanWorkspace = ["plans", "templates"].includes(workspaceView);
@@ -6614,6 +6621,7 @@ function Routines({
                 <TrainingWorkspaceCreateButton view="plans" onClick={openNewPlan} />
               </div>
             )}
+            {planDraftCards}
           </>
         )}
         {!activePlan && !isCoach && !planListFromTraining && (
@@ -6756,42 +6764,16 @@ function Routines({
           </div>
         </div>
 
-        {!activePlan && !planListFromTraining && pendingRoutineDraft ? (
-          <aside className="flex items-center gap-3 rounded-xl bg-[color:var(--surface-subtle)] px-3 py-3">
-            <span
-              className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--text)]"
-              aria-hidden="true"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-[color:var(--text)]">
-                Rutina sin terminar
-              </p>
-              <p className="mt-0.5 truncate text-xs text-[color:var(--text-muted)]">
-                {pendingRoutineDraft.routine?.name || "Sin nombre"} ·{" "}
-                {pendingRoutineDraft.routine?.exercises?.length || 0}{" "}
-                {pendingRoutineDraft.routine?.exercises?.length === 1
-                  ? "ejercicio"
-                  : "ejercicios"}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                onClick={discardRoutineDraft}
-                className="h-9 rounded-full px-2 text-[11px] font-medium text-[color:var(--text-muted)] transition hover:text-[color:var(--text)] sm:px-3 sm:text-xs"
-              >
-                Descartar
-              </button>
-              <button
-                type="button"
-                onClick={resumeRoutineDraft}
-                className="h-9 rounded-full bg-[#181918] px-3 text-[11px] font-semibold text-white dark:bg-[#e2ff00] dark:text-[#111211] sm:px-4 sm:text-xs"
-              >
-                Continuar
-              </button>
-            </div>
-          </aside>
-        ) : null}
+        {!planListFromTraining && pendingRoutineDraft && (
+          <TrainingDraftCard
+            title="Borrador de rutina"
+            description={
+              `${pendingRoutineDraft.routine?.name || "Sin nombre"} · ${pendingRoutineDraft.routine?.exercises?.length || 0} ${pendingRoutineDraft.routine?.exercises?.length === 1 ? "ejercicio" : "ejercicios"}`
+            }
+            onContinue={resumeRoutineDraft}
+            onDiscard={discardRoutineDraft}
+          />
+        )}
 
         {!activePlan && !planListFromTraining ? (
           <div
@@ -6880,6 +6862,8 @@ function Routines({
           />
         )}
 
+        {!activePlan && !planListFromTraining && workspaceView === "plans" && planDraftCards}
+
         {!activePlan && workspaceLoading ? (
           <div className="min-h-52 border-y border-[color:var(--border)]">
             <OperationLoader
@@ -6944,9 +6928,7 @@ function Routines({
                 ) : (
                   <Dumbbell className="h-4 w-4" />
                 )}
-                {quickPlanRoutines.length
-                  ? "Crear primera planificación"
-                  : "Crear primera planificación"}
+                Crear primera planificación
               </Button>
             ) : null}
           </div>
@@ -7587,6 +7569,7 @@ function Routines({
           onRetryLibrary={() => window.location.reload()}
           onSave={handleSave}
           onClose={closeModal}
+          replacementPlanDay={replacementPlanDay}
           onOpenLibrary={() => {
             setSelectedRoutine(null);
             setModalMode(null);
@@ -7767,7 +7750,7 @@ function Routines({
         <QuickPlanSetup
           loading={openingQuickPlan}
           routines={quickPlanRoutines}
-          storageKey={quickPlanStorageKey}
+          storageKey={quickPlanEditingKey}
           addedRoutineId={quickPlanAddedRoutineId}
           routineToScheduleId={quickPlanRoutineToSchedule}
           suspended={Boolean(modalMode)}
@@ -7778,6 +7761,7 @@ function Routines({
           onCreateRoutine={() => openCreate()}
           onCreate={createQuickPlan}
           onClose={(created) => {
+            setQuickPlanDrafts(listQuickPlanDrafts(quickPlanStorageKey));
             setQuickPlanIntentHandled(true);
             setQuickPlanOpen(false);
             setQuickPlanAddedRoutineId(null);
@@ -7789,6 +7773,7 @@ function Routines({
             }
           }}
           onView={(plan) => {
+            setQuickPlanDrafts(listQuickPlanDrafts(quickPlanStorageKey));
             quickPlanOpenedFromTraining.current = false;
             setQuickPlanOpen(false);
             setQuickPlanAddedRoutineId(null);

@@ -23,6 +23,7 @@ import MobilePageHeader from "../layout/MobilePageHeader";
 import OperationLoader from "../system/OperationLoader";
 import Button from "../ui/button";
 import { Field, Input, Select, Textarea } from "../ui/field";
+import DraftExitDialog from "./DraftExitDialog";
 import RoutineThumbnail from "./RoutineThumbnail";
 import { PlanDetailDayLabel, PlanDetailHero, RoutineListRow } from "./TrainingWorkspace";
 import { estimateRoutineListMinutes } from "../../utils/sessionDurationEstimate";
@@ -88,6 +89,8 @@ export default function QuickPlanSetup({
   const [query, setQuery] = useState("");
   const [initial] = useState(() => readQuickPlanDraft(storageKey));
   const [draftSaved, setDraftSaved] = useState(null);
+  const [exitConfirmationOpen, setExitConfirmationOpen] = useState(false);
+  const [exitError, setExitError] = useState("");
   const [dayRoutines, setDayRoutines] = useState(() => initialWeek(initial));
   const [restDays, setRestDays] = useState(initial.restDays || []);
   const [durationWeeks, setDurationWeeks] = useState(
@@ -230,7 +233,23 @@ export default function QuickPlanSetup({
       setEditingSetting(null);
       return;
     }
+    if (!createdPlan && !loading && hasDraft) {
+      setExitError("");
+      setExitConfirmationOpen(true);
+      return;
+    }
     onClose(Boolean(createdPlan));
+  };
+  const saveDraftAndExit = () => {
+    if (!saveQuickPlanDraft(storageKey, draftSnapshot)) {
+      setExitError("No pudimos guardar el borrador. Puedes seguir editando e intentarlo de nuevo.");
+      return;
+    }
+    onClose(false);
+  };
+  const discardDraftAndExit = () => {
+    clearQuickPlanDraft(storageKey);
+    onClose(false);
   };
   const assignDay = (index, routineId) => {
     setRestDays((current) =>
@@ -488,7 +507,7 @@ export default function QuickPlanSetup({
       mobilePage
       overlayClassName="quick-plan-overlay"
       title={title}
-      ariaHidden={!loading && (editingDay !== null || Boolean(editingSetting))}
+      ariaHidden={exitConfirmationOpen || (!loading && (editingDay !== null || Boolean(editingSetting)))}
       header={
         <MobilePageHeader
           title={title}
@@ -722,6 +741,17 @@ export default function QuickPlanSetup({
   return (
     <>
       {weekDialog}
+      {exitConfirmationOpen && (
+        <DraftExitDialog
+          error={exitError}
+          onSave={saveDraftAndExit}
+          onDiscard={discardDraftAndExit}
+          onContinue={() => setExitConfirmationOpen(false)}
+        >
+          Guarda tu semana para retomarla más tarde.
+          {(partialPlan || requestId) && " Si ya se creó un plan en tu cuenta, seguirá disponible en Planificaciones."}
+        </DraftExitDialog>
+      )}
       {editingSetting && !loading && (
         <Modal
           portal

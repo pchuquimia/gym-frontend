@@ -58,6 +58,36 @@ export function TrainingWorkspaceCreateButton({ view, onClick }) {
   );
 }
 
+export function TrainingDraftCard({ title, description, onContinue, onDiscard }) {
+  return (
+    <aside className="grid min-w-0 grid-cols-[0.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-xl bg-[color:var(--surface-subtle)] px-3 py-2.5 min-[420px]:grid-cols-[0.5rem_minmax(0,1fr)_auto]">
+      <span className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--text)]" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-[color:var(--text)]">{title}</p>
+        <p className="mt-0.5 truncate text-xs text-[color:var(--text-muted)]">{description}</p>
+      </div>
+      <div className="col-start-2 flex items-center justify-self-end gap-1 min-[420px]:col-start-3">
+        {onDiscard && (
+          <button
+            type="button"
+            onClick={onDiscard}
+            className="h-9 rounded-full px-2 text-[11px] font-medium text-[color:var(--text-muted)] transition hover:text-[color:var(--text)] sm:px-3 sm:text-xs"
+          >
+            Descartar
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onContinue}
+          className="h-9 rounded-full bg-[#181918] px-3 text-[11px] font-semibold text-white dark:bg-[#e2ff00] dark:text-[#111211] sm:px-4 sm:text-xs"
+        >
+          Continuar
+        </button>
+      </div>
+    </aside>
+  );
+}
+
 export function TrainingWorkspaceSection({
   view,
   hasActivePlan,

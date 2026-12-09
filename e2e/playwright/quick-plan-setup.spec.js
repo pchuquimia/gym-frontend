@@ -287,8 +287,30 @@ test("Rutinas alinea el título, las pestañas y el contenido en móvil y escrit
       }
     }
   }
+  await page.setViewportSize({ width: 320, height: 568 });
   await shell.getByRole("button", { name: "Nueva rutina", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Nueva rutina" })).toBeVisible();
+  const routineEditor = page.getByRole("dialog", { name: "Nueva rutina" });
+  await routineEditor.getByRole("radio", { name: /Empuje/ }).click();
+  await routineEditor.getByRole("button", { name: "Volver", exact: true }).click();
+  const exit = page.getByRole("dialog", { name: "¿Guardar el borrador?" });
+  await expect(exit.getByRole("heading", { name: "¿Guardar el borrador?" })).toBeInViewport({ ratio: 1 });
+  for (const action of ["Guardar como borrador", "Seguir editando", "Descartar cambios"]) {
+    await expect(exit.getByRole("button", { name: action })).toBeInViewport({ ratio: 1 });
+  }
+  expect(await exit.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("salir-de-nueva-rutina.png") });
+  await exit.getByRole("button", { name: "Guardar como borrador" }).click();
+  await expect(routineEditor).toHaveCount(0);
+  await expect(shell.getByText("Borrador de rutina", { exact: true })).toBeVisible();
+
+  await page.reload();
+  const draft = shell.locator("aside").filter({ hasText: "Borrador de rutina" });
+  await expect(draft).toBeVisible();
+  await draft.getByRole("button", { name: "Continuar" }).click();
+  await expect(routineEditor.getByRole("radio", { name: /Empuje/ })).toHaveAttribute("aria-checked", "true");
+  await routineEditor.getByRole("button", { name: "Volver", exact: true }).click();
+  await exit.getByRole("button", { name: "Descartar cambios" }).click();
+  await expect(draft).toHaveCount(0);
 });
 
 test("Entrenar abre el organizador con historial y permite retomar el borrador", async ({
@@ -365,11 +387,32 @@ test("Entrenar abre el organizador con historial y permite retomar el borrador",
   await expect(dialog.getByText("Borrador guardado automáticamente")).toBeVisible();
   await settings.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("organiza-tu-semana.png") });
-  await dialog.getByRole("button", { name: "Volver" }).click();
+  const back = dialog.getByRole("button", { name: "Volver" });
+  const confirmation = page.getByRole("dialog", { name: "¿Guardar el borrador?" });
+  await back.click();
+  await expect(confirmation.getByRole("button", { name: "Guardar como borrador" })).toBeInViewport({ ratio: 1 });
+  await expect(confirmation.getByRole("button", { name: "Descartar cambios" })).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("salir-del-organizador.png") });
+  await confirmation.getByRole("button", { name: "Seguir editando" }).click();
+  await expect(back).toBeFocused();
+  await expect(monday).toBeVisible();
+  await back.click();
+  await confirmation.getByRole("button", { name: "Guardar como borrador" }).click();
+  const draftCard = page.locator("aside").filter({ hasText: "Borrador de planificación" });
+  await expect(draftCard).toBeVisible();
   await expect(trigger).toBeFocused();
   await expect(trigger).toBeInViewport();
   await trigger.click();
+  await expect(dialog.getByRole("button", { name: "Lunes: Añadir rutina" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Martes: Añadir rutina" }).click();
+  await page.getByRole("dialog", { name: "Rutina para el martes" })
+    .getByRole("button", { name: routineName, exact: true }).click();
+  await back.click();
+  await confirmation.getByRole("button", { name: "Descartar cambios" }).click();
+  await expect(draftCard).toHaveCount(1);
+  await draftCard.getByRole("button", { name: "Continuar", exact: true }).click();
   await expect(monday).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Martes: Añadir rutina" })).toBeVisible();
   await dialog.getByRole("button", { name: "Activar plan" }).click();
   const success = page.getByRole("dialog", { name: "Planificación lista" });
   await expect(success.getByText(/Plan activo/)).toBeVisible();
@@ -465,7 +508,8 @@ test("corrige una fecha local vencida y conserva cinco semanas en la vista y el 
     }));
   });
   await openPlanner(page);
-  await page.getByRole("button", { name: "Organizar mi semana" }).click();
+  await page.locator("aside").filter({ hasText: "Borrador de planificación" })
+    .getByRole("button", { name: "Continuar", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Organiza tu semana" });
   await expect(dialog.getByRole("button", { name: "Activar plan" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Usar hoy" }).click();
@@ -580,6 +624,12 @@ test("Ver planificaciones abre una vista propia y el calendario no cubre el avis
   if (info.project.name.includes("mobile")) {
     await page.setViewportSize({ width: 320, height: 680 });
   }
+  await page.addInitScript(() => {
+    localStorage.setItem("rirfit_quick_plan_independent-athlete", JSON.stringify({
+      name: "Mi borrador de fuerza",
+      dayRoutines: { 1: "lower" },
+    }));
+  });
   await openPlanner(page, { completedHistory: true });
   const plansLink = page.getByRole("button", {
     name: "Ver planificaciones",
@@ -604,6 +654,9 @@ test("Ver planificaciones abre una vista propia y el calendario no cubre el avis
   const newPlan = page.getByRole("button", { name: "Nuevo plan", exact: true });
   await expect(newPlan).toBeInViewport({ ratio: 1 });
   await expect(newPlan).toHaveText("Nuevo plan");
+  const savedDraft = page.locator("aside").filter({ hasText: "Borrador de planificación" });
+  await expect(savedDraft).toContainText("Mi borrador de fuerza");
+  await expect(savedDraft.getByRole("button", { name: "Continuar", exact: true })).toBeVisible();
   const [titleBounds, backBounds, actionBounds] = await Promise.all(
     [title, page.getByRole("button", { name: "Volver", exact: true }), newPlan]
       .map((element) => element.boundingBox()),
@@ -623,6 +676,7 @@ test("Ver planificaciones abre una vista propia y el calendario no cubre el avis
   await newPlan.click();
   const organizer = page.getByRole("dialog", { name: "Organiza tu semana" });
   await expect(organizer).toBeVisible();
+  await expect(organizer.getByRole("button", { name: "Lunes: Añadir rutina" })).toBeVisible();
   await organizer.getByRole("button", { name: "Volver" }).click();
   await expect(newPlan).toBeInViewport({ ratio: 1 });
   await plan.click();

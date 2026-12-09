@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import OperationLoader from "../system/OperationLoader";
 import Button from "../ui/button";
-import { RoutineListRow } from "./TrainingWorkspace";
+import { RoutineListRow, TrainingDraftCard } from "./TrainingWorkspace";
 import RestTimingControl from "./RestTimingControl";
 import TrainingScheduleConfirmation from "./TrainingScheduleConfirmation";
 import {
@@ -22,6 +22,7 @@ import {
   estimateRoutineListMinutes,
 } from "../../utils/sessionDurationEstimate";
 import { getTrainingLoadMetrics } from "../../utils/trainingLoad";
+import { getQuickPlanDraftLabel } from "../../utils/quickPlanDraft";
 import { QUICK_PLAN_RETURN_KEY } from "../../utils/quickPlan";
 import {
   getFixedSlotDate,
@@ -194,6 +195,7 @@ export default function ActivePlanWorkoutPlanner({
   onRetry,
   onOpenPlans,
   onCreateQuickPlan = onOpenPlans,
+  quickPlanDrafts = [],
   onExtendPlan,
   onStart,
   onAdvance,
@@ -390,7 +392,7 @@ export default function ActivePlanWorkoutPlanner({
               })}
             </div>
             <div className="free-training__plan-actions" role="group" aria-label="Planificación">
-              <Button type="button" onClick={onCreateQuickPlan} data-quick-plan-trigger>
+              <Button type="button" onClick={() => onCreateQuickPlan()} data-quick-plan-trigger>
                 Organizar mi semana
               </Button>
               {(scheduledPlan || completedPlan) && (
@@ -399,6 +401,18 @@ export default function ActivePlanWorkoutPlanner({
                 </Button>
               )}
             </div>
+            {quickPlanDrafts.length > 0 && (
+              <div className="mt-3 grid max-w-[26rem] gap-2">
+                {quickPlanDrafts.map((draft) => (
+                  <TrainingDraftCard
+                    key={draft.key}
+                    title="Borrador de planificación"
+                    description={getQuickPlanDraftLabel(draft)}
+                    onContinue={() => onCreateQuickPlan(draft.key)}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </section>
       );

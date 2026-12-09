@@ -488,6 +488,9 @@ describe("QuickPlanSetup", () => {
     await userEvent.type(screen.getByLabelText("Notas (opcional)"), "Progresar sin prisa");
     await finishEditing();
     await userEvent.click(screen.getByRole("button", { name: "Volver" }));
+    expect(onClose).not.toHaveBeenCalled();
+    const confirmation = screen.getByRole("dialog", { name: "¿Guardar el borrador?" });
+    await userEvent.click(within(confirmation).getByRole("button", { name: "Guardar como borrador" }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(localStorage.getItem("test-plan")).toContain("pierna");
     expect(props.onCreate).not.toHaveBeenCalled();
@@ -517,6 +520,30 @@ describe("QuickPlanSetup", () => {
     expect(screen.getByText("Borrador guardado automáticamente")).toBeVisible();
     expect(screen.queryByRole("button", { name: /descartar|quitar copia/i })).toBeNull();
     expect(localStorage.getItem("draft-status")).toContain("pierna");
+  });
+  it("keeps the week when continuing and clears both stores when discarding at exit", async () => {
+    const onClose = vi.fn();
+    sessionStorage.setItem("discard-week", JSON.stringify({ dayRoutines: { 1: "torso" } }));
+    const { unmount } = render(
+      <QuickPlanSetup {...props} storageKey="discard-week" onClose={onClose} />,
+    );
+    const back = screen.getByRole("button", { name: "Volver" });
+    await userEvent.click(back);
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Seguir editando" }));
+    expect(back).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Lunes: Torso" })).toBeVisible();
+
+    await userEvent.click(back);
+    await userEvent.click(screen.getByRole("button", { name: "Descartar cambios" }));
+    expect(onClose).toHaveBeenCalledWith(false);
+    expect(localStorage.getItem("discard-week")).toBeNull();
+    expect(sessionStorage.getItem("discard-week")).toBeNull();
+    unmount();
+
+    render(<QuickPlanSetup {...props} storageKey="discard-week" />);
+    expect(screen.getByRole("button", { name: "Lunes: Añadir rutina" })).toBeVisible();
   });
   it("clears both draft stores only after a successful creation", async () => {
     sessionStorage.setItem(
@@ -555,6 +582,9 @@ describe("QuickPlanSetup", () => {
     await userEvent.click(screen.getByRole("button", { name: "Activar plan" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Offline");
     await userEvent.click(screen.getByRole("button", { name: "Volver" }));
+    const confirmation = screen.getByRole("dialog", { name: "¿Guardar el borrador?" });
+    expect(confirmation).toHaveTextContent("seguirá disponible en Planificaciones");
+    await userEvent.click(within(confirmation).getByRole("button", { name: "Guardar como borrador" }));
     unmount();
     render(
       <QuickPlanSetup {...props} storageKey="retry" onCreate={onCreate} />,

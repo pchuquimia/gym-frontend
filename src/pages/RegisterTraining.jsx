@@ -139,6 +139,7 @@ import {
   TRAINING_PLAN_LIST_INTENT_KEY,
 } from "../utils/trainingPlanNavigation";
 import { QUICK_PLAN_INTENT_KEY } from "../utils/quickPlan";
+import { getQuickPlanDraftKey, listQuickPlanDrafts } from "../utils/quickPlanDraft";
 import { getCurrentPlanWeek } from "../utils/trainingPlanDates";
 import { estimateTrainingCalories } from "../utils/calorieEstimate";
 import {
@@ -7660,8 +7661,9 @@ export default function RegisterTraining({
                       window.sessionStorage.setItem(TRAINING_PLAN_LIST_INTENT_KEY, "1");
                       onNavigate?.("rutinas");
                     }}
-                    onCreateQuickPlan={() => {
-                      window.sessionStorage.setItem(QUICK_PLAN_INTENT_KEY, "1");
+                    quickPlanDrafts={listQuickPlanDrafts(getQuickPlanDraftKey(authUser))}
+                    onCreateQuickPlan={(draftKey = "1") => {
+                      window.sessionStorage.setItem(QUICK_PLAN_INTENT_KEY, draftKey);
                       onNavigate?.("rutinas");
                     }}
                     onExtendPlan={
