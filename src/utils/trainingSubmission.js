@@ -30,6 +30,10 @@ export const usesBodyweightLoad = (exercise = {}) => {
   );
 };
 
+const requiresWholeReps = (entry) =>
+  parseTrainingNumber(entry.savedReps) === null ||
+  parseTrainingNumber(getEntryReps(entry)) !== parseTrainingNumber(entry.savedReps);
+
 export const getBodyweightCompletionIssue = (exercise = {}, entry = {}) => {
   if (!usesBodyweightLoad(exercise)) return null;
 
@@ -46,12 +50,14 @@ export const getTrainingCompletionIssue = (exercise, entry) =>
   getTrainingEntryIssue(entry, {
     requiresWeight: classifyExerciseLoad(exercise) !== "cardio",
     completed: true,
+    wholeReps: requiresWholeReps(entry),
   }) || getBodyweightCompletionIssue(exercise, entry);
 
 export const getTrainingEntryErrorMessage = (issue, exercise) => {
   if (issue === "missing_weight" && usesBodyweightLoad(exercise)) {
     return "Ingresa la carga o un 0 explícito si no agregaste peso o asistencia.";
   }
+  if (issue === "fractional_reps") return "Ingresa un número entero de repeticiones.";
   return issue === "missing_weight" || issue === "invalid_weight"
     ? "Ingresa un peso válido."
     : "Ingresa repeticiones mayores que cero.";
@@ -74,6 +80,7 @@ export const getTrainingDraftEntryError = (exercises) => {
         const issue = getTrainingEntryIssue(entry, {
           requiresWeight,
           completed,
+          wholeReps: requiresWholeReps(entry),
         });
         if (issue) {
           const message = getTrainingEntryErrorMessage(issue, exercise);

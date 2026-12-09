@@ -13,6 +13,8 @@ describe("TRAINING_LIST_FIELDS", () => {
     [
       "trainingPlanId",
       "trainingPlanSlotId",
+      "scheduleOverride.acknowledged",
+      "scheduleOverride.scheduledDate",
       "durationSeconds",
       "totalVolume",
       "exercises.exerciseId",
@@ -32,6 +34,8 @@ describe("TRAINING_LIST_FIELDS", () => {
   it("usa un resumen liviano para desbloquear la aplicación", () => {
     const summaryFields = new Set(TRAINING_SUMMARY_FIELDS.split(","));
     expect(summaryFields.has("trainingPlanId")).toBe(true);
+    expect(summaryFields.has("scheduleOverride.acknowledged")).toBe(true);
+    expect(summaryFields.has("scheduleOverride.scheduledDate")).toBe(true);
     expect(summaryFields.has("durationSeconds")).toBe(true);
     expect(summaryFields.has("totalVolume")).toBe(true);
     expect(

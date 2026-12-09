@@ -62,7 +62,10 @@ import { getExerciseImageUrl } from "../utils/cloudinary";
 import { scoreExerciseSearch } from "../utils/exerciseSearch";
 import { buildRoutineExerciseOptionMap } from "../utils/routineExerciseOptions";
 import {
+  getFixedSlotDate,
   getPlanExtensionPreview,
+  getTrainingPlanDayDate as getPlanDayDate,
+  matchesFixedTrainingSlot,
   planStartsInFuture,
 } from "../utils/trainingPlanDates";
 import {
@@ -498,12 +501,6 @@ const getPlanWeekIndex = (plan, now = new Date()) => {
     Math.max(0, Number(plan.durationWeeks || 1) - 1),
     Math.max(0, Math.floor((today - start) / (7 * 86400000))),
   );
-};
-const getPlanDayDate = (plan, weekIndex, dayIndex) => {
-  const date = new Date(plan.startDate);
-  date.setUTCHours(0, 0, 0, 0);
-  date.setUTCDate(date.getUTCDate() + weekIndex * 7 + dayIndex);
-  return date;
 };
 const toPlanIsoDate = (date) => date.toISOString().slice(0, 10);
 const formatPlanDayDate = (date) =>
@@ -4378,29 +4375,21 @@ export function TrainingPlanSchedule({
   const routineById = new Map(
     routines.map((routine) => [String(routine.id || routine._id), routine]),
   );
-  const weekTrainings = (trainings || []).filter((training) => {
-    if (sequential) return false;
-    const date = String(training.date || "").slice(0, 10);
-    return date >= toPlanIsoDate(weekStart) && date <= toPlanIsoDate(weekEnd);
-  });
-  const findTrainingForDay = (day) =>
-    weekTrainings.find((training) => {
-      const belongsToPlanSlot =
-        String(training.trainingPlanId || "") === String(plan._id || plan.id) &&
-        training.trainingPlanSlotId === day.slotId;
-      const belongsToLegacySlot =
-        !training.trainingPlanId &&
-        training.trainingPlanSlotId &&
-        training.trainingPlanSlotId === day.slotId;
-      const usesScheduledRoutine =
-        day.routineId && String(training.routineId) === String(day.routineId);
-
-      return belongsToPlanSlot || belongsToLegacySlot || usesScheduledRoutine;
-    });
-  const completedTrainingDays = schedule.filter((day) => {
-    if (day.type !== "training" || !day.routineId || sequential) return false;
-    return Boolean(findTrainingForDay(day));
-  }).length;
+  const findTrainingForDay = (day, index) =>
+    !sequential && day.type === "training"
+      ? (trainings || []).find((training) =>
+          matchesFixedTrainingSlot(training, {
+            planId,
+            day,
+            plannedDate: toPlanIsoDate(getFixedSlotDate(plan, selectedWeek, day, index)),
+            weekStart: toPlanIsoDate(weekStart),
+            weekEnd: toPlanIsoDate(weekEnd),
+          }),
+        )
+      : undefined;
+  const completedTrainingDays = schedule.filter(
+    (day, index) => Boolean(findTrainingForDay(day, index)),
+  ).length;
   const totalTrainingDays = schedule.filter(
     (day) => day.type === "training",
   ).length;
@@ -4489,7 +4478,7 @@ export function TrainingPlanSchedule({
         {schedule.map((day, index) => {
           const date = sequential
             ? null
-            : getPlanDayDate(plan, selectedWeek, index);
+            : getFixedSlotDate(plan, selectedWeek, day, index);
           const dateIso = date ? toPlanIsoDate(date) : "";
           const isToday = dateIso === todayIso;
           const isCurrent =
@@ -4498,7 +4487,7 @@ export function TrainingPlanSchedule({
           const routine = day.routineId
             ? routineById.get(String(day.routineId))
             : null;
-          const training = !sequential ? findTrainingForDay(day) : null;
+          const training = findTrainingForDay(day, index);
           const isRest = day.type !== "training";
           const primaryLabel = isRest
             ? day.type === "rest"

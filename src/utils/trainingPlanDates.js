@@ -41,3 +41,43 @@ export const getCurrentPlanWeek = (plan, dateValue) => {
     Math.max(0, Math.floor((selectedDate - start) / (7 * 86400000))),
   );
 };
+export const getTrainingPlanDayDate = (plan, weekIndex, dayOffset) => {
+  const date = new Date(plan.startDate);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() + weekIndex * 7 + dayOffset);
+  return date;
+};
+
+export const getFixedSlotDate = (plan, weekIndex, day, fallbackIndex) => {
+  const dayIndex = Number(day.dayIndex);
+  if (!Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > 7) {
+    return getTrainingPlanDayDate(plan, weekIndex, fallbackIndex);
+  }
+  const date = getTrainingPlanDayDate(plan, weekIndex, 0);
+  const mondayBasedDay = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() + (dayIndex - 1 - mondayBasedDay + 7) % 7);
+  return date;
+};
+
+export const matchesFixedTrainingSlot = (
+  training,
+  { planId, day, plannedDate, weekStart, weekEnd },
+) => {
+  const trainingPlanId = String(training.trainingPlanId || "");
+  const slotId = String(training.trainingPlanSlotId || "");
+  const actualDate = String(training.date || "").slice(0, 10);
+  const sameRoutine =
+    Boolean(day.routineId) && String(training.routineId) === String(day.routineId);
+
+  if (trainingPlanId && trainingPlanId !== String(planId)) return false;
+  if (!slotId) return sameRoutine && actualDate === plannedDate;
+  if (slotId !== String(day.slotId || "") || (!trainingPlanId && !sameRoutine)) {
+    return false;
+  }
+
+  const scheduledDate = training.scheduleOverride?.acknowledged
+    ? String(training.scheduleOverride.scheduledDate || "").slice(0, 10)
+    : "";
+  const occurrenceDate = scheduledDate || actualDate;
+  return occurrenceDate >= weekStart && occurrenceDate <= weekEnd;
+};

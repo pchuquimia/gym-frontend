@@ -248,8 +248,8 @@ export default function SetRow({
                   <input
                     className="min-w-0 bg-transparent text-center text-sm font-semibold tabular-nums outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0"
                     type="text"
-                    inputMode="decimal"
-                    pattern="[0-9]*[.,]?[0-9]*"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     value={entry.reps ?? ""}
                     readOnly={readOnly}
                     onFocus={moveCaretToEnd}
@@ -258,7 +258,7 @@ export default function SetRow({
                       onChangeEntry?.(
                         entry.id,
                         "reps",
-                        normalizeDecimal(e.target.value),
+                        e.target.value,
                       )
                     }
                     placeholder="—"

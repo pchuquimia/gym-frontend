@@ -1071,13 +1071,21 @@ test("guarda una sesión en su día y abre el resumen", async ({
 });
 
 test("una sesión finalizada con series pendientes no vuelve a ofrecer continuar en Entrenar", async ({ page }, testInfo) => {
-  const { finish, draftDeletions } = await openTraining(page, testInfo, {
+  const { finish, attempts, draftDeletions } = await openTraining(page, testInfo, {
     plannedDay: 4, archived: true, savedInAgenda: true,
   });
   await page.getByRole("button", { name: /^Finalizar( entrenamiento)?$/ }).first().click();
-  await page.getByRole("button", { name: "Finalizar de todos modos" }).click();
+  const pending = page.getByRole("dialog", { name: "Falta un ejercicio" });
+  await expect(pending.getByRole("button", { name: "Volver a Sentadilla" })).toBeVisible();
+  await expect(pending.getByText("2 series pendientes")).toBeVisible();
+  expect(attempts).toHaveLength(0);
+  await pending.getByRole("button", { name: "Finalizar de todos modos" }).click();
+  await expect(finish.getByText("Sesión parcial", { exact: true })).toBeVisible();
+  await expect(finish.getByRole("heading", { name: "Foto del entrenamiento" })).toBeVisible();
+  expect(attempts).toHaveLength(0);
   await finish.getByRole("button", { name: "Guardar entrenamiento" }).click();
   await expect(page.locator('[data-page-view="resumen_sesion"]')).toBeVisible();
+  expect(attempts).toHaveLength(1);
   await expect.poll(() => page.evaluate(() => localStorage.getItem("active_training_snapshot"))).toBeNull();
   expect(draftDeletions).toHaveLength(1);
   await page.evaluate(() => localStorage.setItem("active_page", "registrar"));
@@ -1244,6 +1252,19 @@ test("requiere datos válidos al marcar una serie y la reabre si se borran las r
   if (testInfo.project.name.includes("mobile")) {
     await page.setViewportSize({ width: 320, height: 740 });
     expect((await measureRow()).weightWidth).toBeGreaterThanOrEqual(56);
+    for (const field of [weight, reps]) {
+      const fontSize = await field.evaluate((input) =>
+        parseFloat(getComputedStyle(input).fontSize),
+      );
+      expect(fontSize).toBeGreaterThanOrEqual(16);
+    }
+    expect(await weight.evaluate(async (input) => {
+      await document.fonts.ready;
+      const style = getComputedStyle(input);
+      const text = document.createElement("canvas").getContext("2d");
+      text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      return text.measureText(input.value).width <= input.clientWidth;
+    })).toBe(true);
     const finishButton = page.getByRole("button", {
       name: "Finalizar entrenamiento",
     });
@@ -1302,6 +1323,7 @@ test("las opciones de cada ejercicio solo aparecen al desplegarlo y permiten edi
   const panel = exercise.locator(".training-exercise-card__settings");
   await expect(panel).toBeVisible();
   const note = panel.getByRole("textbox", { name: "Ajuste de Sentadilla" });
+  await expect(note).toHaveCSS("font-size", "16px");
   await note.fill("Asiento 3");
   await options.click();
   await expect(panel).toHaveCount(0);
@@ -1393,7 +1415,9 @@ test("las ventanas del registro mantienen sus controles accesibles al girar el d
   await page.locator("[data-add-training-exercise]").click();
   const picker = page.getByRole("dialog", { name: "Agregar ejercicio" });
   await expect(picker.getByText("Remo en polea", { exact: true })).toBeVisible();
-  await picker.getByRole("searchbox", { name: "Buscar ejercicios" }).fill("sin coincidencias");
+  const search = picker.getByRole("searchbox", { name: "Buscar ejercicios" });
+  await expect(search).toHaveCSS("font-size", "16px");
+  await search.fill("sin coincidencias");
   await expect(picker.getByText("No encontramos ejercicios con esta búsqueda.")).toBeVisible();
   await picker.getByRole("button", { name: "Ver todos los ejercicios" }).click();
   await expect(picker.getByText("Remo en polea", { exact: true })).toBeVisible();
@@ -1956,6 +1980,65 @@ test("al volver a Bi o Tri recupera las entradas mientras se edita", async ({ pa
   await select("Triserie");
   await expect(reps(2)).toHaveValue("13");
   await expect(reps(3)).toHaveValue("9");
+});
+
+test("avisa antes de guardar sin entradas ocultas y exige repeticiones enteras", async ({ page }, testInfo) => {
+  const { attempts, finish } = await openTraining(page, testInfo, {
+    plannedDay: 4, editingSeries: true,
+  });
+  await page.getByRole("button", { name: "Expandir Sentadilla" }).first().click();
+  await page.getByRole("button", { name: "Opciones de Sentadilla" }).first().click();
+  const format = page.getByRole("group", { name: "Formato" });
+  await format.getByRole("button", { name: "Triserie", exact: true }).click();
+  await page.getByRole("textbox", { name: /kilogramos, Sentadilla, serie 1, entrada 1$/ }).fill("22.5");
+  const reps = (name) => page.getByRole("textbox", { name, exact: true });
+  await reps("Repeticiones, Sentadilla, serie 1, entrada 1").fill("8,5");
+  await reps("Repeticiones, Sentadilla, serie 1, entrada 2").fill("12");
+  await format.getByRole("button", { name: "Normal", exact: true }).click();
+  const complete = page.getByRole("button", { name: "Completar Sentadilla, serie 1" });
+  await complete.click();
+  await expect(page.getByText(/Ingresa un número entero de repeticiones/).first()).toBeVisible();
+  await expect(complete).toBeVisible();
+  await reps("Repeticiones, Sentadilla, serie 1").fill("8");
+  await complete.click();
+  const save = async () => {
+    await page.getByRole("button", { name: /^Finalizar( entrenamiento)?$/ }).first().click();
+    await page.getByRole("button", { name: "Finalizar de todos modos" }).click();
+    await finish.getByRole("button", { name: "Guardar entrenamiento" }).click();
+  };
+  await save();
+  const warning = page.getByRole("dialog", { name: "Entradas fuera del formato" });
+  await expect(warning).toBeVisible();
+  expect(attempts).toHaveLength(0);
+  await warning.getByRole("button", { name: "Revisar" }).click();
+  await expect(reps("Repeticiones, Sentadilla, serie 1")).toHaveValue("8");
+  await save();
+  await warning.getByRole("button", { name: "Guardar sin ellas" }).click();
+  await expect.poll(() => attempts.length).toBe(1);
+  expect(attempts[0].exercises[0].sets[0].entries).toMatchObject([
+    { weightKg: 22.5, reps: 8, done: true },
+  ]);
+});
+
+test("volver a cero en una serie completada requiere confirmación", async ({ page }, testInfo) => {
+  await openTraining(page, testInfo, {
+    editingSeries: true,
+    exerciseConfig: { name: "Dominadas", weightBasis: "additional", loadType: "bodyweight" },
+  });
+  await page.getByRole("button", { name: "Expandir Dominadas" }).first().click();
+  const weight = page.getByRole("textbox", { name: /kilogramos, Dominadas, serie 1$/i });
+  await weight.fill("5");
+  await page.getByRole("textbox", { name: "Repeticiones, Dominadas, serie 1" }).fill("10");
+  const complete = page.getByRole("button", { name: "Completar Dominadas, serie 1" });
+  await complete.click();
+  const pending = page.getByRole("button", { name: "Marcar Dominadas, serie 1 como pendiente" });
+  await expect(pending).toBeVisible();
+  await weight.fill("0");
+  await complete.click();
+  const confirmation = page.getByRole("dialog", { name: "¿Entrenaste con tu peso corporal?" });
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "Sí, peso corporal" }).click();
+  await expect(pending).toBeVisible();
 });
 
 test("el resumen cuenta la serie agregada a una sesión parcial", async ({ page }, testInfo) => {

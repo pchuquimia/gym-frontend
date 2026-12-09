@@ -5,6 +5,8 @@ export const TRAINING_LIST_FIELDS = [
   "routineName",
   "trainingPlanId",
   "trainingPlanSlotId",
+  "scheduleOverride.acknowledged",
+  "scheduleOverride.scheduledDate",
   "progressScopeId",
   "orderSignature",
   "branch",
@@ -58,6 +60,8 @@ export const TRAINING_SUMMARY_FIELDS = [
   "routineName",
   "trainingPlanId",
   "trainingPlanSlotId",
+  "scheduleOverride.acknowledged",
+  "scheduleOverride.scheduledDate",
   "progressScopeId",
   "orderSignature",
   "branch",
@@ -106,5 +110,5 @@ export function getSessionSetCount(training = {}) {
   );
 }
 
-export const TRAINING_LIST_CACHE_VERSION = "details-v1";
-export const TRAINING_SUMMARY_CACHE_VERSION = "summary-v1";
+export const TRAINING_LIST_CACHE_VERSION = "details-v2";
+export const TRAINING_SUMMARY_CACHE_VERSION = "summary-v2";

@@ -158,7 +158,7 @@ describe("TrainingPlanSchedule", () => {
     expect(screen.queryByRole("button", { name: /^Semana \d/ })).toBeNull();
   });
 
-  it("reconoce una rutina completada aunque se entrene otro día de la misma semana", () => {
+  it("cuenta una rutina que se movió de fecha solo en su bloque original", () => {
     render(
       <TrainingPlanSchedule
         plan={{
@@ -167,7 +167,9 @@ describe("TrainingPlanSchedule", () => {
           scheduleMode: "fixed",
           startDate: "2026-08-10",
           durationWeeks: 4,
-          weeklySchedule: schedule,
+          weeklySchedule: schedule.map((day) =>
+            day.slotId === "slot_2" ? { ...day, routineId: "routine_1" } : day,
+          ),
         }}
         routines={[
           {
@@ -178,7 +180,7 @@ describe("TrainingPlanSchedule", () => {
         ]}
         trainings={[
           {
-            date: "2026-09-02",
+            date: "2026-09-01",
             routineId: "routine_1",
             trainingPlanId: "plan_1",
             trainingPlanSlotId: "slot_1",

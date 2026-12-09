@@ -6550,6 +6550,18 @@ button,
   color: var(--text-muted);
   opacity: 1;
 }
+
+/* Keep editable training fields above WebKit's focus-zoom threshold. */
+@media (max-width: 767px), (pointer: coarse) {
+  .training-shell :is(
+    .training-set-entry__field input,
+    .training-exercise-card__setting input,
+    input[type="search"]
+  ) {
+    font-size: max(16px, 1rem);
+  }
+}
+
 @media (min-width: 640px) {
   .training-exercise-card__summary {
     grid-template-columns: 92px minmax(0, 1fr) 44px;
@@ -7121,7 +7133,7 @@ button,
 
   .training-exercise-card__sets[data-removing-series="true"] {
     --training-set-index-width: 1.5rem;
-    --training-set-weight-width: 3.75rem;
+    --training-set-weight-width: 4rem;
     --training-set-reps-width: 3.25rem;
   }
 
@@ -7238,6 +7250,10 @@ button,
     overflow-wrap: break-word;
   }
 
+  .training-set-entry__previous-value > span {
+    min-width: 0;
+  }
+
   .training-set-entry__previous-label {
     display: none;
   }
@@ -7247,8 +7263,8 @@ button,
     border: 0 !important;
     border-radius: 0.75rem !important;
     background: var(--surface-subtle) !important;
-    column-gap: 0.25rem;
-    padding-inline: 0.375rem 0.5rem !important;
+    column-gap: 0.125rem;
+    padding-inline: 0.25rem !important;
   }
 
   .training-set-entry__field--weight,
@@ -7258,8 +7274,7 @@ button,
 
   .training-set-entry__field input {
     width: 100%;
-    padding-inline: 0.125rem;
-    font-size: clamp(0.8125rem, 3.5vw, 0.9375rem) !important;
+    padding-inline: 0;
     font-weight: 600 !important;
   }
 
@@ -7316,15 +7331,15 @@ button,
     .training-exercise-card__set-table-header,
     .training-set-entry,
     .training-set-entry--single {
-      grid-template-columns: 1.75rem minmax(0, 1fr) 3.625rem 3.25rem var(--training-set-actions-width, 2.75rem) !important;
+      grid-template-columns: 1.75rem minmax(0, 1fr) 4.125rem 3.25rem var(--training-set-actions-width, 2.75rem) !important;
       gap: 0.3125rem !important;
     }
     .training-exercise-card__sets[data-removing-series="true"] .training-set-entry,
     .training-exercise-card__sets[data-removing-series="true"] .training-exercise-card__set-table-header {
-      grid-template-columns: 1.5rem minmax(0, 1fr) 3.5rem 3rem var(--training-set-actions-width) !important;
+      grid-template-columns: 1.5rem minmax(0, 1fr) 4rem 3rem var(--training-set-actions-width) !important;
       gap: 0.1875rem !important;
     }
-    .training-exercise-card__sets[data-removing-series="true"] .training-set-entry__previous {
+    .training-set-entry__previous {
       font-size: 0.75rem !important;
     }
     .training-exercise-card__sets[data-removing-series="true"] .training-set-entry__previous-date {
@@ -7337,10 +7352,6 @@ button,
       padding-inline: 0.5rem;
       font-size: 0.625rem;
       letter-spacing: 0;
-    }
-    .training-set-entry__field {
-      padding-inline: 0.25rem !important;
-      column-gap: 0.125rem;
     }
     .training-set-entry__field > span {
       padding-right: 0;

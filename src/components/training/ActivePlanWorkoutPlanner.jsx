@@ -22,6 +22,11 @@ import {
 } from "../../utils/sessionDurationEstimate";
 import { getTrainingLoadMetrics } from "../../utils/trainingLoad";
 import { QUICK_PLAN_RETURN_KEY } from "../../utils/quickPlan";
+import {
+  getFixedSlotDate,
+  getTrainingPlanDayDate as getPlanDayDate,
+  matchesFixedTrainingSlot,
+} from "../../utils/trainingPlanDates";
 import restDayRecoveryImage from "../../assets/rest-day-recovery.webp";
 import completedPlanImage from "../../assets/plan-completed-v2.webp";
 import "./free-training.css";
@@ -45,25 +50,7 @@ const getRoutineHeroImage = (routine) => {
   return ROUTINE_HERO_IMAGES[routineName] || WORKOUT_HERO_IMAGE;
 };
 
-const getPlanDayDate = (plan, weekIndex, dayIndex) => {
-  const date = new Date(plan.startDate);
-  date.setUTCHours(0, 0, 0, 0);
-  date.setUTCDate(date.getUTCDate() + weekIndex * 7 + dayIndex);
-  return date;
-};
-
 const getMondayBasedDay = (date) => (date.getUTCDay() + 6) % 7;
-
-const getFixedSlotDate = (plan, weekIndex, day, fallbackIndex) => {
-  const dayIndex = Number(day.dayIndex);
-  if (!Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > 7) {
-    return getPlanDayDate(plan, weekIndex, fallbackIndex);
-  }
-  const date = getPlanDayDate(plan, weekIndex, 0);
-  const offset = (dayIndex - 1 - getMondayBasedDay(date) + 7) % 7;
-  date.setUTCDate(date.getUTCDate() + offset);
-  return date;
-};
 
 const isoDate = (date) => date.toISOString().slice(0, 10);
 const shortDate = (date) =>
@@ -482,32 +469,24 @@ export default function ActivePlanWorkoutPlanner({
   const today = currentDate || new Date().toLocaleDateString("en-CA");
   const weekStart = getPlanDayDate(plan, selectedWeek, 0);
   const weekEnd = getPlanDayDate(plan, selectedWeek, 6);
-  const weekTrainings = (trainings || []).filter((training) => {
-    const date = String(training.date || "").slice(0, 10);
-    return date >= isoDate(weekStart) && date <= isoDate(weekEnd);
-  });
   const trainingDays = schedule.filter((day) => day.type === "training");
-  const matchesCompletedSlot = (day, index, training) => {
-    const plannedDate = isoDate(
-      getFixedSlotDate(plan, selectedWeek, day, index),
-    );
-    const samePlanSlot =
-      training.trainingPlanId &&
-      String(training.trainingPlanId) === String(plan._id || plan.id) &&
-      String(training.trainingPlanSlotId || "") === String(day.slotId || "");
-    return (
-      samePlanSlot ||
-      (String(training.routineId) === String(day.routineId) &&
-        String(training.date).slice(0, 10) === plannedDate)
-    );
-  };
+  const findTrainingForDay = (day, index) =>
+    !sequential && day.type === "training"
+      ? (trainings || []).find((training) =>
+          matchesFixedTrainingSlot(training, {
+            planId: plan._id || plan.id,
+            day,
+            plannedDate: isoDate(getFixedSlotDate(plan, selectedWeek, day, index)),
+            weekStart: isoDate(weekStart),
+            weekEnd: isoDate(weekEnd),
+          }),
+        )
+      : undefined;
   const completedThisWeek = sequential
     ? 0
     : schedule.filter((day, index) => {
         if (day.type !== "training" || !day.routineId) return false;
-        return weekTrainings.some(
-          (training) => matchesCompletedSlot(day, index, training),
-        );
+        return Boolean(findTrainingForDay(day, index));
       }).length;
   const targetCount = sequential
     ? Math.max(1, schedule.length)
@@ -527,11 +506,7 @@ export default function ActivePlanWorkoutPlanner({
     const routine = day.routineId
       ? routineById.get(String(day.routineId))
       : null;
-    const completedTraining = !sequential
-      ? weekTrainings.find((training) =>
-          matchesCompletedSlot(day, index, training),
-        )
-      : null;
+    const completedTraining = findTrainingForDay(day, index);
     const rest = day.type !== "training";
     const partial = completedTraining && isPartialTraining(completedTraining, routine);
     const completed =

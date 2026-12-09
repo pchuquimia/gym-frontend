@@ -91,8 +91,14 @@ import {
   markExerciseStartedInPlace,
 } from "../utils/autoWorkoutFlow";
 import { getWeightBasisLabel, inferWeightConfig, normalizeWeightBasis } from "../utils/weightConfig";
-import { classifyExerciseLoad } from "../utils/trainingLoad";
-import { getDraftSetEntries, getEntryReps, getEntryWeight, getTrainingEntryIssue } from "../utils/trainingSetData";
+import { getTrainingLoadMetrics } from "../utils/trainingLoad";
+import {
+  getDraftSetEntries,
+  getEntryReps,
+  getEntryWeight,
+  hasTrainingValue,
+  parseTrainingNumber,
+} from "../utils/trainingSetData";
 import {
   computeCompatibleRecentBySet,
   getBestCompatibleReference,
@@ -800,6 +806,7 @@ const normalizeEntries = ({
         previousCompareDate,
         kg: entry.kg ?? entry.weightKg ?? entry.weight ?? "",
         reps: getEntryReps(entry) ?? "",
+        savedReps: entry.savedReps,
         done: Boolean(entry.done),
         completedAt: entry.completedAt || null,
         userEdited: Boolean(entry.userEdited),
@@ -1443,6 +1450,8 @@ export default function RegisterTraining({
   }, [trainingSaveError]);
   const [finishWarningOpen, setFinishWarningOpen] = useState(false);
   const [finishWarningExercises, setFinishWarningExercises] = useState([]);
+  const [hiddenEntriesWarning, setHiddenEntriesWarning] = useState(null);
+  const approvedHiddenEntriesRef = useRef("");
   const [bodyweightConfirmation, setBodyweightConfirmation] = useState(null);
   const [pendingMovementChange, setPendingMovementChange] = useState(null);
   const movementChangeTriggerRef = useRef(null);
@@ -2355,6 +2364,7 @@ export default function RegisterTraining({
                   entries: seedEntries.map((entry) => ({
                     ...entry,
                     done: entry.done ?? s?.done ?? legacyComplete,
+                    savedReps: getEntryReps(entry),
                     userEdited: true,
                   })),
                   seriesType: setType,
@@ -4881,6 +4891,8 @@ export default function RegisterTraining({
     setRecoverDraftConfirmation(false);
     setFinishWarningOpen(false);
     setFinishWarningExercises([]);
+    setHiddenEntriesWarning(null);
+    approvedHiddenEntriesRef.current = "";
     setBodyweightConfirmation(null);
     setPendingMovementChange(null);
     setCompletionPageOpen(false);
@@ -5583,11 +5595,13 @@ export default function RegisterTraining({
     const exercise = exercises.find((item) => item.id === exerciseId);
     const set = exercise?.sets.find((item) => item.id === setId);
     const entry = set?.entries?.find((item) => item.id === entryId);
-    const invalidatesCompletion = entry?.done && Boolean(
-      getTrainingEntryIssue({ ...entry, [field]: value }, {
-        requiresWeight: classifyExerciseLoad(exercise) !== "cardio",
-        completed: true,
-      }),
+    const completionIssue = entry?.done
+      ? getTrainingCompletionIssue(exercise, { ...entry, [field]: value })
+      : null;
+    const invalidatesCompletion = Boolean(
+      completionIssue &&
+      (completionIssue !== "confirm_bodyweight" ||
+        (field === "kg" && parseTrainingNumber(getEntryWeight(entry)) !== 0)),
     );
     setExercises((prev) =>
       prev.map((ex) =>
@@ -6216,6 +6230,37 @@ export default function RegisterTraining({
       if (entryError) {
         if (completionPageOpen) setTrainingSaveError(entryError);
         else toast.error(entryError);
+        return;
+      }
+      const hiddenEntries = exercises.flatMap((exercise) =>
+        (exercise.sets || []).flatMap((set) =>
+          (set.hiddenEntries || [])
+            .filter(
+              (entry) =>
+                entry.done ||
+                entry.completedAt ||
+                (entry.userEdited &&
+                  (hasTrainingValue(getEntryWeight(entry)) ||
+                    hasTrainingValue(getEntryReps(entry)))),
+            )
+            .map((entry) => ({
+              exerciseId: exercise.id,
+              setId: set.id,
+              entryId: entry.id,
+              weight: getEntryWeight(entry),
+              reps: getEntryReps(entry),
+              done: entry.done,
+            })),
+        ),
+      );
+      const key = JSON.stringify(hiddenEntries);
+      if (hiddenEntries.length && approvedHiddenEntriesRef.current !== key) {
+        setHiddenEntriesWarning({
+          key,
+          count: hiddenEntries.length,
+          exerciseId: hiddenEntries[0].exerciseId,
+          scheduleOverride,
+        });
         return;
       }
     }
@@ -7009,9 +7054,10 @@ export default function RegisterTraining({
   const scheduleConfirmation = pendingScheduleChange ? (
     <TrainingScheduleConfirmation
       actualDate={pendingScheduleChange.actualDate}
-      advancesCycle={["sequential_cycle", "flexible_guided"].includes(
-        pendingScheduleChange.scheduleMode,
-      )}
+      advancesCycle={
+        ["sequential_cycle", "flexible_guided"].includes(pendingScheduleChange.scheduleMode) &&
+        getTrainingLoadMetrics({ exercises }).completedSets > 0
+      }
       confirmLabel="Guardar"
       returnFocus={() => completionSaveButton.current}
       onCancel={() => setPendingScheduleChange(null)}
@@ -7057,6 +7103,48 @@ export default function RegisterTraining({
       <p className="text-sm text-[color:var(--text-muted)]">
         Ya hay un registro de esta rutina en la fecha elegida. Si lo reemplazas,
         se guardarán las series de esta sesión.
+      </p>
+    </Modal>
+  ) : null;
+
+  const hiddenEntriesConfirmation = hiddenEntriesWarning ? (
+    <Modal
+      title="Entradas fuera del formato"
+      size="small"
+      portal
+      onClose={() => setHiddenEntriesWarning(null)}
+      footer={
+        <>
+          <Button
+            variant="outline"
+            onClick={() => {
+              const { exerciseId } = hiddenEntriesWarning;
+              setHiddenEntriesWarning(null);
+              if (completionPageOpen) handleDismissCompletionPage();
+              setExpandedExerciseId(exerciseId);
+              focusExerciseBelowToolbar(exerciseId, { delay: 180 });
+            }}
+          >
+            Revisar
+          </Button>
+          <Button
+            onClick={() => {
+              const { key, scheduleOverride } = hiddenEntriesWarning;
+              approvedHiddenEntriesRef.current = key;
+              setHiddenEntriesWarning(null);
+              confirmFinishTraining({ scheduleOverride });
+            }}
+          >
+            Guardar sin ellas
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-[color:var(--text-muted)]">
+        {hiddenEntriesWarning.count === 1
+          ? "Hay una entrada registrada que quedará fuera de la sesión."
+          : `Hay ${hiddenEntriesWarning.count} entradas registradas que quedarán fuera de la sesión.`}{" "}
+        Vuelve al formato anterior del ejercicio para recuperarlas.
       </p>
     </Modal>
   ) : null;
@@ -7107,6 +7195,7 @@ export default function RegisterTraining({
         />
         {scheduleConfirmation}
         {replacementConfirmation}
+        {hiddenEntriesConfirmation}
       </>
     );
   }
@@ -7151,6 +7240,7 @@ export default function RegisterTraining({
     <main className="training-shell relative min-h-0 w-full max-w-full overflow-x-clip bg-[color:var(--bg)] text-[color:var(--text)]">
       {scheduleConfirmation}
       {replacementConfirmation}
+      {hiddenEntriesConfirmation}
       {pendingMovementChange && (
         <TrainingMovementConfirmation
           exerciseName={pendingMovementChange.exerciseName}
