@@ -9,6 +9,9 @@ import { api } from "../services/api";
 
 export default function FinalAssessment({ onBack, onNavigate }) {
   const { user } = useAuth();
+  const [selectedPlanId, setSelectedPlanId] = useState(() =>
+    typeof sessionStorage === "undefined" ? "" : sessionStorage.getItem("rirfit_final_evaluation_plan") || "",
+  );
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: [
       "dashboard-bootstrap",
@@ -21,17 +24,13 @@ export default function FinalAssessment({ onBack, onNavigate }) {
         {},
         { signal },
       );
-      return (
-        snapshot?.followUp?.missions?.find(
-          (mission) =>
-            mission.type === "final_evaluation" &&
-            !mission.completed &&
-            mission.planId,
-        ) ?? null
+      return (snapshot?.followUp?.missions || []).filter(
+        (mission) => mission.type === "final_evaluation" && mission.planId,
       );
     },
   });
-  const planId = data?.planId;
+  const selected = data?.find((mission) => mission.planId === selectedPlanId) || data?.find((mission) => !mission.completed);
+  const planId = selected?.planId;
   return (
     <main className="mx-auto w-full max-w-2xl pb-16 text-[color:var(--text)]">
       <MobilePageHeader
@@ -69,17 +68,58 @@ export default function FinalAssessment({ onBack, onNavigate }) {
           )}
         </section>
       ) : (
-        <FinalAssessmentForm
-          key={planId}
-          planId={planId}
-          onSaved={() => onNavigate?.("dashboard")}
-        />
+        <>
+          {data.length > 1 && (
+            <label className="mx-3 mt-4 grid gap-1 text-sm md:mx-0">
+              Planificación por evaluar
+              <select className="ui-control min-h-11 rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] px-3" value={planId} onChange={(event) => setSelectedPlanId(event.target.value)}>
+                {data.map((mission) => <option key={mission.planId} value={mission.planId}>{mission.planName || "Planificación anterior"}</option>)}
+              </select>
+            </label>
+          )}
+          {selected.completed ? (
+            <FinalAssessmentReceipt planId={planId} planName={selected.planName} />
+          ) : <FinalAssessmentForm
+            key={planId}
+            planId={planId}
+            planName={selected.planName}
+            onSaved={() => {
+              sessionStorage.removeItem("rirfit_final_evaluation_plan");
+              onNavigate?.("dashboard");
+            }}
+          />}
+        </>
       )}
     </main>
   );
 }
 
-function FinalAssessmentForm({ planId, onSaved }) {
+function FinalAssessmentReceipt({ planId, planName }) {
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["final-assessment-receipt", planId],
+    queryFn: async () => (await api.getAssessments()).assessments.find((item) => item.planId === planId) || null,
+  });
+  const goals = { yes: "Sí", partly: "En parte", no: "No" };
+  return (
+    <section className="mx-3 mt-5 space-y-3 rounded-2xl bg-[color:var(--card)] p-5 md:mx-0">
+      <h2 className="text-base font-semibold">{planName || "Evaluación final"}</h2>
+      <p className="text-sm text-[color:var(--text-muted)]">Enviada a tu coach</p>
+      {isPending && <p role="status">Cargando tus respuestas…</p>}
+      {isError && <Button variant="outline" onClick={() => refetch()}>Reintentar carga</Button>}
+      {data?.answers && (
+        <dl className="grid gap-3 text-sm">
+          <div><dt className="font-medium">Progreso</dt><dd>{data.answers.progress}/5</dd></div>
+          <div><dt className="font-medium">Objetivo alcanzado</dt><dd>{goals[data.answers.goalReached]}</dd></div>
+          {data.answers.pain && <div><dt className="font-medium">Molestias</dt><dd>{data.answers.pain}</dd></div>}
+          {data.answers.feedback && <div><dt className="font-medium">Comentario</dt><dd>{data.answers.feedback}</dd></div>}
+          <div><dt className="font-medium">Cambió tu disponibilidad</dt><dd>{data.answers.availabilityChanged ? "Sí" : "No"}</dd></div>
+        </dl>
+      )}
+    </section>
+  );
+}
+
+function FinalAssessmentForm({ planId, planName, onSaved }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState({
     progress: 0,
@@ -113,7 +153,7 @@ function FinalAssessmentForm({ planId, onSaved }) {
       <section className="rounded-[28px] bg-[#181918] p-5 text-white dark:bg-[#e2ff00] dark:text-black">
         <ClipboardCheck className="h-7 w-7" />
         <h2 className="mt-4 text-2xl font-semibold tracking-[-0.04em]">
-          Cerramos este bloque
+          {planName || "Cerramos este bloque"}
         </h2>
         <p className="mt-2 text-sm opacity-70">
           Tus respuestas ayudarán a tu coach a preparar la siguiente

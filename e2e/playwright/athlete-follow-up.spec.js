@@ -161,6 +161,49 @@ for (const [id, title] of [
   });
 }
 
+test("el administrador crea y reinicia su cuenta de prueba desde el panel", async ({ page }, info) => {
+  if (info.project.name.includes("mobile")) await page.setViewportSize({ width: 360, height: 800 });
+  await openDashboard(page, [], "coach_admin", "Admin");
+  const created = { id: "test-athlete", email: "prueba-inicial@rirfit.invalid" };
+  const replaced = { id: "fresh-athlete", email: "prueba-reiniciada@rirfit.invalid" };
+  let resetCalls = 0;
+  await page.route("**/api/users/test-account", (route) => route.fulfill({ json: route.request().method() === "GET"
+    ? { account: null }
+    : { account: created, password: "Example-password" } }));
+  await page.route("**/api/users/test-account/reset", (route) => {
+    resetCalls += 1;
+    expect(route.request().postDataJSON()).toEqual({ accountId: created.id });
+    return route.fulfill({ json: { account: replaced, password: "New-example-password" } });
+  });
+  await page.getByRole("button", { name: "Cuenta de prueba", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Cuenta de prueba" });
+  await dialog.getByRole("button", { name: "Crear cuenta de prueba" }).click();
+  await expect(dialog.getByLabel("Correo de acceso")).toHaveValue(created.email);
+  await expect(dialog.getByLabel("Contraseña generada")).toHaveAttribute("type", "password");
+  await dialog.getByRole("button", { name: "Reiniciar cuenta" }).click();
+  await expect(dialog.getByRole("heading", { name: "¿Reiniciar la cuenta de prueba?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Volver" }).click();
+  expect(resetCalls).toBe(0);
+  await dialog.getByRole("button", { name: "Reiniciar cuenta" }).click();
+  await dialog.getByRole("button", { name: "Reiniciar cuenta" }).click();
+  await expect(dialog.getByLabel("Correo de acceso")).toHaveValue(replaced.email);
+  expect(resetCalls).toBe(1);
+  await dialog.screenshot({ path: info.outputPath("cuenta-de-prueba.png"), animations: "disabled" });
+});
+
+test("el enlace de la cuenta de prueba abre el inicio de sesión manual", async ({ page }) => {
+  let automaticLogins = 0;
+  await page.route("**/api/auth/me", (route) => route.fulfill({ status: 401, json: { code: "AUTH_SESSION_MISSING" } }));
+  await page.route("**/api/auth/demo/status", (route) => route.fulfill({ json: { enabled: false, roles: [] } }));
+  await page.route("**/api/auth/dev-admin", (route) => {
+    automaticLogins += 1;
+    return route.fulfill({ status: 403, json: { error: "Acceso automático" } });
+  });
+  await page.goto("/?signin=manual");
+  await expect(page.getByRole("textbox", { name: "Correo o usuario" })).toBeVisible();
+  expect(automaticLogins).toBe(0);
+});
+
 test("Biblioteca muestra un estado vacío y su etiqueta cabe en la barra móvil", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await openDashboard(page, [], "library", "Admin");
@@ -643,14 +686,25 @@ test("Evaluación final recupera el plan desde el servidor y admite responder co
     type: "final_evaluation",
     title: "Evaluación final del plan",
     planId: "plan",
+    planName: "Primer bloque",
+    required: true,
+    completed: false,
+  }, {
+    id: "final_evaluation_next",
+    type: "final_evaluation",
+    title: "Evaluación final del plan",
+    planId: "next-plan",
+    planName: "Segundo bloque",
     required: true,
     completed: false,
   }];
   await page.route("**/api/assessments/final", async (route) => {
-    missions[0].completed = true;
+    missions[1].completed = true;
     await route.fulfill({ json: { ok: true } });
   });
   await openDashboard(page, missions, "evaluacion_final");
+  await page.getByLabel("Planificación por evaluar").selectOption("next-plan");
+  await expect(page.getByRole("heading", { name: "Segundo bloque" })).toBeVisible();
   const firstScore = page.getByRole("radio", { name: "1", exact: true });
   await firstScore.focus();
   await page.keyboard.press("ArrowRight");
@@ -663,7 +717,7 @@ test("Evaluación final recupera el plan desde el servidor y admite responder co
   );
   await page.getByRole("button", { name: "Enviar evaluación" }).click();
   expect((await saved).postDataJSON()).toMatchObject({
-    planId: "plan",
+    planId: "next-plan",
     answers: { progress: 2, goalReached: "yes" },
   });
   await expect(page.getByRole("heading", { name: "Tu día" })).toBeVisible();
@@ -675,6 +729,35 @@ test("Evaluación final sin plan pendiente muestra una salida antes de pedir res
   await expect(page.getByRole("radio")).toHaveCount(0);
   await page.getByRole("button", { name: "Volver al inicio" }).click();
   await expect(page.getByRole("heading", { name: "Tu día" })).toBeVisible();
+});
+
+test("la evaluación enviada se puede volver a consultar aunque el próximo plan aún no esté activo", async ({ page }, info) => {
+  const missions = [{
+    id: "assessment-previous", type: "final_evaluation", title: "Evaluación final del plan",
+    planId: "previous", planName: "Bloque de fuerza", required: true, completed: false,
+  }];
+  let receipt;
+  await page.route("**/api/assessments/final", async (route) => {
+    receipt = route.request().postDataJSON();
+    missions[0].completed = true;
+    await route.fulfill({ json: { ok: true } });
+  });
+  const snapshot = await openDashboard(page, missions);
+  await page.route("**/api/assessments", (route) => route.fulfill({ json: { assessments: [receipt] } }));
+  snapshot.activePlan = null;
+  snapshot.planning = { status: "awaiting_plan" };
+  await page.reload();
+  await page.getByRole("button", { name: /Evaluación final del plan.*Responder evaluación/ }).click();
+  await page.getByText("4", { exact: true }).click();
+  await page.getByText("Sí", { exact: true }).click();
+  await page.getByRole("button", { name: "Enviar evaluación" }).click();
+  await expect(page.getByRole("heading", { name: "En espera de tu próximo plan" })).toBeVisible();
+  const reopen = page.getByRole("button", { name: /Evaluación final del plan.*Ver mis respuestas/ });
+  await expect(reopen).toBeVisible();
+  await page.screenshot({ path: info.outputPath("evaluacion-enviada-en-inicio.png"), animations: "disabled" });
+  await reopen.click();
+  await expect(page.getByRole("heading", { name: "Bloque de fuerza" })).toBeVisible();
+  await expect(page.getByText("4/5", { exact: true })).toBeVisible();
 });
 
 test("Hidratación mantiene visible cada cantidad al recorrer el selector con Tab", async ({ page }) => {

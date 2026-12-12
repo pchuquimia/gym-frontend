@@ -82,6 +82,20 @@ async function setup(page, initialPage, fixtures = {}) {
         recentTrainings: [],
         followUpRecords: { checkIns: [] },
       };
+    else if (path.includes("/follow-up/")) {
+      const type = path.split("/").at(-1);
+      const params = new URL(route.request().url()).searchParams;
+      const pageNumber = Number(params.get("page") || 1);
+      const records = [...(fixtures.overview?.followUpRecords?.[type] || [])]
+        .sort((a, b) => (b.dateKey || b.date).localeCompare(a.dateKey || a.date));
+      const filtered = records.filter((record) => {
+        const date = record.dateKey || record.date;
+        return (!params.get("from") || date >= params.get("from")) &&
+          (!params.get("to") || date <= params.get("to")) &&
+          (!params.get("recordId") || record._id === params.get("recordId"));
+      });
+      body = { items: filtered.slice((pageNumber - 1) * 6, pageNumber * 6), total: filtered.length, page: pageNumber, limit: 6 };
+    }
     else if (path === "/api/trainings" && fixtures.overview)
       body = fixtures.overview.recentTrainings;
     else if (path === "/api/check-ins" && fixtures.overview)
@@ -137,6 +151,94 @@ const noOverflow = async (page) =>
         document.documentElement.clientWidth,
     ),
   ).toBeLessThanOrEqual(1);
+
+test("la ficha permite gestionar sus planes, guardar un borrador y resolver avisos en contexto", async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  if (mobile) await page.setViewportSize({ width: 360, height: 850 });
+  const active = {
+    _id: "current-plan", name: "Bloque actual", status: "active", startDate: "2026-10-26", endDate: "2026-11-01", durationWeeks: 1, scheduleMode: "fixed",
+    weeklySchedule: Array.from({ length: 7 }, (_, index) => index === 0
+      ? { dayIndex: 1, type: "training", routineId: "upper", sourceRoutineId: "upper", focus: "Torso" }
+      : { dayIndex: index + 1, type: "rest" }),
+  };
+  const draft = { ...active, _id: "next-plan", name: "Bloque siguiente", status: "draft" };
+  const athlete = {
+    ...athletes[0], alerts: [
+      { code: "plan_ending", planId: active._id, title: "La planificación finaliza pronto", detail: "3 días restantes" },
+      { code: "low_adherence", title: "Adherencia semanal de 0%", detail: "0 de 1 sesiones planificadas" },
+      { code: "inactive", title: "Sin sesiones registradas", detail: "Contacta al alumno para revisar su disponibilidad" },
+    ],
+  };
+  const plans = [active, draft];
+  await setup(page, "coach_athletes", {
+    athletes: [athlete],
+    overview: { athlete, plans, routines: [{ _id: "upper", name: "Torso", exercises: [] }], recentTrainings: [], followUpRecords: { checkIns: [] } },
+  });
+  await page.route(/\/api\/coach\/athletes\/athlete-1\/weekly-report\?/, (route) => route.fulfill({ json: {
+    athlete,
+    period: { from: "2026-10-23", to: today },
+    adherence: { available: true, percentage: 0, completed: 0, target: 1 },
+    missedSessions: [{ date: "2026-10-26", focus: "Torso" }],
+    current: { sets: 0 }, comparison: {}, recommendation: "Revisa la disponibilidad", alerts: [],
+  } }));
+  await page.route("**/api/coach/athletes/athlete-1/plans", async (route) => {
+    const saved = { ...route.request().postDataJSON(), _id: "saved-draft", status: "draft" };
+    plans.push(saved);
+    await route.fulfill({ status: 201, json: saved });
+  });
+  await page.locator(".coach-directory .coach-athlete-row").filter({ visible: true }).first().click();
+  const profile = page.locator(".coach-athlete-profile");
+  const tab = (name) => profile.getByRole("tab", { name, exact: true });
+  const alerts = profile.getByRole("region", { name: "Por revisar" });
+  await expect(alerts.getByText("3 días restantes")).toBeVisible();
+  await alerts.getByRole("button", { name: /finaliza pronto/ }).click();
+  await expect(tab("Plan")).toHaveAttribute("aria-selected", "true");
+  await expect(profile.getByText(active.name, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await profile.getByLabel("Opciones del plan").filter({ visible: true }).click();
+  await expect(profile.getByRole("button", { name: "Desactivar planificación" })).toBeVisible();
+  await noOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath("acciones-de-plan.png"), animations: "disabled" });
+  await profile.getByRole("button", { name: "Finalizar plan" }).click();
+  const confirm = page.getByRole("dialog", { name: "Finalizar plan" });
+  await expect(confirm).toContainText(active.name);
+  await confirm.getByRole("button", { name: "Volver" }).click();
+  if (!mobile) await profile.getByLabel("Opciones del plan").filter({ visible: true }).click();
+  const edit = page.getByRole("dialog", { name: "Editar planificación" });
+  await profile.getByRole("button", { name: "Editar plan", exact: true }).click();
+  await edit.getByRole("tab", { name: "Semana", exact: true }).click();
+  await edit.getByRole("button", { name: "Entrenar Martes", exact: true }).click();
+  await expect(edit.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
+  await edit.getByRole("button", { name: "Asignar rutina para martes" }).click();
+  await edit.getByRole("button", { name: "Elegir rutina Torso", exact: true }).click();
+  await expect(edit.getByRole("button", { name: "Guardar cambios" })).toBeEnabled();
+  await edit.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Descartar cambios" }).click();
+
+  if (mobile) await profile.getByText("Ver planificaciones", { exact: true }).click();
+  else await profile.getByRole("button", { name: "Todas" }).click();
+  await profile.getByRole("button", { name: new RegExp(draft.name) }).click();
+  await expect(profile.getByText(draft.name, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  if (!mobile) await profile.getByRole("button", { name: "Todas" }).click();
+  await profile.getByRole("button", { name: mobile ? "Nueva planificación" : "Nueva", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Crear planificación" });
+  await editor.getByRole("button", { name: /Crear planificación desde cero/ }).click();
+  await editor.getByLabel("Nombre del plan").fill("Borrador de diciembre");
+  await editor.getByRole("button", { name: "Volver", exact: true }).click();
+  await editor.getByRole("button", { name: "Cerrar", exact: true }).click();
+  const exit = page.getByRole("alertdialog", { name: "¿Salir de la planificación?" });
+  await exit.getByRole("button", { name: "Guardar borrador y salir" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(profile.getByText("Borrador de diciembre", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+
+  await tab("Resumen").click();
+  await alerts.getByRole("button", { name: /Adherencia semanal/ }).click();
+  await expect(tab("Seguimiento")).toHaveAttribute("aria-selected", "true");
+  await expect(profile.getByRole("region", { name: "Sesiones sin registrar" })).toContainText("Torso");
+  await tab("Resumen").click();
+  const conversation = page.waitForRequest((request) => request.url().includes("/api/messages/athlete-1"));
+  await alerts.getByRole("button", { name: /Sin sesiones registradas/ }).click();
+  await conversation;
+});
 
 test("muestra los avatares de mujer y hombre en cuatro perfiles completados", async ({
   page,
@@ -270,6 +372,7 @@ test("las notificaciones del coach presentan una lista compacta con filtros y de
       message:
         "Alumno 20 reportó una disponibilidad de 28/100. Revisa su estado antes de comenzar la próxima sesión.",
       athleteId: "athlete-20",
+      entityId: "407f1f77bcf86cd799439011",
       createdAt: `${today}T15:40:00Z`,
       readAt: null,
     },
@@ -313,7 +416,16 @@ test("las notificaciones del coach presentan una lista compacta con filtros y de
       readAt: "2026-10-25T17:00:00Z",
     },
   ];
-  await setup(page, "trainer", { notifications: messages });
+  await setup(page, "trainer", {
+    notifications: messages,
+    overview: {
+      athlete: athletes[19], plans: [], routines: [], recentTrainings: [],
+      followUpRecords: { checkIns: [{
+        _id: messages[0].entityId, dateKey: today, readinessScore: 28,
+        readinessState: "recover", notes: "Registro exacto del aviso",
+      }] },
+    },
+  });
   await page
     .getByRole("button", { name: "Notificaciones, 3 sin leer", exact: true })
     .click();
@@ -359,11 +471,14 @@ test("las notificaciones del coach presentan una lista compacta con filtros y de
   await expect(
     detail.getByText(messages[0].message, { exact: true }),
   ).toBeVisible();
-  await detail.getByRole("button", { name: "Ver alumno", exact: true }).click();
+  await detail.getByRole("button", { name: "Ver check-in", exact: true }).click();
+  const checkInHistory = page.getByRole("dialog", { name: "Check-in", exact: true });
+  await expect(checkInHistory.getByText("Registro exacto del aviso")).toBeVisible();
+  await expect(checkInHistory.getByRole("button", { name: "Ver todo el historial" })).toBeVisible();
+  await checkInHistory.getByRole("button", { name: "Volver", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Ficha del alumno", exact: true }),
   ).toContainText("Alumno 20");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("crear planificación ofrece dos entradas visuales y permite personalizar una plantilla", async ({
@@ -561,16 +676,20 @@ test("crear planificación ofrece dos entradas visuales y permite personalizar u
     activations += 1;
     return activations === 1
       ? route.fulfill({ status: 503, json: { message: "No se pudo activar" } })
-      : route.fulfill({ json: { ...savedPlan, _id: "retry-plan", status: "active" } });
+      : route.fulfill({ json: { ...savedPlan, _id: "retry-plan", status: "scheduled", startDate: "2026-11-05" } });
   });
   const assign = async () => {
     await dialog.getByRole("button", { name: "Crear planificación", exact: true }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: /^Confirmar/ }).click();
+    const confirmation = page.getByRole("dialog", { name: /(?:Activar|Programar) planificación/ });
+    await expect(confirmation).toContainText("Evaluación inicial pendiente");
+    await page.screenshot({ path: testInfo.outputPath("confirmar-plan.png") });
+    await confirmation.getByRole("button", { name: /^Confirmar/ }).click();
   };
   await assign();
   await expect(dialog.getByRole("alert")).toContainText("No se pudo activar");
   await assign();
   await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Planificación programada", { exact: true }).first()).toBeVisible();
   expect(creations).toBe(1);
   expect(activations).toBe(2);
   expect(savedPlan.weeklySchedule.map((day) => day.type)).toEqual([
@@ -744,10 +863,10 @@ test("el listado completo pagina veinte alumnos y permite abrir al último desde
   await search.fill("Alumno 20");
   await expect(rows).toHaveCount(1);
   const failOverview = (route) => route.fulfill({ status: 503, json: { message: "Falló la conexión" } });
-  await page.route("**/api/coach/athletes/athlete-20/overview", failOverview);
+  await page.route("**/api/coach/athletes/athlete-20/overview?*", failOverview);
   await rows.first().click();
   await expect(page.getByRole("alert")).toContainText("Falló la conexión");
-  await page.unroute("**/api/coach/athletes/athlete-20/overview", failOverview);
+  await page.unroute("**/api/coach/athletes/athlete-20/overview?*", failOverview);
   await page.getByRole("button", { name: "Reintentar carga" }).click();
 
   await expect(
@@ -767,6 +886,8 @@ test("el listado completo pagina veinte alumnos y permite abrir al último desde
     page.getByRole("region", { name: "Seguimiento del alumno" }),
   ).toContainText("Sin registro");
   await expect(page.locator(".athlete-followup__card")).toHaveCount(5);
+  await expect(page.getByText("El informe semanal llegó incompleto.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reintentar informe" })).toBeVisible();
   await noOverflow(page);
 });
 
@@ -898,23 +1019,26 @@ test("cada tarjeta de evolución abre registros en filas y columnas", async ({
       .getByRole("button", { name: `Ver historial de ${label}`, exact: true })
       .click();
     const dialog = page.getByRole("dialog", { name: title, exact: true });
-    await expect(dialog.getByRole("table")).toBeVisible();
-    await expect(
-      dialog.getByRole("cell", { name: expected, exact: true }).first(),
-    ).toBeVisible();
+    const narrow = testInfo.project.name.includes("mobile");
+    const recordsList = narrow ? dialog.getByRole("list", { name: /Registros de/ }) : dialog.getByRole("table");
+    const rows = recordsList.getByRole(narrow ? "listitem" : "row");
+    const headerRows = narrow ? 0 : 1;
+    await expect(recordsList).toBeVisible();
+    await expect(narrow ? recordsList.getByText(expected, { exact: false }).first()
+      : recordsList.getByRole("cell", { name: expected, exact: true }).first()).toBeVisible();
     if (label === "peso") {
-      await expect(dialog.getByRole("table").getByRole("row")).toHaveCount(7);
+      await expect(rows).toHaveCount(6 + headerRows);
       await expect(dialog.getByLabel("Desde", { exact: true })).toBeHidden();
       await dialog.getByText("Filtrar registros", { exact: true }).click();
       await dialog.getByLabel("Desde", { exact: true }).fill("2026-10-29");
-      await expect(dialog.getByRole("table").getByRole("row")).toHaveCount(2);
+      await expect(rows).toHaveCount(1 + headerRows);
       await dialog.getByRole("button", { name: "Quitar filtros" }).click();
       await dialog.getByText("Filtrar registros", { exact: true }).click();
       await expect(dialog.getByLabel("Desde", { exact: true })).toBeHidden();
       await dialog
         .getByRole("button", { name: "Más registros", exact: true })
         .click();
-      await expect(dialog.getByRole("table").getByRole("row")).toHaveCount(3);
+      await expect(rows).toHaveCount(2 + headerRows);
       await dialog
         .getByRole("button", {
           name: "Registros anteriores de la lista",
@@ -945,7 +1069,7 @@ test("cada tarjeta de evolución abre registros en filas y columnas", async ({
         .locator(".followup-record-fields")
         .boundingBox();
       const tableBounds = await dialog
-        .locator(".followup-detail-table")
+        .locator(narrow ? "ul[aria-label^='Registros de']" : ".followup-detail-table")
         .boundingBox();
       expect(fieldsBounds.x).toBeGreaterThanOrEqual(tableBounds.x);
       expect(fieldsBounds.x + fieldsBounds.width).toBeLessThanOrEqual(

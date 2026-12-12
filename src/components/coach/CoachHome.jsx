@@ -37,6 +37,7 @@ export default function CoachHome({
         profile: byId.get(String(alert.athleteId))?.profile,
         priority: alert.severity,
         detail: alert.title,
+        alert,
       }));
     }
     return athletes
@@ -63,7 +64,8 @@ export default function CoachHome({
       .filter(
         (athlete) =>
           (filter !== "attention" || needsAttention(athlete)) &&
-          (filter !== "unplanned" || !Number(athlete.routineCount || 0)) &&
+          (filter !== "unplanned" || !["active", "scheduled"].includes(athlete.planning?.status)) &&
+          (filter !== "without_routine" || !Number(athlete.routineCount || 0)) &&
           (!query ||
             `${athlete.name} ${athlete.email || ""}`
               .toLocaleLowerCase()
@@ -83,11 +85,9 @@ export default function CoachHome({
     (currentPage - 1) * PAGE_SIZE,
     currentPage * PAGE_SIZE,
   );
-  const attentionCount = Number(
-    portfolio?.summary?.attention ?? athletes.filter(needsAttention).length,
-  );
-  const unplanned = athletes.filter(
-    (athlete) => !Number(athlete.routineCount || 0),
+  const attentionCount = athletes.filter(needsAttention).length;
+  const unplanned = athletes.filter((athlete) =>
+    !["active", "scheduled"].includes(athlete.planning?.status),
   ).length;
   const firstName = String(user?.name || "Coach")
     .trim()
@@ -161,7 +161,7 @@ export default function CoachHome({
         {[
           { count: athletes.length, label: "Alumnos", filter: "all" },
           { count: attentionCount, label: "Por revisar", filter: "attention" },
-          { count: unplanned, label: "Sin rutina", filter: "unplanned" },
+          { count: unplanned, label: "Sin plan", filter: "unplanned" },
         ].map((item) => (
           <button
             key={item.filter}
@@ -208,7 +208,8 @@ export default function CoachHome({
             {[
               ["all", "Todos"],
               ["attention", "Atención"],
-              ["unplanned", "Sin rutina"],
+              ["unplanned", "Sin plan"],
+              ["without_routine", "Sin rutina"],
             ].map(([value, label]) => (
               <button
                 key={value}
@@ -308,7 +309,7 @@ export default function CoachHome({
                     athlete={athlete}
                     detail={athlete.detail}
                     onClick={() =>
-                      onOpenAthlete(String(athlete.id || athlete._id))
+                      onOpenAthlete(String(athlete.id || athlete._id), athlete.alert)
                     }
                   />
                 ))

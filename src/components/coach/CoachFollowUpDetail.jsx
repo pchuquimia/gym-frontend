@@ -156,7 +156,7 @@ function RecordDetails({ type, record, plans }) {
     fields = [
       [
         "Planificación",
-        plans.find(
+        record.planName || plans.find(
           (plan) => String(plan._id || plan.id) === String(record.planId),
         )?.name || "Planificación anterior",
       ],
@@ -192,6 +192,7 @@ export default function CoachFollowUpDetail({
   type,
   overview,
   latestCheckIn,
+  initialRecordId = "",
   onClose,
 }) {
   const source = overview.followUpRecords || {};
@@ -203,26 +204,50 @@ export default function CoachFollowUpDetail({
         : type === "measurements"
           ? source.latestMeasurement
           : null;
-  const records = [
+  const recentRecords = [
     ...(source[type]?.length ? source[type] : fallback ? [fallback] : []),
   ].sort((a, b) => keyDate(b).localeCompare(keyDate(a)));
+  const athleteId = overview.athlete?.id || overview.athlete?._id;
+  const [compact, setCompact] = useState(() => window.matchMedia?.("(max-width: 639px)")?.matches ?? false);
+  useEffect(() => {
+    const media = window.matchMedia?.("(max-width: 639px)");
+    if (!media) return;
+    const update = () => setCompact(media.matches);
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, []);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
-  const [expanded, setExpanded] = useState("");
+  const [recordId, setRecordId] = useState(initialRecordId);
+  const [expanded, setExpanded] = useState(initialRecordId);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
-  const filtered = records.filter(
-    (record) =>
-      (!from || keyDate(record) >= from) && (!to || keyDate(record) <= to),
-  );
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const history = useQuery({
+    queryKey: ["coach-follow-up-history", athleteId, type, from, to, page, recordId],
+    queryFn: async ({ signal }) => {
+      const response = await api.getCoachFollowUpHistory(athleteId, type, {
+        page, ...(from && { from }), ...(to && { to }), ...(recordId && { recordId }),
+      }, { signal });
+      if (!Array.isArray(response?.items) || !Number.isFinite(response?.total)) {
+        throw new Error("No se pudieron cargar los registros.");
+      }
+      return response;
+    },
+    enabled: Boolean(athleteId),
+    retry: false,
+  });
+  const records = history.data?.items || (athleteId ? [] : recentRecords);
+  const totalCount = history.data?.total ?? records.length;
+  const pages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
-  const visible = filtered.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
-  );
+  const visible = athleteId ? records : records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const title = TITLES[type];
-  const totalCount = source.counts?.[type] ?? records.length;
+  const changeRange = (setter, value) => {
+    setter(value);
+    setPage(1);
+    setExpanded("");
+    setRecordId("");
+  };
   const columns = {
     checkIns: ["Fecha", "Bienestar", "Sueño", "Energía", "Estrés"],
     weights: ["Fecha", "Peso", "Variación", "Registro"],
@@ -244,10 +269,9 @@ export default function CoachFollowUpDetail({
       const index = records.indexOf(record);
       const previous = records[index + 1];
       const change =
-        previous &&
-        Number.isFinite(Number(record.weightKg)) &&
-        Number.isFinite(Number(previous.weightKg))
-          ? Number(record.weightKg) - Number(previous.weightKg)
+        record.weightKg != null &&
+        (record.previousWeightKg ?? previous?.weightKg) != null
+          ? Number(record.weightKg) - Number(record.previousWeightKg ?? previous.weightKg)
           : null;
       return [
         date,
@@ -272,7 +296,7 @@ export default function CoachFollowUpDetail({
       ];
     return [
       date,
-      overview.plans?.find(
+      record.planName || overview.plans?.find(
         (plan) => String(plan._id || plan.id) === String(record.planId),
       )?.name || "Planificación anterior",
       score(record.answers?.progress),
@@ -329,10 +353,14 @@ export default function CoachFollowUpDetail({
                 <h4>Historial de registros</h4>
               </div>
               <span>
-                {filtered.length}{" "}
-                {filtered.length === 1 ? "registro" : "registros"}
+                {totalCount} {totalCount === 1 ? "registro" : "registros"}
               </span>
             </header>
+            {recordId && (
+              <button type="button" className="followup-detail-link" onClick={() => changeRange(setRecordId, "")}>
+                Ver todo el historial
+              </button>
+            )}
             <details className="followup-filter-disclosure">
               <summary>
                 Filtrar registros
@@ -346,11 +374,7 @@ export default function CoachFollowUpDetail({
                     type="date"
                     value={from}
                     max={to || undefined}
-                    onChange={(event) => {
-                      setFrom(event.target.value);
-                      setPage(1);
-                      setExpanded("");
-                    }}
+                    onChange={(event) => changeRange(setFrom, event.target.value)}
                   />
                 </label>
                 <label>
@@ -359,11 +383,7 @@ export default function CoachFollowUpDetail({
                     type="date"
                     value={to}
                     min={from || undefined}
-                    onChange={(event) => {
-                      setTo(event.target.value);
-                      setPage(1);
-                      setExpanded("");
-                    }}
+                    onChange={(event) => changeRange(setTo, event.target.value)}
                   />
                 </label>
                 {(from || to) && (
@@ -382,20 +402,17 @@ export default function CoachFollowUpDetail({
                 )}
               </div>
             </details>
-            {!filtered.length ? (
+            {history.isFetching && !history.data ? (
+              <p role="status" className="followup-detail-hint">Cargando registros…</p>
+            ) : history.isError ? (
               <div className="followup-detail-empty">
-                <h4>
-                  {records.length
-                    ? "No hay registros en estas fechas"
-                    : "Todavía no hay registros"}
-                </h4>
-                <p>
-                  {records.length
-                    ? "Prueba con otro intervalo de fechas."
-                    : type === "photos"
-                      ? "Las fotos que el atleta comparta con su coach aparecerán aquí."
-                      : "Los registros enviados por el atleta aparecerán aquí con sus fechas y valores."}
-                </p>
+                <p role="alert">{history.error.message || "No se pudieron cargar los registros."}</p>
+                <button type="button" className="followup-detail-link" onClick={() => history.refetch()}>Reintentar</button>
+              </div>
+            ) : !visible.length ? (
+              <div className="followup-detail-empty">
+                <h4>{recordId ? "El registro ya no está disponible" : from || to ? "No hay registros en estas fechas" : "Todavía no hay registros"}</h4>
+                <p>{from || to ? "Prueba con otro intervalo de fechas." : "Los registros que comparta el alumno aparecerán aquí."}</p>
               </div>
             ) : (
               <>
@@ -405,9 +422,48 @@ export default function CoachFollowUpDetail({
                     : type === "weights"
                       ? "Variación respecto al registro anterior disponible. "
                       : ""}
-                  Desliza la tabla para ver todas las columnas.
+                  {!compact && "Desliza la tabla para ver todas las columnas."}
                 </p>
-                <div
+                {compact ? <ul className="space-y-2" aria-label={`Registros de ${title.toLowerCase()}`}>
+                  {visible.map((record, index) => {
+                    const id = recordKey(record, index);
+                    const open = expanded === id;
+                    const cells = rowCells(record);
+                    const measures = type === "measurements"
+                      ? MEASURES.filter(([key]) => record.values?.[key] != null).slice(0, 2)
+                        .map(([key, label]) => `${label} ${number(record.values[key], " cm")}`)
+                      : [];
+                    const primary = type === "photos" ? cells[2] : type === "measurements" ? measures[0] || "—" : cells[1];
+                    const secondary = type === "measurements" ? measures[1]
+                      : type === "assessments" ? cells[2] : type === "checkIns" ? READY[record.readinessState] : "";
+                    return (
+                      <li key={id} className="overflow-hidden rounded-xl border border-[color:var(--border)]">
+                        <button
+                          type="button"
+                          className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-2 text-left"
+                          aria-label={`${type === "photos" ? "Ampliar foto" : "Ver registro"} del ${formatDate(keyDate(record))}`}
+                          aria-expanded={type === "photos" ? undefined : open}
+                          onClick={() => type === "photos" ? setSelectedPhoto(record) : setExpanded(open ? "" : id)}
+                        >
+                          <span className="flex min-w-0 items-center gap-3">
+                            {type === "photos" && cells[0]}
+                            <span className="grid min-w-0 gap-0.5">
+                            <small className="text-[color:var(--text-muted)]">{formatDate(keyDate(record))}</small>
+                            <strong className="break-words text-sm">{primary}</strong>
+                            {secondary && <small className="text-[color:var(--text-muted)]">{secondary}</small>}
+                            </span>
+                          </span>
+                          {type === "photos" ? <ArrowUpRight size={17} /> : <ChevronDown size={17} className={open ? "rotate-180" : ""} />}
+                        </button>
+                        {open && (
+                          <div className="border-t border-[color:var(--border)] p-3">
+                            <RecordDetails type={type} record={record} plans={overview.plans || []} />
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul> : <div
                   className="followup-detail-table"
                   role="region"
                   aria-label={`Tabla de ${title.toLowerCase()}`}
@@ -480,12 +536,12 @@ export default function CoachFollowUpDetail({
                       })}
                     </tbody>
                   </table>
-                </div>
-                <footer className="followup-detail-pagination">
+                </div>}
+                {totalCount > PAGE_SIZE && <footer className="followup-detail-pagination">
                   <span>
                     {(currentPage - 1) * PAGE_SIZE + 1}–
-                    {Math.min(currentPage * PAGE_SIZE, filtered.length)} de{" "}
-                    {filtered.length}
+                    {Math.min(currentPage * PAGE_SIZE, totalCount)} de{" "}
+                    {totalCount}
                   </span>
                   <div>
                     <button
@@ -511,12 +567,7 @@ export default function CoachFollowUpDetail({
                       <ChevronRight size={17} />
                     </button>
                   </div>
-                </footer>
-                <p className="followup-detail-note">
-                  {totalCount > records.length
-                    ? `Mostrando los últimos ${records.length} de ${totalCount} registros.`
-                    : "Registros recientes disponibles en la ficha del alumno."}
-                </p>
+                </footer>}
               </>
             )}
           </>

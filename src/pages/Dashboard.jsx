@@ -3300,7 +3300,7 @@ function Dashboard({
         onOpenLibrary={() => onNavigate("library")}
         onOpenWorkout={handleTodayPrimary}
         onOpenMuscleDetails={() => setWorkoutSeriesOpen(true)}
-        onOpenTrackingMission={(type) => {
+        onOpenTrackingMission={(type, task) => {
           if (type === "check_in") onNavigate("check_in");
           else if (type === "weight") setQuickWeightOpen(true);
           else if (type === "photos") {
@@ -3325,6 +3325,7 @@ function Dashboard({
             }
             onNavigate("medidas");
           } else if (type === "final_evaluation") {
+            if (task?.planId) sessionStorage.setItem("rirfit_final_evaluation_plan", task.planId);
             onNavigate("evaluacion_final");
           }
         }}

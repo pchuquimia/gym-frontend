@@ -81,3 +81,12 @@ export const matchesFixedTrainingSlot = (
   const occurrenceDate = scheduledDate || actualDate;
   return occurrenceDate >= weekStart && occurrenceDate <= weekEnd;
 };
+
+const planStartDateFormat = new Intl.DateTimeFormat("es-BO", {
+  day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+});
+
+export const formatPlanStartDate = (value) => {
+  const date = new Date(`${String(value).slice(0, 10)}T12:00:00Z`);
+  return Number.isNaN(date.getTime()) ? "la fecha indicada" : planStartDateFormat.format(date);
+};

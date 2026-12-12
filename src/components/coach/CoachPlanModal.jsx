@@ -1,3 +1,5 @@
+import CoachPlanActivationDialog from "./CoachPlanActivationDialog";
+import { getLocalPlanDate } from "../../utils/quickPlan";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -198,11 +200,7 @@ const dateLabel = (value) => {
     .replace(".", "");
 };
 
-const localDateInputValue = (date = new Date()) => {
-  const local = new Date(date);
-  local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
-  return local.toISOString().slice(0, 10);
-};
+const localDateInputValue = getLocalPlanDate;
 
 const answerValue = (answer) =>
   Array.isArray(answer?.value)
@@ -493,7 +491,10 @@ export default function CoachPlanModal({
   initialData,
   loadCoachSettings = true,
   manageRoutinesSeparately = false,
+  athletePlan = false,
   assignedRoutines = [],
+  currentPlan,
+  scheduledPlan,
   onEditRoutine,
   onSave,
   onClose,
@@ -628,6 +629,15 @@ export default function CoachPlanModal({
   const missingRoutines = manageRoutinesSeparately
     ? 0
     : trainingDays.filter((day) => !day.sourceRoutineId).length;
+  const firstMissingRoutine = schedule.findIndex(
+    (day) => day.type === "training" && !day.sourceRoutineId,
+  );
+  const protectsPublishedPlan = athletePlan &&
+    ["active", "scheduled"].includes(initialData?.status);
+  const incompletePublishedPlan = protectsPublishedPlan && missingRoutines > 0;
+  const missingDayLabel = scheduleMode === "fixed"
+    ? DAY_NAMES[firstMissingRoutine]?.toLowerCase()
+    : `día ${firstMissingRoutine + 1}`;
   const maxDurationWeeks = Math.max(
     52,
     Number(initialData?.durationWeeks || 0),
@@ -639,6 +649,8 @@ export default function CoachPlanModal({
   const validStartDate = Boolean(
     startDate && !Number.isNaN(new Date(`${startDate}T12:00:00`).getTime()),
   );
+  const canSaveDraftOnExit = athletePlan && (!isEditing || initialData?.status === "draft") &&
+    Boolean(name.trim() && validDuration && validStartDate && trainingDays.length);
   const endDate = useMemo(() => {
     if (!validStartDate || !validDuration) return "";
     if (
@@ -745,7 +757,10 @@ export default function CoachPlanModal({
 
   const requestClose = () => {
     if (saving) return;
-    if (dirty) setCloseConfirmationOpen(true);
+    if (dirty) {
+      setSaveError("");
+      setCloseConfirmationOpen(true);
+    }
     else onClose();
   };
 
@@ -928,9 +943,15 @@ export default function CoachPlanModal({
     };
   };
 
+  const openActivationConfirmation = () => {
+    setSaveError("");
+    setConfirming(true);
+  };
+
   const submit = async ({ activate = false } = {}) => {
-    if (saving) return;
+    if (saving || incompletePublishedPlan) return;
     if (!name.trim() || !validDuration || !validStartDate) {
+      setCloseConfirmationOpen(false);
       setStep(1);
       setSaveError(
         "Revisa el nombre, la fecha de inicio y la duración del plan.",
@@ -938,6 +959,7 @@ export default function CoachPlanModal({
       return;
     }
     if (!trainingDays.length) {
+      setCloseConfirmationOpen(false);
       setStep(2);
       setSaveError("Añade al menos una sesión de entrenamiento.");
       return;
@@ -964,6 +986,7 @@ export default function CoachPlanModal({
         (followUp.photos.enabled && !followUp.photos.views.length) ||
         (followUp.measurements.enabled && !followUp.measurements.fields.length)
       ) {
+        setCloseConfirmationOpen(false);
         setStep(3);
         if (!isEditing) setCustomizingFollowUp(true);
         setSaveError(
@@ -1134,10 +1157,10 @@ export default function CoachPlanModal({
           <button
             type="button"
             onClick={() => submit()}
-            className="h-11 whitespace-nowrap text-xs font-medium disabled:opacity-40"
+            className="min-h-11 text-xs font-medium leading-tight disabled:opacity-40"
             disabled={saving}
           >
-            {isEditing ? "Guardar cambios" : "Guardar"}
+            {athletePlan ? "Guardar borrador" : "Guardar"}
           </button>
         ) : (
           <span />
@@ -1672,7 +1695,7 @@ export default function CoachPlanModal({
           <Plus className="h-4 w-4" /> Añadir sesión
         </button>
       ) : null}
-      {missingRoutines ? (
+      {missingRoutines && !protectsPublishedPlan ? (
         <p className="flex items-start gap-2 text-xs font-medium text-amber-700 dark:text-amber-300">
           <AlertTriangle className="h-4 w-4 shrink-0" /> Faltan{" "}
           {missingRoutines} {missingRoutines === 1 ? "rutina" : "rutinas"}.
@@ -2120,6 +2143,21 @@ export default function CoachPlanModal({
         </div>
         {step > 0 && !templatePickerOpen && !routinePickerOpen ? (
           <footer className="plan-editor__footer shrink-0 border-t border-[color:var(--border)] bg-[color:var(--bg)] px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
+            {incompletePublishedPlan && (
+              <div className="mx-auto mb-2 flex w-full max-w-lg flex-wrap items-center justify-between gap-x-3 text-xs">
+                <p role="status">{missingRoutines === 1 ? "Falta 1 rutina" : `Faltan ${missingRoutines} rutinas`}. Tu plan sigue publicado.</p>
+                <button
+                  type="button"
+                  className="min-h-11 font-semibold underline underline-offset-4"
+                  onClick={() => {
+                    setStep(2);
+                    openRoutinePicker(firstMissingRoutine);
+                  }}
+                >
+                  Asignar rutina para {missingDayLabel}
+                </button>
+              </div>
+            )}
             {saveError ? (
               <p
                 role="alert"
@@ -2151,7 +2189,7 @@ export default function CoachPlanModal({
                         ? "outline"
                         : "default"
                     }
-                    disabled={saving}
+                    disabled={saving || incompletePublishedPlan}
                     className="h-12 rounded-[14px]"
                     onClick={() => submit()}
                   >
@@ -2166,7 +2204,7 @@ export default function CoachPlanModal({
                     <Button
                       disabled={saving || Boolean(missingRoutines)}
                       className="h-12 rounded-[14px]"
-                      onClick={() => submit({ activate: true })}
+                      onClick={openActivationConfirmation}
                     >
                       {initialData?.status === "paused"
                         ? "Guardar y reactivar"
@@ -2226,7 +2264,7 @@ export default function CoachPlanModal({
                     <Button
                       className="h-12 rounded-[14px]"
                       disabled={saving || Boolean(missingRoutines)}
-                      onClick={() => setConfirming(true)}
+                      onClick={openActivationConfirmation}
                     >
                       Crear planificación
                     </Button>
@@ -2294,62 +2332,19 @@ export default function CoachPlanModal({
         </div>
       ) : null}
 
-      {confirming ? (
-        <div className="fixed inset-0 z-[110] flex items-end bg-black/50 p-0 backdrop-blur-[2px] sm:items-center sm:justify-center sm:p-4">
-          <button
-            type="button"
-            aria-label="Cerrar confirmación"
-            className="absolute inset-0"
-            onClick={() => setConfirming(false)}
-          />
-          <section
-            role="alertdialog"
-            aria-modal="true"
-            className="relative w-full rounded-t-[28px] bg-[color:var(--bg)] p-5 pb-[max(20px,env(safe-area-inset-bottom))] text-center shadow-2xl sm:max-w-sm sm:rounded-[28px]"
-          >
-            <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#e7f7ea] text-[#2e914b]">
-              <ClipboardCheck className="h-8 w-8" />
-            </span>
-            <h2 className="mt-4 text-2xl font-semibold tracking-[-0.04em]">
-              ¿Crear esta planificación?
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-[color:var(--text-muted)]">
-              {activationMode === "now"
-                ? `${athlete?.name?.split(" ")[0]} podrá verla y comenzar hoy.`
-                : `Quedará programada para el ${dateLabel(startDate)}.`}
-            </p>
-            <div className="mt-4 rounded-[16px] border border-[color:var(--border)] bg-[color:var(--card)] p-3 text-left">
-              <strong className="block truncate text-sm">{name}</strong>
-              <span className="mt-1 block text-xs text-[color:var(--text-muted)]">
-                {trainingDays.length * Number(durationWeeks)} entrenamientos ·{" "}
-                {durationWeeks} semanas
-              </span>
-            </div>
-            <Button
-              className="mt-4 h-12 w-full rounded-[14px]"
-              disabled={saving}
-              onClick={() => submit({ activate: true })}
-            >
-              {saving
-                ? "Creando..."
-                : activationMode === "now"
-                  ? "Confirmar y activar"
-                  : "Confirmar programación"}
-            </Button>
-            <button
-              type="button"
-              onClick={() => setConfirming(false)}
-              disabled={saving}
-              className="mt-2 h-11 w-full text-sm font-medium"
-            >
-              Volver
-            </button>
-            <p className="mt-2 text-[11px] text-[color:var(--text-muted)]">
-              La planificación podrá editarse después.
-            </p>
-          </section>
-        </div>
-      ) : null}
+      {confirming && (
+        <CoachPlanActivationDialog
+          plan={{ name, startDate }}
+          athlete={athlete}
+          currentPlan={currentPlan}
+          scheduledPlan={scheduledPlan}
+          missingRoutines={missingRoutines}
+          saving={saving}
+          error={saveError}
+          onConfirm={() => submit({ activate: true })}
+          onClose={() => setConfirming(false)}
+        />
+      )}
 
       {closeConfirmationOpen ? (
         <div className="fixed inset-0 z-[120] flex items-end bg-black/45 p-0 backdrop-blur-[2px] sm:items-center sm:justify-center sm:p-4">
@@ -2362,25 +2357,41 @@ export default function CoachPlanModal({
           <section
             role="alertdialog"
             aria-modal="true"
+            aria-labelledby="coach-plan-exit-title"
             className="relative w-full rounded-t-[28px] bg-[color:var(--bg)] p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-sm sm:rounded-[28px]"
           >
             <p className="text-xs text-[color:var(--text-muted)]">
               Cambios sin guardar
             </p>
-            <h2 className="mt-1 text-xl font-semibold">
+            <h2 id="coach-plan-exit-title" className="mt-1 text-xl font-semibold">
               ¿Salir de la planificación?
             </h2>
             <p className="mt-2 text-sm leading-6 text-[color:var(--text-muted)]">
-              Si sales ahora, perderás los cambios realizados.
+              {canSaveDraftOnExit
+                ? "Puedes retomar el borrador desde las planificaciones del alumno."
+                : "Si descartas, perderás los cambios realizados."}
             </p>
+            {saveError && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{saveError}</p>}
+            {canSaveDraftOnExit && (
+              <Button
+                className="mt-4 h-12 w-full rounded-[14px]"
+                disabled={saving}
+                onClick={() => submit()}
+              >
+                {saving ? "Guardando…" : "Guardar borrador y salir"}
+              </Button>
+            )}
             <Button
-              className="mt-4 h-12 w-full rounded-[14px]"
+              className={`${canSaveDraftOnExit ? "mt-2" : "mt-4"} h-12 w-full rounded-[14px]`}
+              variant={canSaveDraftOnExit ? "outline" : "default"}
+              disabled={saving}
               onClick={() => setCloseConfirmationOpen(false)}
             >
               Seguir editando
             </Button>
             <button
               type="button"
+              disabled={saving}
               onClick={onClose}
               className="mt-2 h-12 w-full rounded-[14px] text-sm font-medium text-red-600"
             >

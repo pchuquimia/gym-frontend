@@ -207,10 +207,12 @@ export default function CoachNotifications({ athletes = [], onOpenAthlete }) {
                   className="coach-notifications__open"
                   onClick={() => {
                     close();
-                    onOpenAthlete?.(selected.athleteId);
+                    onOpenAthlete?.(selected.athleteId, selected);
                   }}
                 >
-                  Ver alumno <ArrowUpRight size={16} />
+                  {selected.type === "critical_check_in" ? "Ver check-in"
+                    : selected.type === "final_assessment_submitted" || selected.type === "intake_submitted"
+                      ? "Ver evaluación" : "Ver alumno"} <ArrowUpRight size={16} />
                 </button>
               )}
             </div>

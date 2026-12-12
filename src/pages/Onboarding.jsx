@@ -3,8 +3,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  Dumbbell,
-  Flame,
   LogOut,
   Scale,
   ShieldCheck,
@@ -17,39 +15,55 @@ import OperationLoader from "../components/system/OperationLoader";
 import CoachIntakeQuestionnaire from "../components/coach/CoachIntakeQuestionnaire";
 import { coachIntakeDraftKey, hasIntakeDraftProgress, reconcileIntakeDraft, visibleIntakeQuestions } from "../utils/coachIntakeQuestions";
 import IndependentOnboarding from "../components/auth/IndependentOnboarding";
-import { CREATE_ROUTINE_INTENT_KEY } from "../utils/appNavigation";
+import IllustratedIcon from "../components/shared/IllustratedIcon";
 import { normalizeUsername, validateUsername } from "../utils/authValidation";
+import { findHabitOption } from "../utils/onboardingHabits";
+import { birthDateParts } from "../utils/onboardingBirthDate";
+import { parseOnboardingHeight, parseOnboardingWeight } from "../utils/onboardingWeight";
 import { api } from "../services/api";
 
 const DRAFT_KEY = "rirfit_onboarding_draft";
 const LEGACY_DRAFT_KEY = "apex_onboarding_draft";
-const INDEPENDENT_FLOW_VERSION = 2;
+const INDEPENDENT_FLOW_VERSION = 12;
+const INDEPENDENT_DURATION_STEP = 4;
+const INDEPENDENT_MUSCLE_STEP = 5;
+const INDEPENDENT_BUILD_STEP = 6;
+const INDEPENDENT_HEIGHT_STEP = 7;
+const INDEPENDENT_WEIGHT_STEP = 8;
+const INDEPENDENT_TARGET_WEIGHT_STEP = 9;
+const INDEPENDENT_BIRTH_DATE_STEP = 10;
+const INDEPENDENT_LIFESTYLE_STEP = 11;
+const INDEPENDENT_ACTIVITY_STEP = 12;
+
+const usernameFromOnboardingName = (name) =>
+  normalizeUsername(name).normalize("NFD").replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9_]+/g, "_").replace(/^_+/, "").slice(0, 20).replace(/_+$/, "");
 
 const goals = [
   {
     id: "volumen",
     title: "Ganar masa",
-    detail: "Prioriza hipertrofia y progresion de carga.",
-    icon: Dumbbell,
+    detail: "Desarrolla masa muscular.",
+    icon: "strength",
   },
   {
     id: "mantenimiento",
     title: "Mantenerme",
-    detail: "Equilibra rendimiento, salud y composicion.",
-    icon: ShieldCheck,
+    detail: "Mantén tu fuerza y actividad.",
+    icon: "activity",
   },
   {
     id: "definicion",
     title: "Definición",
     detail: "Conserva fuerza mientras reduces grasa.",
-    icon: Flame,
+    icon: "definition",
   },
 ];
 
 const levels = [
-  { id: "beginner", title: "Principiante", detail: "Menos de 1 ano" },
-  { id: "intermediate", title: "Intermedio", detail: "1 a 3 anos" },
-  { id: "advanced", title: "Avanzado", detail: "Mas de 3 anos" },
+  { id: "beginner", title: "Principiante", detail: "Menos de 1 año", icon: "beginner" },
+  { id: "intermediate", title: "Intermedio", detail: "1 a 3 años", icon: "level" },
+  { id: "advanced", title: "Avanzado", detail: "Más de 3 años", icon: "advanced" },
 ];
 
 const readDraft = (
@@ -62,10 +76,18 @@ const readDraft = (
   const initialDraft = {
     name: accountName && accountName !== "Atleta" ? accountName : "",
     username: accountUsername || "",
+    sex: "",
     goal: profile.goal || "mantenimiento",
     experienceLevel: profile.experienceLevel || "beginner",
     weeklyFrequency: Number(profile.weeklyFrequency || 3),
+    preferredSessionMinutes: profile.preferredSessionMinutes || "",
+    bodyBuild: profile.bodyBuild || "",
+    musclePriorities: Array.isArray(profile.musclePriorities) ? profile.musclePriorities : [],
     weight: profile.weight || "",
+    targetWeight: profile.targetWeight || "",
+    birthDate: profile.birthDate || "",
+    dailyLifestyle: profile.dailyLifestyle || "",
+    activityLevel: profile.activityLevel || "",
     height: profile.height || "",
     healthNotes: profile.healthNotes || "",
     intakeAnswers: {},
@@ -110,7 +132,7 @@ const serializeIntakeAnswer = (question, value) => {
   return primary === "Sí" && detail ? `${primary}: ${detail}` : primary;
 };
 
-function ChoiceCard({ selected, icon: Icon, title, detail, onClick }) {
+function ChoiceCard({ selected, icon, title, detail, onClick }) {
   return (
     <button
       type="button"
@@ -122,17 +144,7 @@ function ChoiceCard({ selected, icon: Icon, title, detail, onClick }) {
           : "border-[color:var(--border)] bg-[color:var(--card)] shadow-[0_5px_18px_rgba(0,0,0,0.035)] hover:border-[#181918]/50 dark:hover:border-[#eeeae2]/50"
       }`}
     >
-      {Icon ? (
-        <span
-          className={`grid h-11 w-11 shrink-0 place-items-center rounded-[13px] ${
-            selected
-              ? "bg-white/10 text-current dark:bg-black/10"
-              : "bg-[color:var(--surface-subtle)] text-[color:var(--text)]"
-          }`}
-        >
-          <Icon className="h-5 w-5" />
-        </span>
-      ) : null}
+      {icon && <IllustratedIcon name={icon} className="size-9 shrink-0 object-contain" />}
       <span className="min-w-0 flex-1">
         <span
           className={`block text-base font-semibold tracking-[-0.02em] ${
@@ -175,7 +187,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
     isManagedAthlete && user?.onboarding?.status === "complete";
   const accountType = user?.role === "Entrenador" ? "coach" : "athlete";
   const independent = accountType === "athlete" && !isManagedAthlete;
-  const profileStep = independent ? 1 : 2;
+  const profileStep = independent ? INDEPENDENT_ACTIVITY_STEP + 1 : 2;
   const draftKey = isManagedAthlete
     ? coachIntakeDraftKey(accountId, coachId)
     : DRAFT_KEY;
@@ -192,16 +204,37 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
     if (managedProfileAlreadyComplete) return 3;
     const savedStep = Number(form.step) || 0;
     if (!independent) return Math.max(0, Math.min(3, savedStep));
-    const savedProfileStep =
-      form.independentFlowVersion === INDEPENDENT_FLOW_VERSION ? 1 : 2;
-    return savedStep >= savedProfileStep ? 1 : 0;
+    if ([5, 6, 7, 8, 9, 10, 11, INDEPENDENT_FLOW_VERSION].includes(form.independentFlowVersion)) {
+      if (!form.sex) return 0;
+      const boundedStep = Math.max(0, Math.min(profileStep + 1, Math.trunc(savedStep)));
+      if (!form.preferredSessionMinutes && boundedStep > INDEPENDENT_DURATION_STEP) return INDEPENDENT_DURATION_STEP;
+      if (form.independentFlowVersion < 9 && boundedStep > INDEPENDENT_DURATION_STEP) {
+        if (!form.musclePriorities?.length) return INDEPENDENT_MUSCLE_STEP;
+        return form.bodyBuild ? INDEPENDENT_HEIGHT_STEP : INDEPENDENT_BUILD_STEP;
+      }
+      if (!form.musclePriorities?.length && boundedStep > INDEPENDENT_MUSCLE_STEP) return INDEPENDENT_MUSCLE_STEP;
+      if (!form.bodyBuild && boundedStep > INDEPENDENT_BUILD_STEP) return INDEPENDENT_BUILD_STEP;
+      if (boundedStep > INDEPENDENT_HEIGHT_STEP && parseOnboardingHeight(form.height) === null) return INDEPENDENT_HEIGHT_STEP;
+      if (boundedStep > INDEPENDENT_WEIGHT_STEP && parseOnboardingWeight(form.weight) === null) return INDEPENDENT_WEIGHT_STEP;
+      if (boundedStep > INDEPENDENT_TARGET_WEIGHT_STEP && parseOnboardingWeight(form.targetWeight) === null) return INDEPENDENT_TARGET_WEIGHT_STEP;
+      if (boundedStep > INDEPENDENT_BIRTH_DATE_STEP && birthDateParts(form.birthDate) === null) return INDEPENDENT_BIRTH_DATE_STEP;
+      if (boundedStep >= INDEPENDENT_LIFESTYLE_STEP && form.independentFlowVersion < INDEPENDENT_FLOW_VERSION) return INDEPENDENT_LIFESTYLE_STEP;
+      if (boundedStep > INDEPENDENT_LIFESTYLE_STEP && !findHabitOption("dailyLifestyle", form.dailyLifestyle)) return INDEPENDENT_LIFESTYLE_STEP;
+      if (boundedStep > INDEPENDENT_ACTIVITY_STEP && !findHabitOption("activityLevel", form.activityLevel)) return INDEPENDENT_ACTIVITY_STEP;
+      if (boundedStep > profileStep && validateUsername(usernameFromOnboardingName(form.name))) return profileStep;
+      return boundedStep;
+    }
+    if (form.independentFlowVersion === 4) {
+      return form.sex ? Math.max(0, Math.min(INDEPENDENT_DURATION_STEP, Math.trunc(savedStep))) : 0;
+    }
+    if (form.independentFlowVersion === 3 && savedStep > 0) {
+      return Math.min(INDEPENDENT_DURATION_STEP, Math.trunc(savedStep) + 1);
+    }
+    const savedProfileStep = form.independentFlowVersion === 2 ? 1 : 2;
+    return savedStep >= savedProfileStep ? INDEPENDENT_DURATION_STEP : 0;
   });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
-  const [showUsername, setShowUsername] = useState(() =>
-    Boolean(validateUsername(form.username)),
-  );
-  const [showOptional, setShowOptional] = useState(false);
   const [focusRequest, setFocusRequest] = useState(null);
   const [intakeQuestions, setIntakeQuestions] = useState([]);
   const [resumeIntake, setResumeIntake] = useState(
@@ -300,22 +333,29 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
   );
 
   const validateBody = () => {
-    const weight = Number(form.weight);
-    const height = Number(form.height);
     const nextErrors = {
-      username: validateUsername(form.username),
+      username: independent ? "" : validateUsername(form.username),
       name:
         form.name.trim().length < 2 || form.name.trim().length > 80
           ? "Ingresa un nombre de 2 a 80 caracteres."
-          : "",
+          : independent && validateUsername(usernameFromOnboardingName(form.name))
+            ? "Elige un nombre con al menos 3 letras o números." : "",
       weight:
-        (isManagedAthlete || form.weight !== "") &&
-        (!Number.isFinite(weight) || weight < 20 || weight > 500)
+        (independent || isManagedAthlete || form.weight !== "") &&
+        parseOnboardingWeight(form.weight) === null
           ? "Ingresa un peso entre 20 y 500 kg."
           : "",
+      targetWeight: independent && parseOnboardingWeight(form.targetWeight) === null
+        ? "Elige tu peso objetivo." : "",
+      birthDate: independent && birthDateParts(form.birthDate) === null
+        ? "Elige una fecha de nacimiento válida." : "",
+      dailyLifestyle: independent && !findHabitOption("dailyLifestyle", form.dailyLifestyle)
+        ? "Selecciona tu estilo de vida." : "",
+      activityLevel: independent && !findHabitOption("activityLevel", form.activityLevel)
+        ? "Selecciona tu nivel de actividad." : "",
       height:
-        (isManagedAthlete || form.height !== "") &&
-        (!Number.isFinite(height) || height < 80 || height > 250)
+        (independent || isManagedAthlete || form.height !== "") &&
+        parseOnboardingHeight(form.height) === null
           ? "Ingresa una altura entre 80 y 250 cm."
           : "",
     };
@@ -324,8 +364,6 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
       (field) => nextErrors[field],
     );
     if (independent && invalidField) {
-      if (nextErrors.username) setShowUsername(true);
-      if (nextErrors.weight || nextErrors.height) setShowOptional(true);
       setFocusRequest({ field: invalidField });
     }
     return !invalidField;
@@ -373,10 +411,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
     }
   };
 
-  const finish = async (
-    submittedAnswers = form.intakeAnswers,
-    openStarter = false,
-  ) => {
+  const finish = async (submittedAnswers = form.intakeAnswers) => {
     if (saving) return;
     setIntakeSubmissionError("");
     if (independent) setFocusRequest(null);
@@ -386,7 +421,21 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
           description: "Corrige los campos marcados antes de enviar la evaluación.",
         });
       }
-      setStep(profileStep);
+      if (independent && parseOnboardingHeight(form.height) === null) {
+        setStep(INDEPENDENT_HEIGHT_STEP);
+      } else if (independent && parseOnboardingWeight(form.weight) === null) {
+        setStep(INDEPENDENT_WEIGHT_STEP);
+      } else if (independent && parseOnboardingWeight(form.targetWeight) === null) {
+        setStep(INDEPENDENT_TARGET_WEIGHT_STEP);
+      } else if (independent && birthDateParts(form.birthDate) === null) {
+        setStep(INDEPENDENT_BIRTH_DATE_STEP);
+      } else if (independent && !findHabitOption("dailyLifestyle", form.dailyLifestyle)) {
+        setStep(INDEPENDENT_LIFESTYLE_STEP);
+      } else if (independent && !findHabitOption("activityLevel", form.activityLevel)) {
+        setStep(INDEPENDENT_ACTIVITY_STEP);
+      } else {
+        setStep(profileStep);
+      }
       return;
     }
     const submittedQuestions = visibleIntakeQuestions(intakeQuestions, submittedAnswers);
@@ -429,12 +478,22 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
       setSaving(true);
       await completeOnboarding({
         name: form.name.trim(),
-        username: normalizeUsername(form.username),
+        username: independent ? usernameFromOnboardingName(form.name) : normalizeUsername(form.username),
         goal: form.goal,
         experienceLevel: form.experienceLevel,
         weeklyFrequency: Number(form.weeklyFrequency),
-        ...(form.weight === "" ? {} : { weight: Number(form.weight) }),
+        ...(independent && form.sex ? { sex: form.sex } : {}),
+        ...(independent && form.preferredSessionMinutes ? { preferredSessionMinutes: Number(form.preferredSessionMinutes) } : {}),
+        ...(independent && form.bodyBuild ? { bodyBuild: form.bodyBuild } : {}),
+        ...(independent && form.musclePriorities?.length ? { musclePriorities: form.musclePriorities } : {}),
+        ...(form.weight === "" ? {} : { weight: independent ? parseOnboardingWeight(form.weight) : Number(form.weight) }),
         ...(form.height === "" ? {} : { height: Number(form.height) }),
+        ...(independent ? {
+          targetWeight: parseOnboardingWeight(form.targetWeight),
+          birthDate: form.birthDate,
+          dailyLifestyle: form.dailyLifestyle,
+          activityLevel: form.activityLevel,
+        } : {}),
         healthNotes: form.healthNotes.trim(),
         ...(isManagedAthlete
           ? {
@@ -456,17 +515,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
           duration: 5000,
         });
       }
-      if (independent && openStarter) {
-        try {
-          window.sessionStorage.setItem(CREATE_ROUTINE_INTENT_KEY, "starter");
-        } catch {
-          onNavigate("dashboard", { replace: true });
-          return;
-        }
-        onNavigate("rutinas", { replace: true });
-      } else {
-        onNavigate("dashboard", { replace: true });
-      }
+      onNavigate("dashboard", { replace: true });
     } catch (error) {
       if (error.code === "INTAKE_FORM_UPDATED") {
         await loadIntakeForm();
@@ -479,11 +528,13 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
       ) {
         setErrors((value) => ({
           ...value,
-          username: "Este nombre de usuario ya está en uso.",
+          [independent ? "name" : "username"]: independent
+            ? "Ese nombre de usuario ya está en uso. Prueba con otro nombre."
+            : "Este nombre de usuario ya está en uso.",
         }));
         if (independent) {
-          setShowUsername(true);
-          setFocusRequest({ field: "username" });
+          setStep(profileStep);
+          setFocusRequest({ field: "name" });
         }
       } else if (isManagedAthlete) {
         setIntakeSubmissionError("No pudimos enviar la evaluación. Tus respuestas siguen aquí. Puedes volver a intentarlo.");
@@ -509,8 +560,6 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
         levels={levels}
         form={form}
         errors={errors}
-        showUsername={showUsername}
-        showOptional={showOptional}
         focusRequest={focusRequest}
         saving={saving}
         onChange={(field, value) => {
@@ -520,11 +569,17 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
           }));
           setErrors((previous) => ({ ...previous, [field]: "" }));
         }}
-        onContinue={() => setStep(profileStep)}
-        onBack={() => setStep(0)}
+        onContinue={() => {
+          if (step === profileStep && validateUsername(usernameFromOnboardingName(form.name))) {
+            setErrors((previous) => ({ ...previous, name: "Elige un nombre con al menos 3 letras o números." }));
+            setFocusRequest({ field: "name" });
+            return;
+          }
+          setStep((current) => Math.min(current + 1, profileStep + 1));
+        }}
+        onBack={() => setStep((current) => Math.max(current - 1, 0))}
         onExit={exit}
-        onFinish={(openStarter) => finish(form.intakeAnswers, openStarter)}
-        onToggleOptional={() => setShowOptional((open) => !open)}
+        onFinish={() => finish()}
       />
     );
   }
@@ -546,9 +601,9 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
 
     if (intakeError || !intakeQuestions.length) {
       return (
-        <div className="fixed inset-0 z-40 grid place-items-center bg-[color:var(--surface-subtle)] px-5 text-center text-[color:var(--text)]">
+        <div className="questionnaire-screen fixed inset-0 z-40 grid place-items-center px-5 text-center">
           <div className="w-full max-w-sm">
-            <h1 className="app-page-title">
+            <h1 className="questionnaire-title">
               No pudimos abrir la evaluación
             </h1>
             <p className="mt-2 text-sm leading-6 text-[color:var(--text-muted)]">
@@ -557,7 +612,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
             <button
               type="button"
               onClick={loadIntakeForm}
-              className="mt-6 h-12 w-full rounded-full bg-[color:var(--accent)] px-5 text-sm font-semibold text-[color:var(--accent-contrast)]"
+              className="questionnaire-action mt-6 w-full px-5 text-sm"
             >
               Reintentar
             </button>
@@ -579,16 +634,27 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
 
     if (resumeIntake) {
       return (
-        <main className="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-[color:var(--bg)] p-5 text-[color:var(--text)]">
-          <section className="w-full max-w-sm rounded-card border border-[color:var(--border)] bg-[color:var(--card)] p-5">
-            <h1 className="text-xl font-semibold">Evaluación inicial</h1>
-            <p className="mt-2 text-sm text-[color:var(--text-muted)]">
+        <main className="questionnaire-screen fixed inset-0 z-40 overflow-y-auto">
+          <header className="questionnaire-header">
+            <div className="mx-auto flex min-h-14 max-w-[34rem] items-center gap-2 px-5 pt-[env(safe-area-inset-top)] sm:px-8">
+              <button type="button" aria-label="Volver" className="-ml-2 grid size-11 place-items-center rounded-xl"
+                onClick={() => managedProfileAlreadyComplete ? onNavigate("dashboard", { replace: true }) : setStep(2)}>
+                <ArrowLeft size={22} aria-hidden="true" />
+              </button>
+              <span className="text-sm font-semibold">Evaluación inicial</span>
+            </div>
+          </header>
+          <section className="mx-auto w-full max-w-[34rem] px-5 pb-8 pt-7 sm:px-8">
+            <h1 className="questionnaire-title">Retoma tu evaluación</h1>
+            <p className="mt-3 text-sm leading-relaxed text-[color:var(--question-muted)]">
               {form.intakeReviewKeys?.length
                 ? "La evaluación cambió. Conservamos las respuestas compatibles para que puedas revisar lo que falta."
                 : "Tienes un borrador en este dispositivo. Retoma la evaluación donde la dejaste."}
             </p>
+            <img src="/images/daily-plan-ready-card.webp" alt="" width={512} height={512}
+              className="mt-6 max-h-[32dvh] w-full rounded-2xl object-cover object-center" />
             <button type="button" onClick={() => setResumeIntake(false)}
-              className="theme-accent-solid mt-5 min-h-12 w-full rounded-control px-4 font-semibold">
+              className="questionnaire-action mt-5 w-full px-4">
               Continuar evaluación
             </button>
           </section>
@@ -597,7 +663,7 @@ function OnboardingFlow({ auth, accountId, coachId, onNavigate }) {
     }
 
     return (
-      <div className="fixed inset-0 z-40 overflow-y-auto bg-[color:var(--surface-subtle)] text-[color:var(--text)]">
+      <div className="questionnaire-screen fixed inset-0 z-40 overflow-y-auto">
         <CoachIntakeQuestionnaire
           key={intakeSettingsVersion || "coach-intake"}
           questions={intakeQuestions}

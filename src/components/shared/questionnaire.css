@@ -1,0 +1,188 @@
+.questionnaire-screen {
+  --question-bg: #f8f6f2;
+  --question-card: #fbf9f5;
+  --question-option: #f1ede8;
+  --question-ink: #292421;
+  --question-muted: #625a54;
+  --question-line: #ded8d1;
+  --question-icon: #efeae4;
+  --question-selected: #ebe4dd;
+  --question-accent: #625249;
+  --question-action: #322b28;
+  --question-action-edge: #292320;
+  --question-action-ink: #fff;
+  background: var(--question-bg);
+  color: var(--question-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.dark .questionnaire-screen {
+  --question-bg: #171719;
+  --question-card: #222226;
+  --question-option: var(--question-card);
+  --question-ink: #f6f3f0;
+  --question-muted: #bdb8b7;
+  --question-line: #3a393f;
+  --question-icon: #2c2b30;
+  --question-selected: #333137;
+  --question-accent: #d1c7c1;
+  --question-action: #e9e2de;
+  --question-action-edge: #d4cac4;
+  --question-action-ink: #242124;
+}
+
+.questionnaire-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--question-bg);
+  border-bottom: 1px solid var(--question-line);
+}
+
+.questionnaire-title {
+  font-size: clamp(1.55rem, 6.2vw, 2.125rem);
+  line-height: 1.14;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.dark .questionnaire-title {
+  text-align: left;
+  font-weight: 650;
+}
+
+.questionnaire-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.questionnaire-answers {
+  margin-top: auto;
+  padding-top: clamp(1.25rem, 4dvh, 2.25rem);
+}
+
+.dark .questionnaire-answers {
+  margin-top: 0;
+}
+
+.questionnaire-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0.65rem 0.9rem;
+  text-align: left;
+  font-weight: 500;
+  line-height: 1.3;
+  border: 0;
+  border-radius: 0.875rem;
+  background: var(--question-option);
+  color: var(--question-ink);
+}
+
+.questionnaire-option[aria-pressed="true"],
+.questionnaire-option.is-selected {
+  background: var(--question-selected);
+}
+
+.questionnaire-option--compact {
+  min-height: 3.25rem;
+  padding-block: 0.375rem;
+  gap: clamp(0.4rem, 2vw, 0.65rem);
+}
+
+.questionnaire-option--compact .questionnaire-option__icon {
+  width: 1.875rem;
+  height: 1.875rem;
+}
+
+.questionnaire-option--compact .questionnaire-option__copy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.questionnaire-option--compact .questionnaire-option__copy small {
+  margin-top: 0;
+  text-align: right;
+}
+
+.questionnaire-option--text-only {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.questionnaire-action:focus-visible,
+.questionnaire-option:focus-visible,
+.peer:focus-visible + .questionnaire-option {
+  outline: 2px solid var(--question-accent);
+  outline-offset: 3px;
+}
+
+.questionnaire-option__icon {
+  width: 2.35rem;
+  height: 2.35rem;
+  object-fit: contain;
+}
+
+.questionnaire-option__copy {
+  overflow-wrap: anywhere;
+}
+
+.questionnaire-option__copy small {
+  display: block;
+  margin-top: 0.12rem;
+  color: var(--question-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.questionnaire-option__state {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+}
+
+.questionnaire-option__state.is-multiple {
+  border: 1px solid var(--question-line);
+  border-radius: 0.3rem;
+}
+
+.questionnaire-option[aria-pressed="true"] .questionnaire-option__state,
+.questionnaire-option.is-selected .questionnaire-option__state {
+  border-color: var(--question-action);
+  background: var(--question-action);
+  color: var(--question-action-ink);
+}
+
+.questionnaire-action {
+  min-height: 3.25rem;
+  border: 1px solid var(--question-action-edge);
+  border-radius: 0.625rem;
+  background: var(--question-action);
+  color: var(--question-action-ink);
+  font-weight: 600;
+}
+
+.questionnaire-action:disabled {
+  border-color: var(--question-line);
+  background: var(--question-icon);
+  color: var(--question-muted);
+  cursor: default;
+}
+
+.questionnaire-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--question-bg);
+  border-top: 1px solid var(--question-line);
+  padding-bottom: max(clamp(1.5rem, 4.5dvh, 2.5rem), calc(env(safe-area-inset-bottom, 0px) + 0.875rem));
+  z-index: 1;
+}

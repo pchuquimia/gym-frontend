@@ -1,3 +1,4 @@
+import { getLocalPlanDate } from "../utils/quickPlan";
 import { API_URL, axiosClient } from "./axiosConfig";
 import {
   readCachedSystemCatalog,
@@ -130,6 +131,16 @@ export const api = {
       body: JSON.stringify({ coachApplicationDecision: decision, reason }),
     }),
   getUsers: () => request("/api/users"),
+  getAdminTestAccount: () => request("/api/users/test-account"),
+  createAdminTestAccount: () => request("/api/users/test-account", { method: "POST" }),
+  resetAdminTestAccount: (accountId) => request("/api/users/test-account/reset", {
+    method: "POST",
+    body: JSON.stringify({ accountId }),
+  }),
+  rotateAdminTestAccountAccess: (accountId) => request("/api/users/test-account/access", {
+    method: "POST",
+    body: JSON.stringify({ accountId }),
+  }),
   updateUser: (id, payload) =>
     request(`/api/users/${id}`, {
       method: "PATCH",
@@ -188,7 +199,7 @@ export const api = {
   getCoachAthletes: () => request("/api/coach/athletes"),
   getCoachPlans: () => request("/api/coach/plans"),
   getCoachPortfolio: () =>
-    request(`/api/coach/portfolio?today=${localTodayKey()}`),
+    request(`/api/coach/portfolio?today=${getLocalPlanDate()}`),
   getCoachNotifications: () => request("/api/coach/notifications"),
   markCoachNotificationsRead: () =>
     request("/api/coach/notifications/read", { method: "POST" }),
@@ -232,15 +243,21 @@ export const api = {
       method: "DELETE",
     }),
   getCoachAthleteOverview: (athleteId, options = {}) =>
-    request(`/api/coach/athletes/${athleteId}/overview`, options),
+    request(`/api/coach/athletes/${athleteId}/overview?today=${getLocalPlanDate()}`, options),
+  getCoachFollowUpHistory: (athleteId, type, filters, options = {}) =>
+    request(`/api/coach/athletes/${athleteId}/follow-up/${type}?${new URLSearchParams(filters)}`, options),
+  markCoachPlanReviewed: (athleteId, planId, dueDate) =>
+    request(`/api/coach/athletes/${athleteId}/plans/${planId}/review`, {
+      method: "POST", body: JSON.stringify({ dueDate }),
+    }),
   getCoachWeeklyReport: (athleteId) =>
     request(
-      `/api/coach/athletes/${athleteId}/weekly-report?today=${localTodayKey()}`,
+      `/api/coach/athletes/${athleteId}/weekly-report?today=${getLocalPlanDate()}`,
     ),
   generateCoachPlanDraft: (athleteId, frequency) =>
     request(`/api/coach/athletes/${athleteId}/plan-draft`, {
       method: "POST",
-      body: JSON.stringify({ frequency, today: localTodayKey() }),
+      body: JSON.stringify({ frequency, today: getLocalPlanDate() }),
     }),
   getCheckIns: (athleteId = "") =>
     request(`/api/check-ins${athleteId ? `?athleteId=${athleteId}` : ""}`),

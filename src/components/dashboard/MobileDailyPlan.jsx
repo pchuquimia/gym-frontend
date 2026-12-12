@@ -119,6 +119,7 @@ function ManagedOnboarding({
   coach,
   submittedAt,
   hasDraft,
+  hasFinalReceipt,
   planning,
   onStartEvaluation,
   onOpenScheduledPlan,
@@ -129,12 +130,16 @@ function ManagedOnboarding({
     ? "Tu evaluación inicial"
     : scheduled
       ? "Tu plan está listo"
-      : "Tu coach está preparando tu plan";
+      : hasFinalReceipt && stage === "evaluation_submitted"
+        ? "En espera de tu próximo plan"
+        : "Tu coach está preparando tu plan";
   const description = pending
     ? hasDraft ? "Retoma el borrador guardado en este dispositivo." : "Unas preguntas para preparar tu plan."
     : scheduled
       ? `${planning?.name || "Tu nueva planificación"} comenzará${planning?.startDate ? ` el ${new Date(planning.startDate).toLocaleDateString("es-BO", { day: "numeric", month: "long", timeZone: "UTC" })}` : " pronto"}.`
-      : `${coach?.name || "Tu coach"} ya recibió tu evaluación y está definiendo tus entrenamientos.`;
+      : hasFinalReceipt
+        ? "Cuando tu coach asigne tu siguiente plan, lo verás aquí."
+        : `${coach?.name || "Tu coach"} ya recibió tu evaluación y está definiendo tus entrenamientos.`;
   const thumbnail = pending
     ? DAILY_CARD_IMAGES.check_in
     : scheduled
@@ -157,17 +162,17 @@ function ManagedOnboarding({
         <div className="managed-start__shade" />
         <div className="managed-start__content">
           <span className="managed-start__badge">
-            {pending ? "Tu punto de partida" : "Evaluación enviada"}
+            {pending ? "Tu punto de partida" : hasFinalReceipt ? "Próxima planificación" : "Evaluación enviada"}
           </span>
           <h2>{title}</h2>
           <p>
             {description}
           </p>
           <div className="managed-start__footer">
-            <small>
+            {(pending || !hasFinalReceipt) && <small>
               <Clock3 size={13} />
               {pending ? (hasDraft ? "En curso" : "5–7 min") : formatSubmittedAt(submittedAt)}
-            </small>
+            </small>}
             {scheduled && planning?.id && onOpenScheduledPlan && (
               <button type="button" className="managed-start__action"
                 onClick={() => onOpenScheduledPlan(planning.id)}>
@@ -262,7 +267,7 @@ const TRACKING_ACTIONS = {
   check_in: { create: "Responder check-in", saved: "Ver mis respuestas" },
   final_evaluation: {
     create: "Responder evaluación",
-    saved: "Ver mi evaluación",
+    saved: "Ver mis respuestas",
   },
 };
 
@@ -304,12 +309,12 @@ function TrackingRegistration({ task, onOpen, readOnly }) {
         {task.completed && (
           <span className="daily-tracking-row__completion">
             <Check className="daily-tracking-row__check" size={13} strokeWidth={2.5} aria-hidden="true" />
-            Completado
+            {task.type === "final_evaluation" ? "Enviada a tu coach" : "Completado"}
           </span>
         )}
         <small>
           <span>
-            {detail}
+            {task.completed && task.type === "final_evaluation" ? action : detail}
             {!task.completed && !task.required && !task.personal && <> · <span>Opcional</span></>}
           </span>
         </small>
@@ -472,6 +477,7 @@ export default function MobileDailyPlan({
     ? trackingMissions
     : trackingMissions.filter((task) => task.required || task.personal);
   const dailyTracking = assignedTracking.filter((task) => trackingState(task) !== "scheduled");
+  const hasFinalReceipt = dailyTracking.some((task) => task.type === "final_evaluation" && task.completed);
   const trackingHeadingRef = useRef(null);
   const pendingTrackingCount = dailyTracking.filter(
     (task) => trackingState(task) === "pending",
@@ -485,12 +491,13 @@ export default function MobileDailyPlan({
   const isDailyWorkspace =
     !starterStage && (!journeyStage || journeyStage === "plan_assigned");
   const showTrackingReminder = isDailyWorkspace || Boolean(starterStage && !isManagedAthlete);
-  const openTracking = (type) => {
-    if (type === "weight") {
+  const openTracking = (task) => {
+    if (task.type === "weight") {
       onOpenWeighIn?.();
       return;
     }
-    onOpenTrackingMission?.(type);
+    if (task.type === "final_evaluation") onOpenTrackingMission?.(task.type, task);
+    else onOpenTrackingMission?.(task.type);
   };
 
   const trackingSection = dailyTracking.length > 0 && (
@@ -524,7 +531,7 @@ export default function MobileDailyPlan({
           <TrackingRegistration
             key={task.id || task.type}
             task={task}
-            onOpen={() => openTracking(task.type)}
+            onOpen={() => openTracking(task)}
             readOnly={readOnly}
           />
         ))}
@@ -589,16 +596,18 @@ export default function MobileDailyPlan({
         <div
           className={`managed-dashboard ${nutritionContent ? "has-meals" : ""}`}
         >
-          <div>
+          <div className={hasFinalReceipt ? "space-y-5" : undefined}>
             <ManagedOnboarding
               stage={journeyStage}
               coach={coach}
               submittedAt={user?.coachIntake?.submittedAt}
               hasDraft={journeyStage === "evaluation_pending" && hasSavedIntakeDraft(user)}
+              hasFinalReceipt={hasFinalReceipt}
               planning={planningContext}
               onStartEvaluation={onStartEvaluation}
               onOpenScheduledPlan={onOpenScheduledPlan}
             />
+            {hasFinalReceipt && trackingSection}
           </div>
           {nutritionContent}
         </div>

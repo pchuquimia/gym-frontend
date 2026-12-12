@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check } from "lucide-react";
+import QuestionnaireOption from "../shared/QuestionnaireOption";
+import { QuestionnaireHeader, QuestionnaireNextButton } from "../shared/QuestionnaireNavigation";
 import { visibleIntakeQuestions } from "../../utils/coachIntakeQuestions";
+import { weeklyFrequencyOptions } from "../../utils/weeklyFrequencyOptions";
 
 const emptyIntakeAnswer = (question) =>
   question?.type === "multiple_choice"
@@ -30,23 +32,55 @@ const intakeAnswerError = (question, answer) => {
   return "";
 };
 
+const iconsByOption = {
+  "En un gimnasio": "gym",
+  "En casa": "home",
+  "Al aire libre": "outdoors",
+  "En varios lugares": "location",
+  "Con mi peso corporal": "strength",
+  Mancuernas: "weights",
+  "Bandas elásticas": "bands",
+  "Otro equipo": "weights",
+  "Aún no lo sé": "unsure",
+};
+
+const iconsByQuestion = {
+  specific_goal: "goal",
+  weekly_availability: "calendar",
+  session_duration: "duration",
+  equipment: "location",
+  home_equipment: "weights",
+  recovery_quality: "rest",
+  stress_level: "level",
+  daily_activity: "activity",
+};
+
+function AnswerOption({ label, icon, detail, selected, multiple, compact, onClick }) {
+  return (
+    <button type="button" aria-label={detail ? label : undefined} className={`questionnaire-option ${icon ? "" : "questionnaire-option--text-only"} ${compact ? "questionnaire-option--compact" : ""}`} aria-pressed={selected} onClick={onClick}>
+      <QuestionnaireOption icon={icon} label={label} detail={detail} selected={selected} multiple={multiple} />
+    </button>
+  );
+}
+
 function IntakeQuestion({ question, answer, onAnswer, error, headingRef, disabled }) {
   const titleId = useId();
   const errorId = useId();
   const options = Array.isArray(question.options) ? question.options : [];
+  const multiple = question.type === "multiple_choice";
+  const hasOptions = multiple || question.type === "single_choice";
+  const frequency = question.key === "weekly_availability";
   const fieldClass =
-    "w-full rounded-control border border-[color:var(--border)] bg-[color:var(--card)] px-4 text-base text-[color:var(--text)] outline-none transition focus:border-[color:var(--accent)] focus:ring-2 focus:ring-[color:var(--focus-ring)]";
+    "w-full rounded-control border border-[color:var(--question-line)] bg-[color:var(--question-card)] px-4 text-base text-[color:var(--question-ink)] outline-none transition focus:border-[color:var(--question-accent)] focus:ring-1 focus:ring-[color:var(--question-accent)]";
 
   return (
-    <fieldset disabled={disabled} aria-labelledby={titleId} aria-describedby={error ? errorId : undefined} className="min-w-0">
+    <fieldset disabled={disabled} aria-labelledby={titleId} aria-describedby={error ? errorId : undefined} className="flex min-w-0 flex-1 flex-col">
       <h2 id={titleId} ref={headingRef} tabIndex={-1}
-        className="break-words text-[clamp(1.35rem,5vw,1.8rem)] font-semibold leading-tight tracking-[-0.025em] outline-none">
+        className="questionnaire-title scroll-mt-28 outline-none">
         {question.label}
       </h2>
-      {["single_choice", "multiple_choice"].includes(question.type) && (
-        <p className="mt-2 text-sm text-[color:var(--text-muted)]">
-          {question.type === "multiple_choice" ? "Puedes elegir varias opciones." : "Elige una opción."}
-        </p>
+      {multiple && (
+        <p className="mt-3 text-center text-sm text-[color:var(--question-muted)] dark:text-left">Puedes elegir varias opciones.</p>
       )}
 
       {question.type === "long_text" ? (
@@ -86,28 +120,20 @@ function IntakeQuestion({ question, answer, onAnswer, error, headingRef, disable
         />
       ) : null}
       {question.type === "yes_no" ? (
-        <div className="mt-5">
-          <div className="grid grid-cols-2 gap-3">
-            {["Sí", "No"].map((option) => {
-              const selected = answer?.value === option;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() =>
-                    onAnswer({
-                      value: option,
-                      detail:
-                        answer?.value === option ? answer.detail || "" : "",
-                    })
-                  }
-                  className={`h-12 rounded-control border text-base font-semibold transition ${selected ? "border-[color:var(--text)] bg-[color:var(--text)] text-[color:var(--card)]" : "border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"}`}
-                >
-                  {option}
-                </button>
-              );
-            })}
+        <div className="questionnaire-answers">
+          <div className="grid gap-2.5">
+            {[["Sí", "yes"], ["No", "no"]].map(([option, icon]) => (
+              <AnswerOption
+                key={option}
+                label={option}
+                icon={icon}
+                selected={answer?.value === option}
+                onClick={() => onAnswer({
+                  value: option,
+                  detail: answer?.value === option ? answer.detail || "" : "",
+                })}
+              />
+            ))}
           </div>
           {answer?.value === "Sí" && question.detailPrompt ? (
             <label className="mt-5 block">
@@ -132,51 +158,33 @@ function IntakeQuestion({ question, answer, onAnswer, error, headingRef, disable
           ) : null}
         </div>
       ) : null}
-      {question.type === "single_choice" ? (
-        <div className="mt-5 grid gap-3">
+      {hasOptions && options.length > 0 && (
+        <div className="questionnaire-answers grid gap-2.5">
           {options.map((option) => {
-            const selected = answer === option;
+            const values = Array.isArray(answer) ? answer : [];
+            const selected = multiple ? values.includes(option) : answer === option;
+            const days = frequency && /^([1-7]) días?(?: o más)?$/.exec(option)?.[1];
+            const presentation = weeklyFrequencyOptions.find(({ id }) => id === Number(days));
             return (
-              <button
+              <AnswerOption
                 key={option}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => onAnswer(option)}
-                className={`min-h-12 rounded-control border px-5 text-left text-base font-medium transition ${selected ? "border-[color:var(--text)] bg-[color:var(--text)] text-[color:var(--card)]" : "border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"}`}
-              >
-                {option}
-              </button>
+                label={option}
+                detail={presentation?.detail}
+                compact={frequency}
+                icon={presentation?.icon || (Object.hasOwn(iconsByOption, option)
+                  ? iconsByOption[option]
+                  : Object.hasOwn(iconsByQuestion, question.key) ? iconsByQuestion[question.key] : undefined)}
+                selected={selected}
+                multiple={multiple}
+                onClick={() => onAnswer(multiple
+                  ? selected ? values.filter((item) => item !== option) : [...values, option]
+                  : option)}
+              />
             );
           })}
         </div>
-      ) : null}
-      {question.type === "multiple_choice" ? (
-        <div className="mt-5 grid gap-3">
-          {options.map((option) => {
-            const selected = Array.isArray(answer) && answer.includes(option);
-            return (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={selected}
-                onClick={() =>
-                  onAnswer(
-                    selected
-                      ? answer.filter((item) => item !== option)
-                      : [...(Array.isArray(answer) ? answer : []), option],
-                  )
-                }
-                className={`flex min-h-12 items-center justify-between rounded-control border px-5 text-left text-base font-medium transition ${selected ? "border-[color:var(--text)] bg-[color:var(--text)] text-[color:var(--card)]" : "border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--text)]"}`}
-              >
-                {option}
-                {selected ? <Check className="h-5 w-5" /> : null}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-      {["single_choice", "multiple_choice"].includes(question.type) &&
-      options.length === 0 ? (
+      )}
+      {hasOptions && options.length === 0 ? (
         <p className="mt-5 text-sm font-medium text-[color:var(--text-muted)]">
           Esta pregunta todavía no tiene opciones configuradas.
         </p>
@@ -240,10 +248,12 @@ export default function CoachIntakeQuestionnaire({
   const visibleIndex = Math.min(currentIndex, safeQuestions.length);
   const reviewing = visibleIndex === safeQuestions.length;
   const question = safeQuestions[visibleIndex];
-  const progress = safeQuestions.length
-    ? (Math.min(visibleIndex + 1, safeQuestions.length) / safeQuestions.length) * 100
-    : 0;
-
+  const selectedAnswer = question && answers[question.key];
+  const awaitingChoice = question?.required && (
+    (question.type === "single_choice" && !selectedAnswer) ||
+    (question.type === "multiple_choice" && !selectedAnswer?.length) ||
+    (question.type === "yes_no" && !selectedAnswer?.value)
+  );
   const questionHeading = useRef(null);
   const focusNextQuestion = useRef(false);
   const nextIndex = reviewKeys?.length
@@ -255,7 +265,7 @@ export default function CoachIntakeQuestionnaire({
     if (!focusNextQuestion.current) return;
     focusNextQuestion.current = false;
     questionHeading.current?.focus({ preventScroll: true });
-    questionHeading.current?.scrollIntoView?.({ block: "center" });
+    questionHeading.current?.scrollIntoView?.({ block: "start" });
   }, [visibleIndex]);
 
   const setIndex = (nextIndex) => {
@@ -332,43 +342,32 @@ export default function CoachIntakeQuestionnaire({
         event.preventDefault();
         goForward();
       }}
-      className="mx-auto flex min-h-full w-full max-w-xl flex-col bg-[color:var(--card)] sm:border-x sm:border-[color:var(--border)]"
+      className="questionnaire-screen flex min-h-full w-full flex-col"
     >
-      <header className="border-b border-[color:var(--border)] px-5 pb-4 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-8">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h1 className="text-base font-semibold">Evaluación inicial</h1>
-          {onSaveAndExit && (
-            <button type="button" onClick={onSaveAndExit} disabled={submitting}
-              className="min-h-11 shrink-0 px-2 text-sm font-medium text-[color:var(--text-muted)]">
-              Guardar y salir
-            </button>
-          )}
-        </div>
-        <div className="flex items-center justify-between gap-4 text-xs font-medium uppercase tracking-wide">
-          <span className="text-[color:var(--text-muted)]">
-            {reviewing ? "Revisión final" : `Pregunta ${visibleIndex + 1} de ${safeQuestions.length}`}
-          </span>
-          <span className="normal-case tracking-normal text-[color:var(--text)]">
-            {!reviewing && (question.required ? "Obligatoria" : "Opcional")}
-          </span>
-        </div>
-        <div className="mt-3 h-1 overflow-hidden rounded-full bg-[color:var(--surface-subtle)]"
-          role="progressbar" aria-label="Avance de la evaluación"
-          aria-valuemin={0} aria-valuemax={safeQuestions.length} aria-valuenow={Math.min(visibleIndex + 1, safeQuestions.length)}>
-          <div
-            className="h-full rounded-full bg-[color:var(--accent)] transition-[width]"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      </header>
+      <QuestionnaireHeader
+        title="Evaluación inicial"
+        current={Math.min(visibleIndex + 1, safeQuestions.length)}
+        total={safeQuestions.length}
+        progressLabel="Avance de la evaluación"
+        progressText={reviewing ? "Revisión" : undefined}
+        onBack={goBack}
+        backLabel={editingReview ? "Volver a la revisión" : visibleIndex === 0 ? "Volver" : "Pregunta anterior"}
+        disabled={submitting}
+        action={onSaveAndExit && (
+          <button type="button" onClick={onSaveAndExit} disabled={submitting}
+            className="min-h-11 shrink-0 rounded-xl px-2 text-sm font-semibold text-[color:var(--question-accent)] hover:bg-[color:var(--question-icon)]">
+            Guardar y salir
+          </button>
+        )}
+      />
 
-      <div className="flex-1 px-5 pb-8 pt-6 sm:px-8">
+      <div className="questionnaire-content mx-auto w-full max-w-[34rem] flex-1 px-5 pb-5 pt-[clamp(1.5rem,5dvh,3rem)] sm:px-8">
         {reviewing ? (
           <>
-            <h2 ref={questionHeading} tabIndex={-1} className="text-2xl font-semibold outline-none">
+            <h2 ref={questionHeading} tabIndex={-1} className="questionnaire-title scroll-mt-28 outline-none">
               Revisa tus respuestas
             </h2>
-            <ul className="mt-4 divide-y divide-[color:var(--border)]">
+            <ul className="mt-6 divide-y divide-[color:var(--question-line)] rounded-2xl border border-[color:var(--question-line)] bg-[color:var(--question-card)] px-3">
               {safeQuestions.map((item, index) => (
                 <li key={item.key} className="flex items-start justify-between gap-4 py-3">
                   <div className="min-w-0 break-words">
@@ -389,9 +388,12 @@ export default function CoachIntakeQuestionnaire({
           </>
         ) : (
           <>
-            <p className="mb-2 text-sm font-medium text-[color:var(--text-muted)]">
-              {questionSections[question.key] || "Consideraciones"}
-            </p>
+            {(questionSections[question.key] || !question.required) && (
+              <p className="mb-2 flex items-center justify-center gap-2 text-sm font-medium text-[color:var(--question-accent)] dark:justify-start">
+                {questionSections[question.key]}
+                {!question.required && <span className="text-xs font-normal text-[color:var(--question-muted)]">Opcional</span>}
+              </p>
+            )}
             <IntakeQuestion
               question={question}
               answer={answers[question.key] ?? emptyIntakeAnswer(question)}
@@ -404,46 +406,33 @@ export default function CoachIntakeQuestionnaire({
         )}
       </div>
 
-      <div className="sticky bottom-0 border-t border-[color:var(--border)] bg-[color:var(--card)] px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8">
-        {onSaveAndExit && draftSaved && (
-          <p className="mb-2 text-xs text-[color:var(--text-muted)]">Borrador guardado en este dispositivo</p>
-        )}
-        {submissionError && (
-          <p role="alert" className="mb-3 text-sm text-[color:var(--danger)]">{submissionError}</p>
-        )}
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={goBack}
-            disabled={submitting}
-            className="grid size-12 shrink-0 place-items-center rounded-control border border-[color:var(--border)] bg-[color:var(--card)] disabled:opacity-50"
-            aria-label={editingReview ? "Volver a la revisión" : visibleIndex === 0 ? "Volver" : "Pregunta anterior"}
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="theme-accent-solid flex min-h-12 flex-1 items-center justify-center rounded-control px-3 text-base font-semibold disabled:opacity-50"
-          >
+      <footer className="questionnaire-footer">
+        <div className="mx-auto max-w-[34rem] px-5 pt-3 sm:px-8">
+          {onSaveAndExit && draftSaved && (
+            <p className="mb-2 text-xs text-[color:var(--question-muted)]">Borrador guardado en este dispositivo</p>
+          )}
+          {submissionError && (
+            <p role="alert" className="mb-3 text-sm text-[color:var(--danger)]">{submissionError}</p>
+          )}
+          <QuestionnaireNextButton disabled={awaitingChoice} busy={submitting}>
             {submitting
               ? "Enviando..."
               : reviewing
                 ? submitLabel
                 : lastQuestion || editingReview ? "Revisar respuestas" : "Continuar"}
-          </button>
+          </QuestionnaireNextButton>
+          {question && !question.required && !lastQuestion && !editingReview && !answers[question.key] ? (
+            <button
+              type="button"
+              onClick={skip}
+              disabled={submitting}
+              className="mt-1 min-h-11 w-full text-center text-sm text-[color:var(--question-muted)] disabled:opacity-50"
+            >
+              Omitir pregunta
+            </button>
+          ) : null}
         </div>
-        {question && !question.required && !lastQuestion && !editingReview && !answers[question.key] ? (
-          <button
-            type="button"
-            onClick={skip}
-            disabled={submitting}
-            className="mt-1 min-h-11 w-full text-center text-sm text-[color:var(--text-muted)] disabled:opacity-50"
-          >
-            Omitir pregunta
-          </button>
-        ) : null}
-      </div>
+      </footer>
     </form>
   );
 }

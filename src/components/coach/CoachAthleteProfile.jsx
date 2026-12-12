@@ -1,3 +1,4 @@
+import { getLocalPlanDate } from "../../utils/quickPlan";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -76,9 +77,10 @@ export function CoachAthleteHeader({
   onEditPlan,
   onRelease,
   planActionLabel,
+  hideMobilePlanAction,
 }) {
   const activity = lastTraining
-    ? dateKey(lastTraining) === dateKey()
+    ? dateKey(lastTraining) === getLocalPlanDate()
       ? "Entrenó hoy"
       : `Última sesión · ${formatDate(lastTraining)}`
     : "Alumno vinculado";
@@ -142,8 +144,8 @@ export function CoachAthleteHeader({
             <button type="button" onClick={onMessage}>
               <MessageCircle size={16} /> Mensaje
             </button>
-            {!planDetail && (
-              <button type="button" onClick={onEditPlan} className="is-primary">
+            {!planDetail && onEditPlan && (
+              <button type="button" onClick={onEditPlan} className={`is-primary ${hideMobilePlanAction ? "max-lg:!hidden" : ""}`}>
                 {planActionLabel}
               </button>
             )}
@@ -168,30 +170,22 @@ export function CoachAthleteSummary({
   onOpenNutrition,
   activityImageFor,
 }) {
-  const today = dateKey();
+  const today = overview.weeklyActivity?.to || getLocalPlanDate();
   const trainings = [...(overview.recentTrainings || [])].sort((a, b) =>
     String(b.date || "").localeCompare(String(a.date || "")),
   );
-  const monday = new Date(`${today}T12:00:00`);
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const monday = new Date(`${overview.weeklyActivity?.from || today}T12:00:00`);
+  if (!overview.weeklyActivity?.from) monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
   const week = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(monday);
     date.setDate(date.getDate() + i);
     return dateKey(date);
   });
-  const weekly = trainings.filter((training) =>
+  const weekly = overview.weeklyActivity?.sessions || trainings.filter((training) =>
     week.includes(String(training.date).slice(0, 10)),
   );
-  const doneDays = new Set(
-    weekly.map((training) => String(training.date).slice(0, 10)),
-  );
-  const target = activePlan
-    ? (activePlan.weeklySchedule || []).filter((day) => day.type === "training")
-        .length || Number(activePlan.frequencyTarget || 0)
-    : 0;
-  const adherence = target
-    ? Math.min(100, Math.round((doneDays.size / target) * 100))
-    : null;
+  const doneDays = new Set(weekly.map((training) => String(training.date).slice(0, 10)));
+  const adherence = overview.weeklyActivity?.adherence?.percentage ?? null;
   const totalSeconds = weekly.reduce(
     (sum, training) =>
       sum +
@@ -319,7 +313,6 @@ export function CoachAthleteSummary({
             <div>
               <strong>
                 {weekly.length}
-                {target > 0 && <small>/{target}</small>}
               </strong>
               <span>Entrenos</span>
             </div>
@@ -408,7 +401,7 @@ export function CoachAthleteSummary({
               height={80}
             />
             <span>
-              <strong>Check-in diario</strong>
+              <strong>Check-in de bienestar</strong>
               <small>
                 {latestCheckIn
                   ? formatDate(latestCheckIn.dateKey || latestCheckIn.date)
@@ -416,11 +409,9 @@ export function CoachAthleteSummary({
               </small>
             </span>
             <small>
-              {String(
-                latestCheckIn?.dateKey || latestCheckIn?.date || "",
-              ).slice(0, 10) === today
-                ? "Registrado"
-                : "Pendiente"}
+              {overview.checkInStatus === "completed" ? "Registrado"
+                : overview.checkInStatus === "pending" ? "Pendiente hoy"
+                  : "Sin tarea hoy"}
             </small>
           </div>
         </section>
@@ -461,8 +452,9 @@ export function CoachAthleteSummary({
   );
 }
 
-export function CoachAthleteFollowUp({ overview, latestCheckIn }) {
+export function CoachAthleteFollowUp({ overview, latestCheckIn, requestedDetail, onCloseRequestedDetail }) {
   const [detailType, setDetailType] = useState("");
+  const openedDetailType = requestedDetail?.type || detailType;
   const records = overview.followUpRecords || {};
   const newestFirst = (items = []) =>
     [...items].sort((a, b) =>
@@ -626,13 +618,17 @@ export function CoachAthleteFollowUp({ overview, latestCheckIn }) {
           </button>
         ))}
       </div>
-      {detailType && (
+      {openedDetailType && (
         <CoachFollowUpDetail
-          key={`${overview.athlete?.id || overview.athlete?._id || "athlete"}-${detailType}`}
-          type={detailType}
+          key={`${overview.athlete?.id || overview.athlete?._id || "athlete"}-${openedDetailType}-${requestedDetail?.recordId || ""}`}
+          type={openedDetailType}
+          initialRecordId={requestedDetail?.recordId}
           overview={overview}
           latestCheckIn={latestCheckIn}
-          onClose={() => setDetailType("")}
+          onClose={() => {
+            setDetailType("");
+            onCloseRequestedDetail?.();
+          }}
         />
       )}
       {trend.length > 1 && (

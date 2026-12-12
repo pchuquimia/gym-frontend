@@ -75,8 +75,8 @@ describe("CoachNotifications", () => {
       within(dialog).getByRole("button", { name: /Evaluación inicial lista/ }),
     );
     expect(screen.getByText(message)).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Ver alumno" }));
-    expect(onOpen).toHaveBeenCalledWith("athlete");
+    await userEvent.click(screen.getByRole("button", { name: "Ver evaluación" }));
+    expect(onOpen).toHaveBeenCalledWith("athlete", expect.objectContaining({ type: "intake_submitted" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
   it("filtra los pendientes y permite marcar todos como leídos", async () => {

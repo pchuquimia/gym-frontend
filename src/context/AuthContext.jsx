@@ -16,6 +16,7 @@ import {
 } from "../services/tokenStorage";
 import {
   AUTH_SESSION_EXPIRED_EVENT,
+  MANUAL_SIGN_IN_PATH,
   advanceAuthSessionVersion,
   getAuthSessionVersion,
   storeExpiredSessionNotice,
@@ -76,7 +77,7 @@ const clearUserScopedStorage = () => {
   try {
     USER_STORAGE_KEYS.forEach((key) => window.localStorage.removeItem(key));
     Object.keys(window.localStorage)
-      .filter((key) => key.startsWith("exercise_thumb_"))
+      .filter((key) => key.startsWith("exercise_thumb_") || key.startsWith("rirfit_invitation_links_"))
       .forEach((key) => window.localStorage.removeItem(key));
   } catch {
     // Some mobile browsers restrict storage in private mode.
@@ -156,6 +157,7 @@ const preserveActiveTraining = (userId) => {
 
 const shouldUseDevAdminLogin = () => {
   if (!import.meta.env.DEV || typeof window === "undefined") return false;
+  if (window.location.search === MANUAL_SIGN_IN_PATH.slice(1)) return false;
   const host = window.location.hostname;
   return (
     ["localhost", "127.0.0.1"].includes(host) ||

@@ -4,10 +4,19 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoachAthleteFollowUp } from "./CoachAthleteProfile";
 
-const { getPhotoContent } = vi.hoisted(() => ({ getPhotoContent: vi.fn() }));
-vi.mock("../../services/api", () => ({ api: { getPhotoContent } }));
-const openFollowUp = (records = {}) =>
-  render(
+const { getPhotoContent, getCoachFollowUpHistory } = vi.hoisted(() => ({
+  getPhotoContent: vi.fn(), getCoachFollowUpHistory: vi.fn(),
+}));
+vi.mock("../../services/api", () => ({ api: { getPhotoContent, getCoachFollowUpHistory } }));
+const openFollowUp = (records = {}, historicalRecords = records) => {
+  getCoachFollowUpHistory.mockImplementation(async (_, type, { from, to, page = 1, recordId }) => {
+    const sorted = [...(historicalRecords[type] || [])].sort((a, b) => (b.dateKey || b.date).localeCompare(a.dateKey || a.date));
+    const items = sorted.map((record, index) => ({ ...record, previousWeightKg: sorted[index + 1]?.weightKg ?? null }))
+      .filter((record) => (!from || (record.dateKey || record.date) >= from)
+        && (!to || (record.dateKey || record.date) <= to) && (!recordId || recordId === record._id));
+    return { items: items.slice((page - 1) * 6, page * 6), total: items.length, page, limit: 6 };
+  });
+  return render(
     <QueryClientProvider
       client={
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -22,6 +31,7 @@ const openFollowUp = (records = {}) =>
       />
     </QueryClientProvider>,
   );
+};
 afterEach(() => vi.restoreAllMocks());
 
 describe("detalle de la evolución del alumno", () => {
@@ -45,10 +55,8 @@ describe("detalle de la evolución del alumno", () => {
       screen.getByRole("button", { name: "Ver historial de peso" }),
     );
     const dialog = screen.getByRole("dialog", { name: "Peso", exact: true });
-    const table = within(dialog).getByRole("table");
-    expect(
-      within(dialog).getByText("Mostrando los últimos 8 de 108 registros."),
-    ).toBeVisible();
+    let table = await within(dialog).findByRole("table");
+    expect(within(dialog).getByText("8 registros")).toBeVisible();
     expect(within(table).getAllByRole("row")).toHaveLength(7);
     expect(within(table).getAllByRole("row")[1]).toHaveTextContent("77 kg");
     expect(within(table).getAllByRole("row")[1]).toHaveTextContent("+1 kg");
@@ -57,6 +65,7 @@ describe("detalle de la evolución del alumno", () => {
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Más registros" }),
     );
+    table = await within(dialog).findByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(3);
     expect(within(dialog).getByLabelText("Desde")).not.toBeVisible();
     await userEvent.click(
@@ -64,7 +73,7 @@ describe("detalle de la evolución del alumno", () => {
     );
     await userEvent.type(within(dialog).getByLabelText("Desde"), "2026-10-08");
     await waitFor(() =>
-      expect(within(table).getAllByRole("row")).toHaveLength(2),
+      expect(within(within(dialog).getByRole("table")).getAllByRole("row")).toHaveLength(2),
     );
     await userEvent.click(
       within(dialog).getByText("Filtrar registros", { exact: false }),
@@ -77,6 +86,7 @@ describe("detalle de la evolución del alumno", () => {
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Quitar filtros" }),
     );
+    table = await within(dialog).findByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(7);
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -109,10 +119,10 @@ describe("detalle de la evolución del alumno", () => {
       exact: true,
     });
     expect(
-      within(dialog).getByRole("columnheader", { name: "Bienestar" }),
+      await within(dialog).findByRole("columnheader", { name: "Bienestar" }),
     ).toBeVisible();
     await userEvent.click(
-      within(dialog).getByRole("button", { name: /Ver registro del/ }),
+      within(within(dialog).getByRole("table")).getByRole("button", { name: /Ver registro del/ }),
     );
     expect(within(dialog).getByText("Hombro", { exact: true })).toBeVisible();
     expect(
@@ -136,11 +146,11 @@ describe("detalle de la evolución del alumno", () => {
       screen.getByRole("button", { name: "Ver historial de medidas" }),
     );
     const dialog = screen.getByRole("dialog", { name: "Medidas", exact: true });
-    expect(within(dialog).getByRole("cell", { name: "80 cm" })).toBeVisible();
-    expect(within(dialog).getByRole("cell", { name: "32 cm" })).toBeVisible();
+    expect(await within(dialog).findByRole("cell", { name: "80 cm" })).toBeVisible();
+    expect(await within(dialog).findByRole("cell", { name: "32 cm" })).toBeVisible();
     expect(within(dialog).getAllByRole("cell", { name: "—" })).toHaveLength(4);
     await userEvent.click(
-      within(dialog).getByRole("button", { name: /Ver registro del/ }),
+      within(within(dialog).getByRole("table")).getByRole("button", { name: /Ver registro del/ }),
     );
     expect(within(dialog).getByText("Por la mañana")).toBeVisible();
   });
@@ -170,10 +180,10 @@ describe("detalle de la evolución del alumno", () => {
       exact: true,
     });
     expect(
-      within(dialog).getByRole("cell", { name: "Fuerza base" }),
+      await within(dialog).findByRole("cell", { name: "Fuerza base" }),
     ).toBeVisible();
     await userEvent.click(
-      within(dialog).getByRole("button", { name: /Ver registro del/ }),
+      within(within(dialog).getByRole("table")).getByRole("button", { name: /Ver registro del/ }),
     );
     expect(within(dialog).getByText("Me siento más fuerte")).toBeVisible();
     expect(within(dialog).getByText("Menos dolor de rodilla")).toBeVisible();
@@ -206,14 +216,14 @@ describe("detalle de la evolución del alumno", () => {
       exact: true,
     });
     expect(
-      await within(dialog).findByRole("img", { name: /Vista frontal/ }),
+      await within(await within(dialog).findByRole("table")).findByRole("img", { name: /Vista frontal/ }),
     ).toHaveAttribute("src", "blob:shared-photo");
     expect(getPhotoContent).toHaveBeenCalledWith("/api/photos/shared/content", {
       width: 160,
       height: 160,
     });
     await userEvent.click(
-      within(dialog).getByRole("button", { name: /Ampliar foto/ }),
+      within(within(dialog).getByRole("table")).getByRole("button", { name: /Ampliar foto/ }),
     );
     expect(
       await within(dialog).findByRole("img", { name: /Vista frontal/ }),
@@ -221,7 +231,7 @@ describe("detalle de la evolución del alumno", () => {
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Volver a registros" }),
     );
-    expect(within(dialog).getByRole("table")).toBeVisible();
+    expect(await within(dialog).findByRole("table")).toBeVisible();
   });
 
   it.each([

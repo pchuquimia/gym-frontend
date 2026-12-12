@@ -4471,7 +4471,7 @@ export function TrainingPlanSchedule({
             ? day.type === "rest"
               ? "Descanso"
               : "Recuperación"
-            : routine?.name || day.focus || "Rutina sin asignar";
+            : routine?.name || day.routineName || day.focus || "Rutina sin asignar";
           const focusDiffers =
             routine &&
             day.focus?.trim().toLowerCase() !==
@@ -4487,7 +4487,9 @@ export function TrainingPlanSchedule({
                 ]
                   .filter(Boolean)
                   .join(" · ")
-              : "Selecciona una rutina";
+              : plan.status === "scheduled" && day.routineName
+                ? "Disponible al iniciar el plan"
+                : isManagedClient ? "Rutina no disponible" : "Selecciona una rutina";
           const canStart =
             isCurrent &&
             plan.status === "active" &&

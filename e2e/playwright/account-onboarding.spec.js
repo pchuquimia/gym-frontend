@@ -7,11 +7,59 @@ const json = (route, body, status = 200) =>
     body: JSON.stringify(body),
   });
 
+test("el cuestionario del coach muestra opciones con iconos y conserva el borrador", async ({ page, isMobile }, info) => {
+  if (isMobile) await page.setViewportSize({ width: 360, height: 780 });
+  const user = { id: "test-athlete", name: "Atleta", role: "Cliente", isActive: true,
+    assignedTrainerId: "test-coach", trainingMode: "coach_managed",
+    onboarding: { status: "complete" }, coachIntake: { status: "pending" },
+  };
+  const questions = [
+    { key: "equipment", label: "¿Dónde tienes pensado entrenar?", type: "single_choice", required: true,
+      options: ["En un gimnasio", "En casa", "Al aire libre", "En varios lugares", "Aún no lo sé"] },
+    { key: "home_equipment", label: "¿Con qué puedes entrenar en casa?", type: "multiple_choice", options: ["Mancuernas", "Bandas elásticas"], visibleWhen: { key: "equipment", value: "En casa" } },
+  ];
+  await page.addInitScript((account) => {
+    localStorage.setItem("active_page", "onboarding");
+    localStorage.setItem("gym_auth_token", "test-only");
+    localStorage.setItem("gym_authenticated_user", JSON.stringify(account));
+    sessionStorage.setItem("gym_dev_auto_login_disabled", "true");
+  }, user);
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/me") return json(route, { user });
+    if (path === "/api/coach/intake-form") return json(route, { questions, version: "1" });
+    return json(route, {});
+  });
+  await page.goto("/");
+  const continueButton = page.getByRole("button", { name: "Continuar", exact: true });
+  const option = page.getByRole("button", { name: "En casa", exact: true });
+  await expect(page.getByRole("button", { name: "Revisar respuestas", exact: true })).toBeDisabled();
+  await expect(option.locator("img")).toHaveAttribute("src", "/icons/fluent-emoji/home.png");
+  await expect.poll(() => option.locator("img").evaluate((icon) => icon.naturalWidth)).toBeGreaterThan(0);
+  await option.click();
+  await expect(option).toHaveAttribute("aria-pressed", "true");
+  await expect(continueButton).toBeInViewport({ ratio: 1 });
+  const questionnaire = page.locator("form.questionnaire-screen");
+  for (const theme of ["claro", "oscuro"]) {
+    await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "oscuro");
+    await page.screenshot({ path: info.outputPath(`cuestionario-${theme}.png`), animations: "disabled" });
+  }
+  expect(await questionnaire.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  await continueButton.click();
+  await page.getByRole("button", { name: "Mancuernas", exact: true }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Continuar evaluación" }).click();
+  await expect(page.getByRole("button", { name: "Mancuernas", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Revisar respuestas" }).click();
+  await expect(page.getByRole("heading", { name: "Revisa tus respuestas" })).toBeVisible();
+  await expect(page.getByText("Mancuernas", { exact: true })).toBeVisible();
+});
+
 for (const nextStep of ["probar", "guardar", "entrenar", "planificar"]) {
   test(`una cuenta nueva completa su perfil y puede ${nextStep} con su primera rutina`, async ({
     page,
     isMobile,
-  }) => {
+  }, info) => {
     if (isMobile) {
       await page.setViewportSize({ width: 360, height: 800 });
     }
@@ -167,61 +215,271 @@ for (const nextStep of ["probar", "guardar", "entrenar", "planificar"]) {
     await expect(
       page.getByRole("radiogroup", { name: "Tipo de cuenta" }),
     ).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "¿Cuál es tu sexo?" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Volver al inicio de sesión" })).toBeVisible();
+    const firstContinue = page.getByRole("button", { name: "Continuar" });
+    await expect(firstContinue).toBeDisabled();
+    await expect(firstContinue).toHaveCSS("border-top-width", "1px");
+    expect(await firstContinue.evaluate((button) => window.innerHeight - button.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(24);
+    await expect(page.getByRole("button", { name: "Omitir" })).toHaveCount(0);
+    const sex = nextStep === "guardar" ? "male" : "female";
+    const sexLabel = sex === "male" ? "Masculino" : "Femenino";
+    await page.getByText(sexLabel, { exact: true }).click();
+    await expect(page.getByRole("radio", { name: sexLabel })).toBeChecked();
+    await expect(page.locator(".questionnaire-option.is-selected img")).toHaveAttribute("src", `/icons/fluent-emoji/${sex}.png`);
+    await expect(page.locator(".questionnaire-option.is-selected")).toHaveCSS("border-top-width", "0px");
+    await expect(page.locator(".questionnaire-option:not(.is-selected)")).toHaveCSS("border-top-width", "0px");
+    if (nextStep === "probar") {
+      await page.screenshot({ path: info.outputPath("primera-pregunta.png"), animations: "disabled" });
+    }
+    await firstContinue.click();
     await expect(
-      page.getByRole("heading", { name: "Tu punto de partida" }),
+      page.getByRole("heading", { name: "¿Cuál es tu objetivo principal?" }),
     ).toBeVisible();
     await page.getByText("Ganar masa", { exact: true }).click();
+    await expect(page.getByRole("radio", { name: "Ganar masa" })).toBeChecked();
+    await expect(page.getByRole("group", { name: "Experiencia" })).toHaveCount(0);
+    const goalIcons = await page.getByRole("group", { name: "Objetivo principal" }).locator("img")
+      .evaluateAll((images) => images.map((image) => image.getAttribute("src")));
+    if (nextStep === "probar") {
+      for (const theme of ["claro", "oscuro"]) {
+        await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "oscuro");
+        const choices = await page.getByRole("group", { name: "Objetivo principal" }).boundingBox();
+        const footer = await page.locator(".questionnaire-footer").boundingBox();
+        if (theme === "claro") expect(footer.y - choices.y - choices.height).toBeLessThanOrEqual(24);
+        await page.screenshot({ path: info.outputPath(`objetivo-${theme}.png`), animations: "disabled" });
+      }
+    }
+    await page.getByRole("button", { name: "Continuar" }).click();
     await page.getByText("Intermedio", { exact: true }).click();
+    const experienceIcons = await page.getByRole("group", { name: "Experiencia" }).locator("img")
+      .evaluateAll((images) => images.map((image) => image.getAttribute("src")));
+    await page.getByRole("button", { name: "Continuar" }).click();
     const frequency = page.getByRole("group", { name: "Días por semana" });
-    await frequency.getByText("4", { exact: true }).click();
-    await expect(frequency.getByRole("radio", { name: "4" })).toBeChecked();
+    await expect(frequency.getByRole("radio")).toHaveCount(7);
+    await expect(page.getByRole("tab")).toHaveCount(0);
+    const frequencyIcons = await frequency.locator("img").evaluateAll((images) => images.map((image) => image.getAttribute("src")));
+    expect(new Set(frequencyIcons).size).toBe(7);
+    expect(frequencyIcons.filter((icon) => [...goalIcons, ...experienceIcons].includes(icon))).toEqual([]);
+    await expect.poll(() => frequency.locator("img").evaluateAll((images) => images.filter((image) => image.naturalWidth > 0).length)).toBe(7);
+    await frequency.getByText("4 días", { exact: true }).click();
+    await expect(frequency.getByRole("radio", { name: "4 días" })).toBeChecked();
+    if (nextStep === "probar") {
+      await expect(frequency.getByText("Todos los días", { exact: true })).toBeInViewport();
+      await page.screenshot({ path: info.outputPath("frecuencia.png"), animations: "disabled" });
+    }
     await page.getByRole("button", { name: "Continuar" }).click();
 
+    const duration = page.getByRole("group", { name: "Duración por sesión" });
+    await expect(duration.getByRole("radio")).toHaveCount(5);
+    await expect(page.getByRole("button", { name: "Continuar" })).toBeDisabled();
+    await duration.getByText("45 minutos", { exact: true }).click();
+    await expect(duration.getByRole("radio", { name: "45 minutos" })).toBeChecked();
+    if (nextStep === "probar") {
+      await page.screenshot({ path: info.outputPath("duracion.png"), animations: "disabled" });
+    }
+    await page.getByRole("button", { name: "Continuar" }).click();
+
+    const muscles = page.getByRole("group", { name: "Zonas musculares" });
+    await expect(muscles.locator("img")).toHaveAttribute("src", `/images/avatars/rirfit-training-${sex}.webp`);
+    await expect.poll(() => muscles.locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    expect(await muscles.locator("svg.muscle-priority__overlay").boundingBox()).toEqual(await muscles.locator("img").boundingBox());
+    await expect(page.getByRole("button", { name: "Continuar" })).toBeDisabled();
+    await muscles.getByRole("button", { name: "Brazos" }).click();
+    await expect(muscles.locator('[data-muscle-zone="arms"]')).toHaveAttribute("data-selected", "true");
+    await muscles.locator('[data-muscle-zone="core"]').click();
+    await expect(muscles.getByRole("button", { name: "Abdomen" })).toHaveAttribute("aria-pressed", "true");
+    await expect(muscles.getByText("2 de 4 seleccionadas")).toBeVisible();
+    await expect(muscles.locator('[data-muscle-zone="chest"]')).toHaveAttribute("data-selected", "false");
+    if (nextStep === "probar" || nextStep === "guardar") {
+      await page.evaluate(() => document.documentElement.classList.remove("dark"));
+      await page.screenshot({ path: info.outputPath(`zonas-${sex}.png`), animations: "disabled" });
+    }
+    await page.getByRole("button", { name: "Continuar" }).click();
+
+    const build = page.getByRole("group", { name: "Complexión" });
+    await expect(build.getByRole("radio")).toHaveCount(3);
+    await expect(page.getByRole("button", { name: "Continuar" })).toBeDisabled();
+    for (const variant of ["slim", "medium", "broad"]) {
+      const image = build.locator(`img[src$="rirfit-build-${sex}-${variant}.webp"]`);
+      await expect.poll(() => image.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    }
+    await build.getByText("Mesomorfo", { exact: true }).click();
+    await expect(build.getByRole("radio", { name: "Mesomorfo" })).toBeChecked();
+    if (nextStep === "probar" || nextStep === "guardar") {
+      await page.evaluate(() => document.documentElement.classList.remove("dark"));
+      await page.screenshot({ path: info.outputPath(`complexion-${sex}.png`), animations: "disabled" });
+    }
+    await page.getByRole("button", { name: "Continuar" }).click();
+
+    const height = page.getByRole("spinbutton", { name: "Centímetros" });
+    const continueButton = page.getByRole("button", { name: "Continuar" });
+    await expect(continueButton).toBeDisabled();
+    await expect(page.getByRole("button", { name: /omitir/i })).toHaveCount(0);
+    await height.focus();
+    for (let index = 0; index < 5; index++) await height.press("ArrowUp");
+    await expect(height).toHaveAttribute("aria-valuenow", "175");
+    expect((await height.boundingBox()).y).toBeGreaterThan((await continueButton.boundingBox()).y);
+    if (nextStep === "probar") {
+      await page.screenshot({ path: info.outputPath("altura.png"), animations: "disabled" });
+    }
+    await continueButton.click();
+
+    const weight = page.getByRole("spinbutton", { name: "Kilogramos", exact: true });
+    const tenths = page.getByRole("spinbutton", { name: "Décimas de kilogramo" });
+    await expect(weight).toBeVisible();
+    expect((await weight.boundingBox()).y).toBeGreaterThan((await continueButton.boundingBox()).y);
+    await expect(continueButton).toBeDisabled();
+    await expect(page.getByRole("button", { name: /omitir/i })).toHaveCount(0);
+    await weight.hover();
+    await page.mouse.wheel(0, -84);
+    await expect(weight).toHaveAttribute("aria-valuenow", "68");
+    await tenths.focus();
+    for (let index = 0; index < 5; index++) await tenths.press("ArrowUp");
+    await expect(tenths).toHaveAttribute("aria-valuenow", "5");
+    await expect(page.getByText("Tu IMC es 22,4", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Pregunta anterior" }).click();
+    await expect(height).toHaveAttribute("aria-valuenow", "175");
+    await height.press("ArrowUp");
+    await continueButton.click();
+    await expect(weight).toHaveAttribute("aria-valuenow", "68");
+    await expect(tenths).toHaveAttribute("aria-valuenow", "5");
+    await expect(page.getByText("Tu IMC es 22,1", { exact: true })).toBeVisible();
+    if (nextStep === "probar") {
+      await page.screenshot({ path: info.outputPath("peso.png"), animations: "disabled" });
+    }
+    await continueButton.click();
+
+    await expect(page.getByRole("heading", { name: "¿Cuál es tu peso objetivo?" })).toBeVisible();
+    await expect(continueButton).toBeDisabled();
+    await weight.press("PageDown");
+    await weight.press("PageDown");
+    await expect(page.getByText(/por debajo de la referencia/i)).toBeVisible();
+    if (nextStep === "probar") {
+      await page.screenshot({ path: info.outputPath("peso-objetivo.png"), animations: "disabled" });
+    }
+    await weight.press("PageUp");
+    await weight.press("PageUp");
+    await weight.press("ArrowUp");
+    await expect(page.getByText("IMC objetivo de 22,4", { exact: true })).toBeVisible();
+    await continueButton.click();
+
+    await expect(page.getByRole("heading", { name: "¿Cuál es tu fecha de nacimiento?" })).toBeVisible();
+    await expect(continueButton).toBeDisabled();
+    const year = page.getByRole("spinbutton", { name: "Año" });
+    const month = page.getByRole("spinbutton", { name: "Mes" });
+    const day = page.getByRole("spinbutton", { name: "Día" });
+    expect((await day.boundingBox()).y).toBeGreaterThan((await continueButton.boundingBox()).y);
+    await year.press("Home");
+    for (let index = 0; index < 10; index++) await year.press("PageUp");
+    await expect(year).toHaveAttribute("aria-valuenow", "2000");
+    await month.press("ArrowUp");
+    await day.press("End");
+    await expect(day).toHaveAttribute("aria-valuenow", "29");
+    await year.press("ArrowUp");
+    await expect(day).toHaveAttribute("aria-valuenow", "28");
+    await year.press("ArrowDown");
+    await day.press("End");
+    const useAdultReference = nextStep !== "entrenar";
+    if (!useAdultReference) {
+      await year.press("PageUp");
+      await year.press("ArrowUp");
+      await year.press("ArrowUp");
+      await expect(year).toHaveAttribute("aria-valuenow", "2012");
+    }
+    if (nextStep === "probar") {
+      await page.screenshot({ path: info.outputPath("fecha-de-nacimiento.png"), animations: "disabled" });
+    }
+    await continueButton.click();
+
+    const lifestyle = page.getByRole("group", { name: "Estilo de vida" });
+    await expect(lifestyle.getByRole("radio")).toHaveCount(2);
+    await expect(continueButton).toBeDisabled();
+    await lifestyle.getByText("Sí", { exact: true }).click();
+    await expect(lifestyle.getByRole("radio", { name: "Sí", exact: true })).toBeChecked();
+    if (nextStep === "probar") {
+      await page.screenshot({ path: info.outputPath("habitos-estilo-de-vida.png"), animations: "disabled" });
+    }
+    await continueButton.click();
+
+    const activity = page.getByRole("group", { name: "Actividad actual" });
+    await expect(activity.getByRole("radio")).toHaveCount(4);
+    await expect(continueButton).toBeDisabled();
+    await activity.getByText("3–4 entrenamientos por semana", { exact: true }).click();
+    if (nextStep === "probar") {
+      await page.getByRole("button", { name: "Pregunta anterior" }).click();
+      await expect(lifestyle.getByRole("radio", { name: "Sí", exact: true })).toBeChecked();
+      await continueButton.click();
+      await expect(activity.getByRole("radio", { name: "3–4 entrenamientos por semana" })).toBeChecked();
+      await page.screenshot({ path: info.outputPath("habitos-actividad.png"), animations: "disabled" });
+    }
+    await continueButton.click();
+
     await expect(
-      page.getByRole("heading", { name: "Tu perfil" }),
+      page.getByRole("heading", { name: "¿Cómo te llamas?" }),
     ).toBeFocused();
     await expect(
       page.getByRole("textbox", { name: "Nombre de usuario" }),
     ).toHaveCount(0);
-    const optional = page.getByRole("button", {
-      name: /Añadir datos opcionales/,
-    });
-    await expect(optional).toHaveAttribute("aria-expanded", "false");
-    if (nextStep === "probar") {
-      await page.getByRole("button", { name: "Ver rutina de inicio" }).click();
-      await expect(page.getByLabel("Nombre para tu perfil")).toBeFocused();
-      expect(onboardingPayload).toBeNull();
-    }
+    await expect(page.getByRole("button", { name: /añadir notas|ir a inicio/i })).toHaveCount(0);
+    await expect(continueButton).toBeDisabled();
+    expect(onboardingPayload).toBeNull();
     await page.getByLabel("Nombre para tu perfil").fill("Lucía Nueva");
-    if (nextStep === "planificar") {
-      await optional.click();
-      await page.getByLabel("Peso (kg)").fill("68.5");
-      await page.getByLabel("Notas").fill("Prefiero entrenar por la mañana.");
+    if (nextStep === "probar") {
+      await page.screenshot({ path: info.outputPath("nombre.png"), animations: "disabled" });
     }
-    await page
-      .getByRole("button", {
-        name: nextStep === "probar" ? "Ver rutina de inicio" : "Ir a Inicio",
-      })
-      .click();
-
-    await expect(
-      page.locator(
-        `[data-active-page="${nextStep === "probar" ? "rutinas" : "dashboard"}"]`,
-      ),
-    ).toBeVisible();
+    await continueButton.click();
+    await expect(page.getByRole("heading", { name: "Resumen de tu condición física" })).toBeVisible();
+    await expect(page.getByText("Mesomorfo", { exact: true })).toBeVisible();
+    await expect(page.getByText("Estilo de vida", { exact: true })).toBeVisible();
+    await expect(page.getByText("Nivel de actividad", { exact: true })).toBeVisible();
+    await expect(page.getByText("Sedentario", { exact: true })).toBeVisible();
+    await expect(page.getByText("3–4 por semana", { exact: true })).toBeVisible();
+    const ranges = page.getByRole("list", { name: "Rangos de referencia para adultos" });
+    const scale = page.locator(".onboarding-summary__scale");
+    const marker = page.locator(".onboarding-summary__marker");
+    const indicator = page.locator(".onboarding-summary__indicator");
+    await expect(indicator).toHaveText("Tu IMC 22,11");
+    await expect(scale).toBeInViewport();
+    await expect(scale).toHaveCSS("background-image", /rgb\(145, 215, 250\).*rgb\(250, 130, 116\)/);
+    if (useAdultReference) {
+      await expect(ranges).toBeVisible();
+      await expect(page.getByRole("complementary").locator("svg.lucide-check")).toBeVisible();
+      await expect(marker).toBeInViewport();
+      expect((await indicator.boundingBox()).y).toBeLessThan((await marker.boundingBox()).y);
+    } else {
+      await expect(ranges).toHaveCount(0);
+      await expect(marker).toHaveCount(0);
+      await expect(page.getByRole("complementary").locator("svg")).toHaveCount(0);
+      await page.screenshot({ path: info.outputPath("resumen-sin-rangos.png"), animations: "disabled" });
+    }
+    expect(onboardingPayload).toBeNull();
+    if (nextStep === "probar") {
+      await page.screenshot({ path: info.outputPath("resumen.png"), animations: "disabled" });
+    }
+    await continueButton.click();
+    await expect(page.locator('[data-active-page="dashboard"]')).toBeVisible();
     expect(onboardingPayload).toEqual({
+      sex,
       name: "Lucía Nueva",
       username: "lucia_nueva",
       goal: "volumen",
       experienceLevel: "intermediate",
       weeklyFrequency: 4,
-      ...(nextStep === "planificar" ? { weight: 68.5 } : {}),
-      healthNotes:
-        nextStep === "planificar" ? "Prefiero entrenar por la mañana." : "",
+      preferredSessionMinutes: 45,
+      bodyBuild: "medium",
+      musclePriorities: ["arms", "core"],
+      weight: 68.5,
+      height: 176,
+      targetWeight: 69.5,
+      birthDate: useAdultReference ? "2000-02-29" : "2012-02-28",
+      dailyLifestyle: "sedentary",
+      activityLevel: "3-4",
+      healthNotes: "",
     });
 
     if (nextStep === "probar" || nextStep === "guardar") {
-      if (nextStep === "guardar") {
+      {
         const tryRoutine = page.getByRole("button", {
           name: "Probar rutina de inicio",
         });
@@ -383,7 +641,32 @@ test("una cuenta pendiente no puede saltarse la configuracion", async ({
   await page.goto("/");
 
   await expect(
-    page.getByRole("heading", { name: "Tu punto de partida" }),
+    page.getByRole("heading", { name: "¿Cuál es tu sexo?" }),
   ).toBeVisible();
   await expect(page.locator('[data-active-page="onboarding"]')).toBeVisible();
+});
+
+test("una invitación distingue un fallo de conexión de un enlace vencido", async ({ page }, info) => {
+  await page.addInitScript(() => sessionStorage.setItem("gym_dev_auto_login_disabled", "true"));
+  const token = "M".repeat(43);
+  let invitationState = "offline";
+  await page.route("**/api/**", (route) => {
+    if (!new URL(route.request().url()).pathname.endsWith(token))
+      return json(route, {}, 401);
+    if (invitationState === "offline") return json(route, { error: "Temporal" }, 503);
+    if (invitationState === "available") return json(route, { coach: { name: "Coach de prueba" } });
+    return json(route, { code: "INVITATION_EXPIRED" }, 410);
+  });
+  await page.goto(`/invitacion/${token}`);
+  await expect(page.getByText(/revisa tu conexión/i)).toBeVisible();
+  invitationState = "available";
+  await page.getByRole("button", { name: "Reintentar" }).click();
+  await expect(page.getByRole("heading", { name: "Coach de prueba te invita a entrenar" })).toBeVisible();
+
+  invitationState = "expired";
+  await page.reload();
+  await expect(page.getByText(/El enlace venció. Pídele a tu coach/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("rirfit_pending_coach_invitation"))).toBeNull();
+  await page.screenshot({ path: info.outputPath("invitacion-vencida.png") });
 });

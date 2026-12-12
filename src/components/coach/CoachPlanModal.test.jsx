@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { within, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CoachPlanModal from "./CoachPlanModal";
@@ -797,6 +797,10 @@ describe("CoachPlanModal", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Guardar y asignar" }),
     );
+    const confirmation = screen.getByRole("dialog", { name: /(?:Programar|Activar) planificación/ });
+    expect(confirmation).toHaveTextContent("Evaluación inicial pendiente");
+    expect(onSave).not.toHaveBeenCalled();
+    await userEvent.click(within(confirmation).getByRole("button", { name: /^Confirmar/ }));
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     expect(onSave.mock.calls[0][1]).toEqual({
       activate: true,

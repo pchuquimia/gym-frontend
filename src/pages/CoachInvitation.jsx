@@ -13,6 +13,19 @@ import {
   storeCoachInvitation,
 } from "../utils/coachInvitation";
 
+const invitationFailure = (error) => {
+  if (error.code === "INVITATION_EXPIRED") {
+    return { message: "El enlace venció. Pídele a tu coach que te envíe uno nuevo.", terminal: true };
+  }
+  if (["INVITATION_ACCEPTED", "INVITATION_ALREADY_CLAIMED"].includes(error.code)) {
+    return { message: "El enlace ya fue utilizado. Si todavía no estás vinculado, pídele otro a tu coach.", terminal: true };
+  }
+  if ([404, 410].includes(error.status)) {
+    return { message: "El enlace ya no está disponible. Pídele uno nuevo a tu coach.", terminal: true };
+  }
+  return { message: "No pudimos consultar el enlace. Revisa tu conexión y vuelve a intentarlo.", terminal: false };
+};
+
 export default function CoachInvitation({ token, onNavigate = () => {} }) {
   const { user, isAuthenticated, refreshUser } = useAuth();
   const [invitation, setInvitation] = useState(null);
@@ -20,11 +33,16 @@ export default function CoachInvitation({ token, onNavigate = () => {} }) {
   const [accepting, setAccepting] = useState(false);
   const [error, setError] = useState("");
   const [transferRequired, setTransferRequired] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [canRetry, setCanRetry] = useState(false);
 
   useEffect(() => {
     let active = true;
     storeCoachInvitation(token);
     setLoading(true);
+    setError("");
+    setInvitation(null);
+    setTransferRequired(false);
     api
       .getCoachInvitation(token)
       .then((data) => {
@@ -32,12 +50,10 @@ export default function CoachInvitation({ token, onNavigate = () => {} }) {
       })
       .catch((requestError) => {
         if (active) {
-          if ([404, 410].includes(requestError.status)) {
-            clearCoachInvitation();
-          }
-          setError(
-            requestError.message || "Esta invitación no está disponible.",
-          );
+          const failure = invitationFailure(requestError);
+          if (failure.terminal) clearCoachInvitation();
+          setCanRetry(!failure.terminal);
+          setError(failure.message);
         }
       })
       .finally(() => {
@@ -46,7 +62,7 @@ export default function CoachInvitation({ token, onNavigate = () => {} }) {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, loadAttempt]);
 
   const continueTo = (page) => {
     storeCoachInvitation(token);
@@ -66,7 +82,13 @@ export default function CoachInvitation({ token, onNavigate = () => {} }) {
       if (requestError.code === "COACH_TRANSFER_CONFIRMATION_REQUIRED") {
         setTransferRequired(true);
       } else {
-        setError(requestError.message || "No pudimos aceptar la invitación.");
+        const failure = invitationFailure(requestError);
+        setError(failure.message);
+        if (failure.terminal) {
+          clearCoachInvitation();
+          setCanRetry(false);
+          setInvitation(null);
+        }
       }
     } finally {
       setAccepting(false);
@@ -99,10 +121,13 @@ export default function CoachInvitation({ token, onNavigate = () => {} }) {
           <p className="mt-3 text-sm leading-6 text-black/55">{error}</p>
           <button
             type="button"
-            onClick={() => onNavigate("login")}
+            onClick={() => {
+              if (canRetry) setLoadAttempt((attempt) => attempt + 1);
+              else onNavigate(isAuthenticated ? "dashboard" : "login", { replace: true });
+            }}
             className="mt-7 h-12 w-full rounded-full bg-[#191a19] text-sm font-semibold text-white"
           >
-            Ir a Rirfit
+            {canRetry ? "Reintentar" : isAuthenticated ? "Volver a Inicio" : "Ir a Rirfit"}
           </button>
         </section>
       </main>

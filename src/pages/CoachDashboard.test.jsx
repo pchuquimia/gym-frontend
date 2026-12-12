@@ -4,10 +4,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CoachDashboard from "./CoachDashboard";
 
-const { mockUseAuth, mockCreateInvitation, mockGetPortfolio } =
+const { mockUseAuth, mockCreateInvitation, mockGetInvitations, mockRevokeInvitation, mockGetPortfolio } =
   vi.hoisted(() => ({
     mockUseAuth: vi.fn(),
     mockCreateInvitation: vi.fn(),
+    mockGetInvitations: vi.fn(),
+    mockRevokeInvitation: vi.fn(),
     mockGetPortfolio: vi.fn(),
   }));
 
@@ -26,12 +28,17 @@ vi.mock("../services/api", () => ({
     getCoachNotifications: () =>
       Promise.resolve({ notifications: [], unread: 0 }),
     createCoachInvitation: mockCreateInvitation,
+    getCoachInvitations: mockGetInvitations,
+    revokeCoachInvitation: mockRevokeInvitation,
   },
 }));
 
 describe("invitaciones del administrador en modo coach", () => {
   beforeEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
+    mockGetInvitations.mockReset().mockResolvedValue([]);
+    mockRevokeInvitation.mockReset().mockResolvedValue({ ok: true });
     mockGetPortfolio.mockReset();
     mockGetPortfolio.mockResolvedValue({ athletes: [], summary: {} });
     mockUseAuth.mockReturnValue({
@@ -41,6 +48,7 @@ describe("invitaciones del administrador en modo coach", () => {
     mockCreateInvitation.mockResolvedValue({
       id: "invitation_1",
       invitationUrl: "https://rirfit.com/invite/example",
+      expiresAt: "2099-12-20T16:00:00Z",
     });
   });
 
@@ -58,9 +66,10 @@ describe("invitaciones del administrador en modo coach", () => {
       });
       await userEvent.click(inviteButtons[0]);
 
-      await waitFor(() =>
-        expect(mockCreateInvitation).toHaveBeenCalledTimes(1),
-      );
+      await screen.findByText("Todavía no hay enlaces pendientes.");
+      expect(mockCreateInvitation).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Generar enlace" }));
+      expect(mockCreateInvitation).toHaveBeenCalledTimes(1);
       expect(
         await screen.findByRole("textbox", { name: "Enlace de invitación" }),
       ).toHaveValue("https://rirfit.com/invite/example");
@@ -79,15 +88,42 @@ describe("invitaciones del administrador en modo coach", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Invitar alumno" }),
     );
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Reintentar" }),
-    );
+    await screen.findByText("Todavía no hay enlaces pendientes.");
+    await userEvent.click(screen.getByRole("button", { name: "Generar enlace" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generar enlace" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Generar enlace" }));
 
     expect(
       await screen.findByRole("textbox", { name: "Enlace de invitación" }),
     ).toHaveValue("https://rirfit.com/invite/example");
     expect(mockCreateInvitation).toHaveBeenCalledTimes(2);
   });
+  it("recupera el enlace al reabrir el panel y permite revocarlo", async () => {
+    const invitation = { id: "invitation_1", expiresAt: "2099-12-20T16:00:00Z" };
+    mockGetInvitations.mockResolvedValue([invitation]);
+    localStorage.setItem("rirfit_invitation_links_admin_1", JSON.stringify({
+      invitation_1: "https://rirfit.com/invite/example",
+    }));
+    const view = () => (
+      <QueryClientProvider client={new QueryClient()}>
+        <CoachDashboard pageId="trainer" />
+      </QueryClientProvider>
+    );
+    const { unmount } = render(view());
+    await userEvent.click(screen.getByRole("button", { name: "Invitar alumno" }));
+    expect(await screen.findByRole("textbox", { name: "Enlace de invitación" }))
+      .toHaveValue("https://rirfit.com/invite/example");
+    unmount();
+
+    render(view());
+    await userEvent.click(screen.getByRole("button", { name: "Invitar alumno" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Revocar invitación" }));
+    expect(mockRevokeInvitation).toHaveBeenCalledWith(invitation.id);
+    expect(mockCreateInvitation).not.toHaveBeenCalled();
+    await screen.findByText("Todavía no hay enlaces pendientes.");
+    expect(JSON.parse(localStorage.getItem("rirfit_invitation_links_admin_1"))).toEqual({});
+  });
+
   it.each(["trainer", "coach_athletes"])(
     "muestra un fallo recuperable en %s sin fingir una cartera vacía",
     async (pageId) => {

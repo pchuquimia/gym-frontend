@@ -1,4 +1,5 @@
 export const AUTH_SESSION_EXPIRED_EVENT = "rirfit:auth-session-expired";
+export const MANUAL_SIGN_IN_PATH = "/?signin=manual";
 
 const SESSION_NOTICE_KEY = "rirfit_auth_session_notice";
 const SESSION_EXPIRED_NOTICE =

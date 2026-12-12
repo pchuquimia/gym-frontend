@@ -1,0 +1,29 @@
+.body-build-options {
+  display: grid;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.questionnaire-option.body-build-option {
+  grid-template-columns: minmax(0, 1fr) minmax(4rem, 39%);
+  align-items: center;
+  padding-block: 0;
+}
+
+.body-build-option__portrait {
+  align-self: end;
+  justify-self: center;
+  width: min(100%, clamp(6rem, 16dvh, 8.5rem));
+  overflow: hidden;
+  aspect-ratio: 192 / 166;
+}
+
+.body-build-option__portrait--male {
+  aspect-ratio: 192 / 170;
+}
+
+.body-build-option__portrait img {
+  display: block;
+  width: 100%;
+  height: auto;
+}

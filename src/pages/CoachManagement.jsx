@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "../utils/toast";
 import CoachApplicationReview from "../components/coach/CoachApplicationReview";
+import AdminTestAccount from "../components/coach/AdminTestAccount";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
 import ModalSurface from "../components/shared/ModalSurface";
 import Badge from "../components/ui/badge";
@@ -212,15 +213,18 @@ export default function CoachManagement({ onNavigate }) {
             propia cartera.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate?.("trainer")}
-          className="theme-accent-solid flex h-11 items-center justify-center gap-2 px-5 text-[12px] font-black uppercase"
-        >
-          <Users className="h-4 w-4" />
-          Mis atletas
-          <ArrowRight className="h-4 w-4" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2 md:justify-end">
+          {currentUser?.role === "Admin" && !currentUser.isDemo && <AdminTestAccount />}
+          <button
+            type="button"
+            onClick={() => onNavigate?.("trainer")}
+            className="theme-accent-solid flex h-11 items-center justify-center gap-2 px-5 text-[12px] font-black uppercase"
+          >
+            <Users className="h-4 w-4" />
+            Mis atletas
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
       </header>
 
       <nav

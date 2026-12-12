@@ -9,21 +9,20 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Copy,
   Dumbbell,
   FileText,
-  Link2,
   ListFilter,
   PauseCircle,
   Pencil,
   Play,
   Plus,
   MoreVertical,
-  MessageCircle,
+  Link2,
   Search,
   RefreshCw,
-  SlidersHorizontal,
   Sparkles,
   Target,
   Trash2,
@@ -34,8 +33,12 @@ import { toast } from "../utils/toast";
 import Badge from "../components/ui/badge";
 import Button from "../components/ui/button";
 import OperationLoader from "../components/system/OperationLoader";
+import Modal from "../components/shared/Modal";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
 import CoachPlanModal from "../components/coach/CoachPlanModal";
+import CoachPlanActivationDialog from "../components/coach/CoachPlanActivationDialog";
+import { formatPlanStartDate } from "../utils/trainingPlanDates";
+import { getLocalPlanDate } from "../utils/quickPlan";
 import CoachHome from "../components/coach/CoachHome";
 import CoachNotifications from "../components/coach/CoachNotifications";
 import {
@@ -57,6 +60,44 @@ import {
   canAccessActiveTraining,
   readActiveTrainingSnapshot,
 } from "../utils/activeTraining";
+
+const storeCoachRoutineIntent = (plan, slot) => {
+  if (typeof localStorage === "undefined") return;
+  localStorage.setItem("training_plan_routine_intent", JSON.stringify({
+    routineId: slot.routineId,
+    planId: plan._id || plan.id,
+    slotId: slot.slotId,
+    createdAt: Date.now(),
+  }));
+};
+
+const COACH_FOLLOW_UP_INTENT_KEY = "rirfit_coach_follow_up_intent";
+
+const followUpDestination = (notice) => {
+  switch (notice?.type || notice?.code) {
+    case "intake_submitted":
+    case "intake_pending":
+      return { view: "summary", intake: true };
+    case "critical_check_in":
+    case "recovery":
+      return { view: "insights", detail: { type: "checkIns", recordId: notice.entityId } };
+    case "final_assessment_submitted":
+    case "final_evaluation_received":
+      return { view: "insights", detail: { type: "assessments", recordId: notice.entityId } };
+    case "plan_review_due":
+    case "plan_draft":
+    case "final_evaluation_pending":
+    case "no_plan":
+    case "plan_ending":
+      return { view: "plan", planId: notice.planId };
+    case "low_adherence":
+      return { view: "insights", adherence: true };
+    case "inactive":
+      return { view: "messages" };
+    default:
+      return { view: "summary" };
+  }
+};
 
 const COACH_PLAN_ASSIGNMENT_KEY = "rirfit_coach_plan_assignment";
 const COACH_REQUESTED_VIEW_KEY = "rirfit_coach_requested_view";
@@ -188,7 +229,7 @@ function PortfolioOverview({ portfolio, onSelectAthlete }) {
     ["Atletas", summary.athletes || 0, Users],
     ["Requieren atencion", summary.attention || 0, AlertTriangle],
     ["Sesiones esta semana", summary.sessionsThisWeek || 0, BarChart3],
-    ["Adherencia global", `${summary.adherence || 0}%`, Target],
+    ["Adherencia global", summary.adherence == null ? "—" : `${summary.adherence}%`, Target],
   ];
   return (
     <section className="min-w-0 space-y-5">
@@ -515,7 +556,8 @@ function MobileAthletePlanView({
   activePlan,
   activePlanTimeProgress,
   detailMode = false,
-  onEditPlan,
+  onCreatePlan,
+  planControls,
   onOpenRoutine,
 }) {
   const isLivePlan = activePlan?.status === "active";
@@ -535,27 +577,7 @@ function MobileAthletePlanView({
       )
     : 1;
   const endDate = activePlan ? getPlanEndDate(activePlan) : "";
-  const reviewDate = activePlan?.effectiveFollowUp?.review?.enabled
-    ? (() => {
-        const interval = Math.max(
-          1,
-          Number(activePlan.effectiveFollowUp.review.intervalWeeks) || 4,
-        );
-        const reviewWeek = Math.min(
-          Number(activePlan.durationWeeks || interval),
-          Math.ceil(currentWeek / interval) * interval,
-        );
-        const date = new Date(planStart);
-        date.setDate(date.getDate() + reviewWeek * 7 - 1);
-        return localDateKey(date);
-      })()
-    : endDate
-      ? (() => {
-          const date = new Date(`${String(endDate).slice(0, 10)}T12:00:00`);
-          date.setDate(date.getDate() - 1);
-          return localDateKey(date);
-        })()
-      : "";
+  const reviewDate = activePlan?.review?.dueDate;
   const monday = new Date(today);
   monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
   const routineById = new Map(
@@ -609,12 +631,13 @@ function MobileAthletePlanView({
           </p>
           <button
             type="button"
-            onClick={onEditPlan}
+            onClick={onCreatePlan}
             className="mt-5 h-11 rounded-[12px] bg-white px-5 text-sm font-semibold text-black"
           >
             Crear plan
           </button>
         </div>
+        {planControls}
       </section>
     );
   }
@@ -624,12 +647,10 @@ function MobileAthletePlanView({
       <section>
         {!detailMode ? (
           <h2 className="text-[25px] font-bold tracking-[-0.05em]">
-            Plan actual
+            {isLivePlan ? "Plan actual" : "Planificación"}
           </h2>
         ) : null}
-        <button
-          type="button"
-          onClick={onEditPlan}
+        <div
           className={`athlete-plan-cover ${detailMode ? "mt-0" : "mt-3"}`}
         >
           <img
@@ -667,13 +688,14 @@ function MobileAthletePlanView({
           </span>
           <span className="flex h-full flex-col items-center justify-center border-l border-white/15 pl-5 text-center">
             <strong className="text-2xl">{weekCount}</strong>
-            <small>semanas</small>
-            <span className="mt-2 text-[14px] text-white/80">
+            <small>{weekCount === 1 ? "semana" : "semanas"}</small>
+            {endDate && <span className="mt-2 text-[14px] text-white/80">
               Finaliza el {shortPlanDate(endDate)}
-            </span>
+            </span>}
           </span>
-        </button>
+        </div>
       </section>
+      {planControls}
 
       <section className="mt-4">
         <h3 className="text-[22px] font-semibold tracking-[-0.04em]">
@@ -719,14 +741,6 @@ function MobileAthletePlanView({
           <h3 className="text-[24px] font-bold tracking-[-0.045em]">
             {detailMode ? `Semana ${currentWeek}` : "Esta semana"}
           </h3>
-          <button
-            type="button"
-            onClick={onEditPlan}
-            className="inline-flex h-10 items-center gap-2 text-[16px] font-medium"
-          >
-            Organizar{" "}
-            <SlidersHorizontal className="h-5 w-5" strokeWidth={1.8} />
-          </button>
         </div>
         <div
           className={
@@ -809,6 +823,7 @@ function MobileAthletePlanView({
         </div>
       </section>
 
+      {reviewDate && (
       <div
         className={`mt-3 flex min-h-[56px] items-center gap-4 ${
           detailMode
@@ -828,6 +843,7 @@ function MobileAthletePlanView({
           <ChevronRight className="h-5 w-5" strokeWidth={1.8} />
         ) : null}
       </div>
+      )}
     </div>
   );
 }
@@ -843,45 +859,10 @@ const historyDateLabel = (value) => {
     .replace(".", "");
 };
 
-const countPlanSessionsDue = (plan, periodStart, periodEnd) => {
-  if (!plan) return null;
-  const planStart = plan.startDate
-    ? new Date(`${String(plan.startDate).slice(0, 10)}T12:00:00`)
-    : periodStart;
-  const planEnd = plan.endDate
-    ? new Date(`${String(plan.endDate).slice(0, 10)}T12:00:00`)
-    : periodEnd;
-  const effectiveStart = planStart > periodStart ? planStart : periodStart;
-  const effectiveEnd = planEnd < periodEnd ? planEnd : periodEnd;
-  if (effectiveStart > effectiveEnd) return 0;
-  const trainingDays = (plan.weeklySchedule || []).filter(
-    (day) => day.type === "training",
-  );
-  if (plan.scheduleMode === "fixed" && trainingDays.length) {
-    const dayIndexes = new Set(trainingDays.map((day) => Number(day.dayIndex)));
-    let count = 0;
-    for (
-      const date = new Date(effectiveStart);
-      date <= effectiveEnd;
-      date.setDate(date.getDate() + 1)
-    ) {
-      const dayIndex = ((date.getDay() + 6) % 7) + 1;
-      if (dayIndexes.has(dayIndex)) count += 1;
-    }
-    return count;
-  }
-  const frequency = Number(plan.frequencyTarget) || trainingDays.length;
-  if (!frequency) return null;
-  const elapsedDays =
-    Math.floor((effectiveEnd.getTime() - effectiveStart.getTime()) / 86400000) +
-    1;
-  return Math.max(1, Math.ceil((frequency * elapsedDays) / 7));
-};
-
 function MobileAthleteHistoryView({
   trainings,
   checkIns,
-  activePlan,
+  planAdherence,
   loading,
   checkInsLoading,
   trainingError,
@@ -905,36 +886,10 @@ function MobileAthleteHistoryView({
       Number(training.durationOverrideSeconds ?? training.durationSeconds ?? 0),
     0,
   );
-  const planStart = activePlan?.startDate
-    ? new Date(`${String(activePlan.startDate).slice(0, 10)}T12:00:00`)
-    : null;
-  const today = new Date(`${localDateKey()}T12:00:00`);
+  const today = new Date(`${getLocalPlanDate()}T12:00:00`);
   const periodStart = new Date(today);
   periodStart.setDate(today.getDate() - 27);
-  const effectiveStart =
-    planStart && planStart > periodStart && planStart <= today
-      ? planStart
-      : periodStart;
-  const expectedTrainings = countPlanSessionsDue(
-    activePlan,
-    periodStart,
-    today,
-  );
-  const completedPlanDays = new Set(
-    sortedTrainings
-      .filter((training) => {
-        const date = new Date(
-          `${String(training.date || training.createdAt || "").slice(0, 10)}T12:00:00`,
-        );
-        return !Number.isNaN(date.getTime()) && date >= effectiveStart;
-      })
-      .map((training) =>
-        String(training.date || training.createdAt || "").slice(0, 10),
-      ),
-  ).size;
-  const adherence = expectedTrainings
-    ? Math.min(100, Math.round((completedPlanDays / expectedTrainings) * 100))
-    : null;
+  const adherence = planAdherence?.percentage ?? null;
   const weeklyCounts = [0, 0, 0, 0];
   sortedTrainings.forEach((training) => {
     const date = new Date(
@@ -1156,94 +1111,88 @@ function MobileAthleteHistoryView({
   );
 }
 
+const invitationDeadline = new Intl.DateTimeFormat("es-BO", {
+  day: "numeric", month: "short", year: "numeric",
+  hour: "2-digit", minute: "2-digit", timeZone: "America/La_Paz",
+});
+
+const readInvitationLinks = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) || {};
+  } catch {
+    return {};
+  }
+};
+
+const storeInvitationLinks = (key, links) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(links));
+  } catch {
+    // The newly generated link can still be shared from the open panel.
+  }
+};
+
 function CoachInvitationPanel({
-  invitation,
-  invitationLoading,
+  invitations,
+  loading,
+  error,
+  busy,
   onClose,
   onCopy,
   onWhatsApp,
   onRevoke,
+  onCreate,
   onRetry,
 }) {
   return (
-    <section className="mt-4 rounded-[22px] border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-[0_14px_35px_rgba(20,20,20,0.05)]">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h3 className="text-lg font-bold tracking-[-0.03em]">
-            Invitar alumno
-          </h3>
-          <p className="mt-1 text-sm text-[color:var(--text-muted)]">
-            Envíale este enlace para unirse a tu equipo.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[color:var(--text-muted)] transition hover:bg-[color:var(--bg)]"
-          aria-label="Cerrar invitación"
-        >
-          <X className="h-4 w-4" />
-        </button>
+    <section className="mt-4 rounded-[22px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="text-lg font-semibold tracking-tight">Invitar alumno</h3>
+        <Button variant="ghost" size="icon" aria-label="Cerrar invitaciones" onClick={onClose}>
+          <X size={18} aria-hidden="true" />
+        </Button>
       </div>
-
-      {invitationLoading ? (
-        <div className="mt-4 space-y-2.5">
-          <div className="h-11 animate-pulse rounded-xl bg-[color:var(--bg)]" />
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="h-11 animate-pulse rounded-full bg-[color:var(--bg)]" />
-            <div className="h-11 animate-pulse rounded-full bg-[color:var(--bg)]" />
-          </div>
+      <Button className="w-full sm:w-auto" onClick={onCreate} disabled={busy || loading}>
+        {busy === "create" ? "Generando…" : "Generar enlace"}
+      </Button>
+      {loading && <p className="mt-3 text-sm text-[color:var(--text-muted)]" role="status">Cargando invitaciones…</p>}
+      {error && (
+        <div className="mt-3 space-y-2">
+          <p className="text-sm text-[color:var(--danger)]" role="status">{error}</p>
+          <Button variant="outline" size="sm" onClick={onRetry}>Actualizar invitaciones</Button>
         </div>
-      ) : invitation?.invitationUrl ? (
+      )}
+      {!error && !loading && (
         <div className="mt-4">
-          <div className="flex h-11 items-center gap-2.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--bg)] px-3">
-            <Link2 className="h-4 w-4 shrink-0 text-[color:var(--text-muted)]" />
-            <input
-              type="text"
-              readOnly
-              value={invitation.invitationUrl}
-              onFocus={(event) => event.currentTarget.select()}
-              aria-label="Enlace de invitación"
-              className="min-w-0 flex-1 truncate bg-transparent text-xs font-medium outline-none"
-            />
-          </div>
-          <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={onWhatsApp}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#25d366] px-3 text-xs font-bold text-[#071a0e] transition-transform active:scale-[0.98]"
-            >
-              <MessageCircle className="h-4 w-4" /> WhatsApp
-            </button>
-            <button
-              type="button"
-              onClick={onCopy}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[color:var(--text)] px-3 text-xs font-semibold text-[color:var(--bg)] transition-transform active:scale-[0.98]"
-            >
-              <Copy className="h-4 w-4" /> Copiar enlace
-            </button>
-          </div>
-          <div className="mt-3 flex items-center justify-between gap-3 px-1 text-[11px] text-[color:var(--text-muted)]">
-            <span>Vence en 7 días · Un solo uso</span>
-            <button
-              type="button"
-              onClick={onRevoke}
-              className="font-semibold underline decoration-current/30 underline-offset-2"
-            >
-              Cancelar
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-600">
-          <span>No pudimos generar el enlace.</span>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="shrink-0 font-bold underline underline-offset-2"
-          >
-            Reintentar
-          </button>
+          <h4 className="text-sm font-semibold">Invitaciones pendientes</h4>
+          {!invitations.length && <p className="mt-1 text-sm text-[color:var(--text-muted)]">Todavía no hay enlaces pendientes.</p>}
+          {invitations.map((invitation) => (
+            <article key={invitation.id} className="mt-3 space-y-2 rounded-xl border border-[color:var(--border)] p-3">
+              <p className="text-sm font-medium">
+                Vence el {invitationDeadline.format(new Date(invitation.expiresAt))} · Un solo uso
+              </p>
+              {invitation.invitationUrl ? (
+                <>
+                  <input
+                    readOnly
+                    value={invitation.invitationUrl}
+                    onFocus={(event) => event.currentTarget.select()}
+                    aria-label="Enlace de invitación"
+                    className="w-full min-w-0 truncate rounded-lg bg-[color:var(--surface-subtle)] px-3 py-2 text-sm"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" onClick={() => onCopy(invitation)}>Copiar enlace</Button>
+                    <Button variant="outline" size="sm" onClick={() => onWhatsApp(invitation)}>WhatsApp</Button>
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-[color:var(--text-muted)]">El enlace se generó en otro navegador o ya no está disponible aquí.</p>
+              )}
+              <Button variant="ghost" size="sm" className="!text-[color:var(--danger)]" disabled={busy} onClick={() => onRevoke(invitation)}>
+                Revocar invitación
+              </Button>
+            </article>
+          ))}
         </div>
       )}
     </section>
@@ -1266,7 +1215,9 @@ function CoachDataError({ message, onRetry }) {
 }
 
 const resolveWeeklyReportWorkload = (report = {}) =>
-  report.workload || {
+  (report.workload?.basis?.label && report.workload?.basis?.unit && Number.isFinite(report.workload.current))
+    ? report.workload
+    : {
     basis: {
       metric: "external_volume",
       label: "Carga externa",
@@ -1274,12 +1225,34 @@ const resolveWeeklyReportWorkload = (report = {}) =>
     },
     current: Number(report.current?.volume || 0),
     previous: Number(report.previous?.volume || 0),
-    changePercent: report.comparison?.volumePercent ?? 0,
+    changePercent: report.comparison?.volumePercent ?? null,
   };
+
+const isWeeklyReport = (value) => Boolean(
+  typeof value?.athlete?.name === "string" &&
+  typeof value.period?.from === "string" &&
+  typeof value.period?.to === "string" &&
+  typeof value.adherence?.available === "boolean" &&
+  Number.isFinite(value.current?.sets) &&
+  value.comparison &&
+  typeof value.recommendation === "string" &&
+  Array.isArray(value.alerts),
+);
+
+const comparisonLabel = (value) =>
+  typeof value === "number" ? `${value >= 0 ? "+" : ""}${value}% vs. anterior` : "Sin base de comparación";
+
+const reportAdherenceDetail = (report) => {
+  if (report.adherence.available) return `${report.adherence.completed}/${report.adherence.target} sesiones`;
+  if (report.adherenceBasis === "no_plan") return "Sin plan activo";
+  if (report.adherenceBasis === "cycle") return "Ciclo sin días fijos";
+  return "Sin sesiones programadas en este periodo";
+};
 
 function WeeklyReportPanel({
   report,
   loading,
+  error,
   onRefresh,
   onCopy,
   onGenerateDraft,
@@ -1299,38 +1272,44 @@ function WeeklyReportPanel({
     return (
       <section className="border-y border-[color:var(--border)] py-10 text-center">
         <FileText className="mx-auto h-8 w-8 text-[color:var(--text-muted)]" />
-        <p className="mt-3 text-sm font-black">Informe aun no generado</p>
+        <p className="mt-3 text-sm font-semibold" role={error ? "status" : undefined}>
+          {error || "El informe semanal aún no está disponible."}
+        </p>
         <Button onClick={onRefresh} className="mt-4">
-          Generar informe
+          {error ? "Reintentar informe" : "Generar informe"}
         </Button>
       </section>
     );
   const workload = resolveWeeklyReportWorkload(report);
-  const workloadChange = Number(workload.changePercent || 0);
   const metrics = [
     [
       "Adherencia",
       report.adherence.available === false
         ? "--"
         : `${report.adherence.percentage}%`,
-      report.adherence.available === false
-        ? "Sin sesiones programadas todavía"
-        : `${report.adherence.completed}/${report.adherence.target} sesiones`,
+      reportAdherenceDetail(report),
     ],
     [
       workload.basis.label,
       `${Math.round(workload.current).toLocaleString("es-BO")} ${workload.basis.unit}`,
-      `${workloadChange >= 0 ? "+" : ""}${workloadChange}% vs anterior`,
+      comparisonLabel(workload.changePercent),
     ],
     [
       "Series",
       report.current.sets,
-      `${report.comparison.setsPercent >= 0 ? "+" : ""}${report.comparison.setsPercent}% vs anterior`,
+      comparisonLabel(report.comparison.setsPercent),
     ],
     [
-      "Recuperacion",
-      report.readiness?.score ?? "--",
-      report.readiness ? "ultimo check-in" : "sin check-in",
+      "Fuera del plan",
+      Number.isFinite(report.outsidePlan) ? report.outsidePlan : "—",
+      "Sesiones registradas",
+    ],
+    [
+      "Recuperación",
+      Number.isFinite(report.readiness?.score) ? report.readiness.score : "—",
+      report.readiness
+        ? `${report.readiness.stale ? "Registro anterior" : "Último check-in"} · ${formatDate(report.readiness.dateKey)}`
+        : "Sin check-in",
     ],
   ];
   return (
@@ -1370,6 +1349,19 @@ function WeeklyReportPanel({
           </article>
         ))}
       </div>
+      {Array.isArray(report.missedSessions) && report.missedSessions.length > 0 && (
+        <section aria-label="Sesiones sin registrar" className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 py-3">
+          <h3 className="text-sm font-semibold">Sesiones sin registrar</h3>
+          <ul className="mt-2 divide-y divide-[color:var(--border)]">
+            {report.missedSessions.map((session) => (
+              <li key={session.date} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+                <span>{session.focus}</span>
+                <time className="shrink-0 text-xs text-[color:var(--text-muted)]" dateTime={session.date}>{formatDate(session.date)}</time>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <article className="border-l-4 border-[color:var(--accent)] bg-[color:var(--accent)] p-4 text-[color:var(--accent-contrast)]">
         <p className="text-[10px] font-black uppercase text-current/75">
           Recomendacion
@@ -1378,7 +1370,7 @@ function WeeklyReportPanel({
       </article>
       {report.alerts.length ? (
         <div className="divide-y divide-[color:var(--border)] border-y border-[color:var(--border)]">
-          {report.alerts.map((alert) => (
+          {report.alerts.filter((alert) => typeof alert?.title === "string" && typeof alert?.detail === "string").map((alert) => (
             <div key={alert.code} className="flex gap-3 py-3">
               <AlertTriangle
                 className={`mt-0.5 h-4 w-4 shrink-0 ${alert.severity === "high" ? "text-red-500" : "text-amber-500"}`}
@@ -1489,17 +1481,27 @@ export default function CoachDashboard({
       ? window.sessionStorage.getItem("rirfit_coach_welcome") === "1"
       : false,
   );
-  const [invitation, setInvitation] = useState(null);
+  const [invitations, setInvitations] = useState([]);
   const [invitationLoading, setInvitationLoading] = useState(false);
-  const [invitationRetry, setInvitationRetry] = useState(0);
+  const [invitationError, setInvitationError] = useState("");
+  const [invitationBusy, setInvitationBusy] = useState("");
+  const invitationLinksKey = `rirfit_invitation_links_${user?.id || user?._id || "coach"}`;
   const [reportResult, setReportResult] = useState(null);
-  const weeklyReport = reportResult?.athleteId === selectedId ? reportResult.data : null;
+  const currentReport = reportResult?.athleteId === selectedId ? reportResult : null;
+  const weeklyReport = currentReport?.data || null;
   const [reportLoading, setReportLoading] = useState(false);
   const [reportAttempt, setReportAttempt] = useState(0);
   const [draftLoading, setDraftLoading] = useState(false);
   const [planDraft, setPlanDraft] = useState(null);
   const [intakeReviewOpen, setIntakeReviewOpen] = useState(false);
-  const [planAssignedNotice, setPlanAssignedNotice] = useState("");
+  const [requestedFollowUp, setRequestedFollowUp] = useState(null);
+  const [adherenceRequested, setAdherenceRequested] = useState(false);
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const [planAssignedNotice, setPlanAssignedNotice] = useState(null);
+  const [planToActivate, setPlanToActivate] = useState(null);
+  const [pendingStatusChange, setPendingStatusChange] = useState(null);
+  const [activatingPlan, setActivatingPlan] = useState(false);
+  const [activationError, setActivationError] = useState("");
   const [planCreationSource, setPlanCreationSource] = useState("");
 
   const selectionVersion = useRef(0);
@@ -1513,10 +1515,15 @@ export default function CoachDashboard({
     setPlanDraft(null);
     setDraftLoading(false);
     setIntakeReviewOpen(false);
+    setRequestedFollowUp(null);
+    setAdherenceRequested(false);
     setPlanDetailMode(false);
     setInitialPlanTemplateId("");
-    setPlanAssignedNotice("");
+    setPlanAssignedNotice(null);
     setPlanCreationSource("");
+    setPlanToActivate(null);
+    setPendingStatusChange(null);
+    setActivationError("");
     setOverview(null);
     setOverviewError("");
     setAthleteView("summary");
@@ -1524,6 +1531,44 @@ export default function CoachDashboard({
     setReportResult(null);
     updateSelectedId(id);
   }, []);
+
+  const openAthleteMessages = useCallback((id) => {
+    window.sessionStorage.setItem("rirfit_message_peer", String(id));
+    onNavigate("coach_messages");
+  }, [onNavigate]);
+
+  const openFollowUpDestination = useCallback((destination, athleteId) => {
+    if (destination.view === "messages") {
+      openAthleteMessages(athleteId);
+      return;
+    }
+    setAthleteView(destination.view);
+    setRequestedFollowUp(destination.detail || null);
+    setAdherenceRequested(Boolean(destination.adherence));
+    if (destination.intake) setIntakeReviewOpen(true);
+    if (destination.view === "plan") setSelectedPlanId(String(destination.planId || ""));
+  }, [openAthleteMessages]);
+
+  const openAthleteFromNotice = (athleteId, notice) => {
+    const id = String(athleteId);
+    if (activeAthleteId && id !== activeAthleteId) {
+      toast.info("Finaliza o cancela la sesión supervisada antes de abrir otro alumno.");
+      return;
+    }
+    setSelectedId(id);
+    openFollowUpDestination(followUpDestination(notice), id);
+  };
+
+  useEffect(() => {
+    if (pageId !== "coach_athletes" || !selectedId) return;
+    try {
+      const pending = JSON.parse(window.sessionStorage.getItem(COACH_FOLLOW_UP_INTENT_KEY) || "null");
+      window.sessionStorage.removeItem(COACH_FOLLOW_UP_INTENT_KEY);
+      if (pending?.athleteId === String(selectedId)) openFollowUpDestination(pending.destination, selectedId);
+    } catch {
+      // An invalid navigation intent can be ignored.
+    }
+  }, [openFollowUpDestination, pageId, selectedId]);
 
   useEffect(() => {
     onSelectCoachAthleteRef.current = onSelectCoachAthlete;
@@ -1634,67 +1679,93 @@ export default function CoachDashboard({
     };
   }, [loadAthletes]);
 
-  useEffect(() => {
-    if (!inviteOpen || invitation) return;
-    let active = true;
+  const loadInvitations = useCallback(async () => {
     setInvitationLoading(true);
-    api
-      .createCoachInvitation()
-      .then((created) => {
-        if (!active) return;
-        setInvitation(created);
-        setInvitationLoading(false);
-      })
-      .catch((error) => {
-        if (active) {
-          setInvitationLoading(false);
-          toast.error("No pudimos crear la invitación", {
-            description: error.message || "Inténtalo nuevamente.",
-          });
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [invitation, invitationRetry, inviteOpen]);
+    setInvitationError("");
+    try {
+      const pending = await api.getCoachInvitations();
+      if (!Array.isArray(pending)) throw new Error("Respuesta inválida");
+      const available = pending.filter((item) => item?.id && Number.isFinite(Date.parse(item.expiresAt)));
+      const savedLinks = readInvitationLinks(invitationLinksKey);
+      const activeLinks = Object.fromEntries(
+        available.filter((item) => savedLinks[item.id]).map((item) => [item.id, savedLinks[item.id]]),
+      );
+      storeInvitationLinks(invitationLinksKey, activeLinks);
+      setInvitations(available.map((item) => ({ ...item, invitationUrl: activeLinks[item.id] })));
+    } catch {
+      setInvitationError("No se pudieron cargar las invitaciones pendientes.");
+    } finally {
+      setInvitationLoading(false);
+    }
+  }, [invitationLinksKey]);
 
-  const copyInvitation = async () => {
-    if (!invitation?.invitationUrl) return;
+  useEffect(() => {
+    if (inviteOpen) void loadInvitations();
+  }, [inviteOpen, loadInvitations]);
+
+  const createInvitation = async () => {
+    setInvitationBusy("create");
+    try {
+      const invitation = await api.createCoachInvitation();
+      storeInvitationLinks(invitationLinksKey, {
+        ...readInvitationLinks(invitationLinksKey),
+        [invitation.id]: invitation.invitationUrl,
+      });
+      setInvitationError("");
+      setInvitations((pending) => [invitation, ...pending]);
+    } catch (error) {
+      toast.error(error.message || "No pudimos generar el enlace.");
+    } finally {
+      setInvitationBusy("");
+    }
+  };
+
+  const copyInvitation = async (invitation) => {
     try {
       await navigator.clipboard.writeText(invitation.invitationUrl);
-      toast.success("Enlace copiado", {
-        description: "Ya puedes enviárselo a tu alumno.",
-      });
+      toast.success("Enlace copiado");
     } catch {
-      toast.error("No pudimos copiar el enlace");
+      toast.error("Selecciona el enlace y cópialo manualmente.");
     }
   };
 
-  const openWhatsAppInvitation = () => {
-    if (!invitation?.invitationUrl) return;
+  const openWhatsAppInvitation = (invitation) => {
     const message = encodeURIComponent(
-      `${user?.name || "Tu coach"} te invitó a entrenar en Rirfit. Crea tu cuenta desde aquí: ${invitation.invitationUrl}`,
+      `${user?.name || "Tu coach"} te invitó a entrenar en Rirfit. Abre el enlace para aceptar: ${invitation.invitationUrl}`,
     );
-    window.open(
-      `https://wa.me/?text=${message}`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+    window.open(`https://wa.me/?text=${message}`, "_blank", "noopener,noreferrer");
   };
 
-  const revokeInvitation = async () => {
-    if (!invitation?.id) return;
+  const revokeInvitation = async (invitation) => {
+    setInvitationBusy(invitation.id);
     try {
       await api.revokeCoachInvitation(invitation.id);
-      setInvitation(null);
-      setInviteOpen(false);
-      toast.success("Invitación cancelada");
+      const links = readInvitationLinks(invitationLinksKey);
+      delete links[invitation.id];
+      storeInvitationLinks(invitationLinksKey, links);
+      setInvitations((pending) => pending.filter((item) => item.id !== invitation.id));
+      toast.success("Invitación revocada");
     } catch (error) {
-      toast.error("No pudimos cancelar la invitación", {
-        description: error.message || "Inténtalo nuevamente.",
-      });
+      toast.error(error.message || "No pudimos revocar la invitación.");
+    } finally {
+      setInvitationBusy("");
     }
   };
+
+  const invitationPanel = inviteOpen && (
+    <CoachInvitationPanel
+      invitations={invitations}
+      loading={invitationLoading}
+      error={invitationError}
+      busy={invitationBusy}
+      onClose={() => setInviteOpen(false)}
+      onCopy={copyInvitation}
+      onWhatsApp={openWhatsAppInvitation}
+      onRevoke={revokeInvitation}
+      onCreate={createInvitation}
+      onRetry={loadInvitations}
+    />
+  );
 
   const releaseAthlete = async () => {
     if (!selectedAthlete || activeSession) return;
@@ -1739,7 +1810,7 @@ export default function CoachDashboard({
       setHistoryTrainings([]);
       setHistoryCheckIns([]);
       setIntakeReviewOpen(false);
-      setPlanAssignedNotice("");
+      setPlanAssignedNotice(null);
       setPlanCreationSource("");
       return;
     }
@@ -1851,11 +1922,13 @@ export default function CoachDashboard({
     setReportLoading(true);
     api
       .getCoachWeeklyReport(selectedId)
-      .then((data) => active && setReportResult({ athleteId: selectedId, data }))
-      .catch(
-        (err) =>
-          active && toast.error(err.message || "No se pudo generar el informe"),
-      )
+      .then((data) => {
+        if (!isWeeklyReport(data)) throw new Error("El informe semanal llegó incompleto.");
+        if (active) setReportResult({ athleteId: selectedId, data });
+      })
+      .catch((error) => {
+        if (active) setReportResult({ athleteId: selectedId, error: error.message || "No se pudo cargar el informe semanal." });
+      })
       .finally(() => active && setReportLoading(false));
     return () => {
       active = false;
@@ -1870,7 +1943,7 @@ export default function CoachDashboard({
         if (athleteFilter === "attention") {
           return ["high", "medium"].includes(athlete.priority);
         }
-        if (athleteFilter === "active") {
+        if (athleteFilter === "on_track") {
           return !athlete.priority || athlete.priority === "normal";
         }
         return true;
@@ -1908,7 +1981,7 @@ export default function CoachDashboard({
   const attentionAthletes = athletes.filter((athlete) =>
     ["high", "medium"].includes(athlete.priority),
   ).length;
-  const activeAthletes = athletes.filter(
+  const onTrackAthletes = athletes.filter(
     (athlete) => !athlete.priority || athlete.priority === "normal",
   ).length;
 
@@ -1941,19 +2014,35 @@ export default function CoachDashboard({
     overview?.plans?.find((plan) => plan.status === "draft") ||
     overview?.plans?.find((plan) => plan.status === "paused") ||
     null;
-  const activePlanTimeProgress = activePlan
-    ? getPlanTimeProgress(activePlan)
-    : null;
+  const activePlanTimeProgress = activePlan ? getPlanTimeProgress(activePlan) : null;
+  const canEditCurrentPlan = activePlan && !["completed", "expired", "cancelled"].includes(activePlan.status);
   const activeTrainingPlan = overview?.plans?.find(
     (plan) => plan.status === "active",
   );
+  const summaryPlan = activeTrainingPlan || orderedPlans.find((plan) => plan.status === "scheduled");
+  const actionAlerts = selectedAthlete?.alerts || [];
+  const markReview = async (plan) => {
+    if (reviewSaving) return;
+    setReviewSaving(true);
+    try {
+      await api.markCoachPlanReviewed(selectedId, plan._id || plan.id, plan.review.dueDate);
+      setOverviewAttempt((attempt) => attempt + 1);
+      void loadAthletes({ silent: true });
+      toast.success("Revisión registrada");
+    } catch (error) {
+      toast.error(error.message || "No se pudo registrar la revisión.");
+    } finally {
+      setReviewSaving(false);
+    }
+  };
+
   const activePlanTrainingDays = (activePlan?.weeklySchedule || []).filter(
     (day) => day.type === "training",
   );
   const missingPlanRoutineCount = activePlanTrainingDays.filter(
     (day) => !day.routineId,
   ).length;
-  const currentDayIndex = ((new Date().getDay() + 6) % 7) + 1;
+  const currentDayIndex = new Date(`${getLocalPlanDate()}T12:00:00Z`).getUTCDay() || 7;
   const recommendedPlanDay = activeTrainingPlan
     ? activeTrainingPlan.scheduleMode === "fixed"
       ? (activeTrainingPlan.weeklySchedule || []).find(
@@ -1976,6 +2065,14 @@ export default function CoachDashboard({
     (routine) =>
       routine.isAvailableForTraining !== false && routine.isArchived !== true,
   );
+
+  const currentScheduledPlan = overview?.plans?.find((plan) => plan.status === "scheduled");
+  const activationNotice = (plan) => ({
+    title: plan.status === "scheduled" ? "Planificación programada" : "Planificación activa",
+    description: plan.status === "scheduled"
+      ? `«${plan.name}» comenzará el ${formatPlanStartDate(plan.startDate)}.`
+      : `«${plan.name}» ya está disponible en Entrenar.`,
+  });
 
   const savePlan = async (
     payload,
@@ -2007,22 +2104,15 @@ export default function CoachDashboard({
       if (activate) {
         setAthleteView("summary");
         setPlanDetailMode(false);
-        setPlanAssignedNotice(payload.name);
+        setPlanAssignedNotice(activationNotice(saved));
+      } else if (saved.status === "draft") {
+        setAthleteView("plan");
       }
-      toast.success(
-        editingPlan
-          ? "Plan actualizado"
-          : activate
-            ? "Planificación asignada"
-            : "Planificación guardada",
-        {
-          description: editingPlan
-            ? `${payload.name} fue actualizado para ${selectedAthlete?.name}.`
-            : activate
-              ? `${selectedAthlete?.name} ya puede ver ${payload.name}.`
-              : `El borrador ${payload.name} quedó listo para continuar.`,
-        },
-      );
+      const notice = activate ? activationNotice(saved) : {
+        title: "Planificación guardada",
+        description: `«${saved.name}» quedó como ${PLAN_STATUS_LABELS[saved.status]?.toLowerCase() || "plan guardado"}.`,
+      };
+      toast.success(notice.title, { description: notice.description });
       return saved;
     } catch (err) {
       toast.error(err.message || "No se pudo crear el plan");
@@ -2031,19 +2121,11 @@ export default function CoachDashboard({
   };
 
   const updatePlanStatus = async (plan, status) => {
-    const currentActive = overview?.plans?.find(
-      (item) => item.status === "active",
-    );
-    if (
-      status === "active" &&
-      currentActive &&
-      String(currentActive._id || currentActive.id) !==
-        String(plan._id || plan.id) &&
-      !window.confirm(
-        `Al activar este plan se pausara ${currentActive.name}. ¿Deseas continuar?`,
-      )
-    ) {
-      return;
+    const version = selectionVersion.current;
+    if (status === "active") {
+      if (activatingPlan) return;
+      setActivatingPlan(true);
+      setActivationError("");
     }
     try {
       const saved = await api.updateCoachPlanStatus(
@@ -2051,20 +2133,24 @@ export default function CoachDashboard({
         plan._id || plan.id,
         status,
       );
-      const data = await api.getCoachAthleteOverview(selectedId);
-      setOverview(data);
-      await loadAthletes({ silent: true });
-      toast.success(
-        status === "active"
-          ? saved.status === "scheduled"
-            ? "Plan programado"
-            : "Plan activado"
-          : status === "completed"
-            ? "Plan finalizado"
-            : "Plan desactivado",
-      );
-    } catch (err) {
-      toast.error(err.message || "No se pudo actualizar el plan");
+      if (selectionVersion.current !== version) return;
+      setOverviewAttempt((attempt) => attempt + 1);
+      void loadAthletes({ silent: true });
+      if (status === "active") {
+        const notice = activationNotice(saved);
+        setPlanToActivate(null);
+        setPlanAssignedNotice(notice);
+        toast.success(notice.title, { description: notice.description });
+      } else {
+        toast.success(status === "completed" ? "Plan finalizado" : "Plan desactivado");
+      }
+      return true;
+    } catch (error) {
+      if (selectionVersion.current !== version) return;
+      if (status === "active") setActivationError(error.message || "No se pudo activar el plan.");
+      else toast.error(error.message || "No se pudo actualizar el plan");
+    } finally {
+      if (status === "active") setActivatingPlan(false);
     }
   };
 
@@ -2101,6 +2187,120 @@ export default function CoachDashboard({
     }
   };
 
+  const renderPlanActions = (plan, { mobile = false } = {}) => {
+    if (["completed", "expired", "cancelled"].includes(plan.status)) return null;
+    const missingRoutines = plan.weeklySchedule?.some(
+      (day) => day.type === "training" && !day.routineId,
+    );
+    return (
+      <details className="overflow-menu relative shrink-0">
+        <summary
+          className={mobile
+            ? "flex min-h-11 cursor-pointer list-none items-center justify-center gap-1 rounded-xl border border-[color:var(--border)] px-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+            : "overflow-menu-trigger touch-manipulation cursor-pointer list-none [&::-webkit-details-marker]:hidden"}
+          aria-label="Opciones del plan"
+          title="Opciones del plan"
+        >
+          {mobile ? <>Acciones <ChevronDown size={16} aria-hidden="true" /></> : <MoreVertical className="h-5 w-5" aria-hidden="true" />}
+        </summary>
+        <div className="overflow-menu-panel absolute right-0 top-12 z-50 w-60 max-w-[calc(100vw-3rem)]">
+          {!mobile ? (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.currentTarget
+                  .closest("details")
+                  ?.removeAttribute("open");
+                setEditingPlan(plan);
+              }}
+              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-bold hover:bg-[color:var(--bg)]"
+            >
+              <Pencil className="h-4 w-4" /> Editar plan
+            </button>
+          ) : null}
+          {["draft", "paused"].includes(
+            plan.status,
+          ) ? (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.currentTarget
+                  .closest("details")
+                  ?.removeAttribute("open");
+                if (missingRoutines) {
+                  setEditingPlan(plan);
+                  return;
+                }
+                setActivationError("");
+                setPlanToActivate(plan);
+              }}
+              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-bold hover:bg-[color:var(--bg)]"
+            >
+              <Play className="h-4 w-4" />
+              {missingRoutines
+                ? "Completar rutinas"
+                : String(plan.startDate).slice(0, 10) > getLocalPlanDate()
+                  ? "Programar planificación"
+                  : "Activar planificación"}
+            </button>
+          ) : null}
+          {["active", "scheduled"].includes(
+            plan.status,
+          ) ? (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.currentTarget
+                  .closest("details")
+                  ?.removeAttribute("open");
+                setPendingStatusChange({ plan, status: "paused" });
+              }}
+              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-bold hover:bg-[color:var(--bg)]"
+            >
+              <PauseCircle className="h-4 w-4" />
+              Desactivar planificación
+            </button>
+          ) : null}
+          {plan.status === "active" ? (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.currentTarget
+                  .closest("details")
+                  ?.removeAttribute("open");
+                setPendingStatusChange({ plan, status: "completed" });
+              }}
+              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-bold text-[color:var(--text)] hover:bg-[color:var(--surface-subtle)]"
+            >
+              <CheckCircle2 className="h-4 w-4" />{" "}
+              Finalizar plan
+            </button>
+          ) : null}
+          {["draft", "scheduled", "paused"].includes(
+            plan.status,
+          ) ? (
+            <button
+              type="button"
+              disabled={Boolean(planActionId)}
+              onClick={(event) => {
+                event.currentTarget
+                  .closest("details")
+                  ?.removeAttribute("open");
+                removeCoachPlan(plan);
+              }}
+              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-500/10"
+            >
+              <Trash2 className="h-4 w-4" />
+              {plan.status === "draft"
+                ? "Eliminar planificación"
+                : "Archivar plan"}
+            </button>
+          ) : null}
+        </div>
+      </details>
+    );
+  };
+
   const startTraining = (requestedPlanDay) => {
     const intendedPlanDay = (activeTrainingPlan?.weeklySchedule || []).find(
       (day) =>
@@ -2132,17 +2332,7 @@ export default function CoachDashboard({
       });
       return;
     }
-    if (intendedPlanDay?.routineId && typeof localStorage !== "undefined") {
-      localStorage.setItem(
-        "training_plan_routine_intent",
-        JSON.stringify({
-          routineId: intendedPlanDay.routineId,
-          planId: activeTrainingPlan._id || activeTrainingPlan.id,
-          slotId: intendedPlanDay.slotId,
-          createdAt: Date.now(),
-        }),
-      );
-    }
+    storeCoachRoutineIntent(activeTrainingPlan, intendedPlanDay);
     toast.success("Sesión preparada", {
       description: `Registrarás el entrenamiento de ${selectedAthlete.name}.`,
     });
@@ -2177,14 +2367,14 @@ export default function CoachDashboard({
   const copyWeeklyReport = async () => {
     if (!weeklyReport) return;
     const workload = resolveWeeklyReportWorkload(weeklyReport);
-    const workloadChange = Number(workload.changePercent || 0);
-    const text = [
+      const text = [
       `Informe semanal - ${weeklyReport.athlete.name}`,
       `${weeklyReport.period.from} al ${weeklyReport.period.to}`,
       weeklyReport.adherence.available === false
-        ? "Adherencia: sin sesiones programadas todavía"
+        ? `Adherencia: ${reportAdherenceDetail(weeklyReport)}`
         : `Adherencia: ${weeklyReport.adherence.percentage}% (${weeklyReport.adherence.completed}/${weeklyReport.adherence.target})`,
-      `${workload.basis.label}: ${Math.round(workload.current).toLocaleString("es-BO")} ${workload.basis.unit} (${workloadChange >= 0 ? "+" : ""}${workloadChange}%)`,
+      `${workload.basis.label}: ${Math.round(workload.current).toLocaleString("es-BO")} ${workload.basis.unit} · ${comparisonLabel(workload.changePercent)}`,
+      `Sesiones fuera del plan: ${weeklyReport.outsidePlan ?? "—"}`,
       `Series: ${weeklyReport.current.sets}`,
       `Recomendacion: ${weeklyReport.recommendation}`,
     ].join("\n");
@@ -2222,6 +2412,18 @@ export default function CoachDashboard({
     }
   };
 
+  const reportPanel = (
+    <WeeklyReportPanel
+      report={weeklyReport}
+      loading={reportLoading}
+      error={currentReport?.error}
+      onRefresh={() => setReportAttempt((attempt) => attempt + 1)}
+      onCopy={copyWeeklyReport}
+      onGenerateDraft={generatePlanDraft}
+      draftLoading={draftLoading}
+    />
+  );
+
   if (!loading && loadError && !athletes.length) {
     return (
       <main className="mx-auto w-full max-w-4xl pb-24 text-[color:var(--text)]">
@@ -2255,25 +2457,22 @@ export default function CoachDashboard({
           setInviteOpen((current) => !current);
           setCoachWelcome(false);
         }}
-        invitationPanel={
-          inviteOpen ? (
-            <CoachInvitationPanel
-              invitation={invitation}
-              invitationLoading={invitationLoading}
-              onClose={() => setInviteOpen(false)}
-              onCopy={copyInvitation}
-              onWhatsApp={openWhatsAppInvitation}
-              onRevoke={revokeInvitation}
-              onRetry={() => {
-                setInvitation(null);
-                setInvitationRetry((current) => current + 1);
-              }}
-            />
-          ) : null
-        }
+        invitationPanel={invitationPanel}
         onNavigate={onNavigate}
-        onOpenAthlete={(athleteId) => {
+        onOpenAthlete={(athleteId, notice) => {
+          if (activeAthleteId && String(athleteId) !== activeAthleteId) {
+            toast.info("Finaliza o cancela la sesión supervisada antes de abrir otro alumno.");
+            return;
+          }
+          const destination = followUpDestination(notice);
+          if (destination.view === "messages") {
+            openAthleteMessages(athleteId);
+            return;
+          }
           if (typeof window !== "undefined") {
+            window.sessionStorage.setItem(COACH_FOLLOW_UP_INTENT_KEY, JSON.stringify({
+              athleteId: String(athleteId), destination,
+            }));
             window.sessionStorage.setItem(
               "rirfit_coach_selected_athlete",
               String(athleteId),
@@ -2304,10 +2503,7 @@ export default function CoachDashboard({
             </button>
             <CoachNotifications
               athletes={athletes}
-              onOpenAthlete={(athleteId) => {
-                setSelectedId(String(athleteId));
-                setAthleteView("summary");
-              }}
+              onOpenAthlete={openAthleteFromNotice}
             />
             <button
               type="button"
@@ -2349,6 +2545,7 @@ export default function CoachDashboard({
           >
             <RefreshCw size={18} className={loading ? "animate-spin" : ""} />
           </button>
+          <CoachNotifications athletes={athletes} onOpenAthlete={openAthleteFromNotice} />
           <Button
             variant="outline"
             className="h-11 gap-2 rounded-md px-3 text-xs font-black uppercase dark:rounded-[3px]"
@@ -2398,7 +2595,7 @@ export default function CoachDashboard({
             {[
               { id: "all", label: "Todos", count: athletes.length },
               { id: "attention", label: "Atención", count: attentionAthletes },
-              { id: "active", label: "Activos", count: activeAthletes },
+              { id: "on_track", label: "Sin alertas", count: onTrackAthletes },
             ].map((filter) => {
               const selected = athleteFilter === filter.id;
               return (
@@ -2474,20 +2671,7 @@ export default function CoachDashboard({
         </section>
       ) : null}
 
-      {inviteOpen ? (
-        <CoachInvitationPanel
-          invitation={invitation}
-          invitationLoading={invitationLoading}
-          onClose={() => setInviteOpen(false)}
-          onCopy={copyInvitation}
-          onWhatsApp={openWhatsAppInvitation}
-          onRevoke={revokeInvitation}
-          onRetry={() => {
-            setInvitation(null);
-            setInvitationRetry((current) => current + 1);
-          }}
-        />
-      ) : null}
+      {invitationPanel}
 
       {loadError ? (
         <CoachDataError message={loadError} onRetry={() => loadAthletes()} />
@@ -2526,8 +2710,8 @@ export default function CoachDashboard({
                 <h2 className="min-w-0 truncate text-[20px] font-semibold tracking-[-0.03em]">
                   {athleteFilter === "attention"
                     ? "Requieren atención"
-                    : athleteFilter === "active"
-                      ? "Alumnos activos"
+                    : athleteFilter === "on_track"
+                      ? "Alumnos sin alertas"
                       : "Todos los alumnos"}
                 </h2>
                 <button
@@ -2705,18 +2889,13 @@ export default function CoachDashboard({
                     if (!activeSession) onSelectCoachAthlete(null);
                   }
                 }}
-                onMessage={() => {
-                  window.sessionStorage.setItem(
-                    "rirfit_message_peer",
-                    String(selectedId),
-                  );
-                  onNavigate("coach_messages");
-                }}
-                onEditPlan={() => {
-                  if (activePlan) setEditingPlan(activePlan);
+                onMessage={() => openAthleteMessages(selectedId)}
+                onEditPlan={athleteView === "plan" && selectedPlan ? undefined : () => {
+                  if (canEditCurrentPlan) setEditingPlan(activePlan);
                   else setCreatingPlan(true);
                 }}
-                planActionLabel={activePlan ? "Editar plan" : "Crear plan"}
+                hideMobilePlanAction={athleteView === "plan"}
+                planActionLabel={canEditCurrentPlan ? "Editar plan" : "Crear plan"}
                 onRelease={releaseAthlete}
               />
 
@@ -2736,12 +2915,44 @@ export default function CoachDashboard({
                     role="tab"
                     key={item.id}
                     aria-selected={athleteView === item.id}
-                    onClick={() => setAthleteView(item.id)}
+                    onClick={() => {
+                      setAdherenceRequested(false);
+                      setAthleteView(item.id);
+                    }}
                   >
                     {item.label}
                   </button>
                 ))}
               </div>
+
+              {athleteView === "summary" && actionAlerts.length > 0 && (
+                <section aria-label="Por revisar" className="mt-4 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+                  <h2 className="text-base font-semibold">Por revisar</h2>
+                  <ul className="mt-2 divide-y divide-[color:var(--border)]">
+                    {actionAlerts.map((alert) => (
+                      <li key={`${alert.code || alert.title}-${alert.entityId || alert.planId || ""}`}>
+                        <button
+                          type="button"
+                          className="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left text-sm"
+                          onClick={() => {
+                            const destination = followUpDestination(alert);
+                            openFollowUpDestination(
+                              destination.view === "summary" && !destination.intake ? { view: "activity" } : destination,
+                              selectedId,
+                            );
+                          }}
+                        >
+                          <span className="min-w-0">
+                            <span className="block font-medium">{alert.title}</span>
+                            {alert.detail && <span className="mt-0.5 block text-xs text-[color:var(--text-muted)]">{alert.detail}</span>}
+                          </span>
+                          <ChevronRight className="shrink-0" size={16} aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
               {athleteView === "summary" ? (
                 <>
@@ -2750,16 +2961,15 @@ export default function CoachDashboard({
                       <CheckCircle2 className="h-5 w-5 shrink-0" />
                       <span className="min-w-0 flex-1">
                         <strong className="block text-sm font-semibold">
-                          Planificación asignada
+                          {planAssignedNotice.title}
                         </strong>
                         <span className="mt-1 block truncate text-xs opacity-75">
-                          {planAssignedNotice} ya está disponible para el
-                          alumno.
+                          {planAssignedNotice.description}
                         </span>
                       </span>
                       <button
                         type="button"
-                        onClick={() => setPlanAssignedNotice("")}
+                        onClick={() => setPlanAssignedNotice(null)}
                         className="grid h-9 w-9 place-items-center rounded-full"
                         aria-label="Cerrar aviso"
                       >
@@ -2769,8 +2979,8 @@ export default function CoachDashboard({
                   ) : null}
                   <CoachAthleteSummary
                     overview={overview}
-                    activePlan={activePlan}
-                    activePlanTimeProgress={activePlanTimeProgress}
+                    activePlan={summaryPlan}
+                    activePlanTimeProgress={summaryPlan ? getPlanTimeProgress(summaryPlan) : null}
                     recommendedPlanDay={recommendedPlanDay}
                     routineNameById={routineNameById}
                     latestCheckIn={latestCheckIn}
@@ -2792,15 +3002,54 @@ export default function CoachDashboard({
 
               {athleteView === "plan" ? (
                 <>
+                  {activePlan?.review?.inWindow && (
+                    <section aria-label="Revisión de planificación" className="my-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[color:var(--border)] p-3">
+                      <p className="text-sm font-medium">
+                        {activePlan.review.daysRemaining < 0 ? "Revisión atrasada" : "Revisión programada"} · {shortPlanDate(activePlan.review.dueDate)}
+                      </p>
+                      <Button variant="outline" size="sm" disabled={reviewSaving} onClick={() => markReview(activePlan)}>
+                        {reviewSaving ? "Registrando…" : "Marcar como revisada"}
+                      </Button>
+                    </section>
+                  )}
                   <MobileAthletePlanView
                     overview={overview}
                     activePlan={activePlan}
                     activePlanTimeProgress={activePlanTimeProgress}
                     detailMode={planDetailMode}
-                    onEditPlan={() => {
-                      if (activePlan) setEditingPlan(activePlan);
-                      else setCreatingPlan(true);
-                    }}
+                    onCreatePlan={() => setCreatingPlan(true)}
+                    planControls={(
+                      <div className="relative mt-3 space-y-3">
+                        {canEditCurrentPlan && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <Button className="min-h-11 rounded-xl" onClick={() => setEditingPlan(activePlan)}>Editar plan</Button>
+                            {renderPlanActions(activePlan, { mobile: true })}
+                          </div>
+                        )}
+                        {orderedPlans.length > 0 && (
+                          <details className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-3">
+                            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                              Ver planificaciones <ChevronDown size={16} aria-hidden="true" />
+                            </summary>
+                            <ul className="divide-y divide-[color:var(--border)] border-t border-[color:var(--border)]">
+                              {orderedPlans.map((plan) => {
+                                const id = String(plan._id || plan.id);
+                                const isSelected = id === String(activePlan?._id || activePlan?.id || "");
+                                return (
+                                  <li key={id}>
+                                    <button type="button" aria-current={isSelected ? "true" : undefined} onClick={() => setSelectedPlanId(id)} className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-sm ${isSelected ? "bg-[color:var(--surface-subtle)]" : ""}`}>
+                                      <span className="min-w-0 break-words font-medium">{plan.name}</span>
+                                      <Badge variant={plan.status}>{PLAN_STATUS_LABELS[plan.status] || plan.status}</Badge>
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                            {activePlan && <button type="button" className="min-h-11 text-sm font-semibold" onClick={() => setCreatingPlan(true)}>Nueva planificación</button>}
+                          </details>
+                        )}
+                      </div>
+                    )}
                     onOpenRoutine={(day) => startTraining(day)}
                   />
                   <div className="hidden lg:block">
@@ -2906,105 +3155,7 @@ export default function CoachDashboard({
                                 missingPlanRoutineCount}
                               /{activePlanTrainingDays.length} rutinas
                             </span>
-                            <details className="overflow-menu relative shrink-0">
-                              <summary
-                                className="overflow-menu-trigger touch-manipulation cursor-pointer list-none [&::-webkit-details-marker]:hidden"
-                                aria-label="Opciones del plan"
-                                title="Opciones del plan"
-                              >
-                                <MoreVertical className="h-5 w-5" />
-                              </summary>
-                              <div className="overflow-menu-panel absolute right-0 top-12 z-50 w-52 max-w-[calc(100vw-2rem)]">
-                                {!["completed", "expired", "cancelled"].includes(
-                                  activePlan.status,
-                                ) ? (
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.currentTarget
-                                        .closest("details")
-                                        ?.removeAttribute("open");
-                                      setEditingPlan(activePlan);
-                                    }}
-                                    className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-bold hover:bg-[color:var(--bg)]"
-                                  >
-                                    <Pencil className="h-4 w-4" /> Editar plan
-                                  </button>
-                                ) : null}
-                                {["draft", "paused"].includes(
-                                  activePlan.status,
-                                ) ? (
-                                  <button
-                                    type="button"
-                                    disabled={missingPlanRoutineCount > 0}
-                                    onClick={(event) => {
-                                      event.currentTarget
-                                        .closest("details")
-                                        ?.removeAttribute("open");
-                                      updatePlanStatus(activePlan, "active");
-                                    }}
-                                    className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-bold hover:bg-[color:var(--bg)] disabled:cursor-not-allowed disabled:opacity-40"
-                                  >
-                                    <Play className="h-4 w-4" />
-                                    {missingPlanRoutineCount
-                                      ? "Completa las rutinas"
-                                      : "Activar planificación"}
-                                  </button>
-                                ) : null}
-                                {["active", "scheduled"].includes(
-                                  activePlan.status,
-                                ) ? (
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.currentTarget
-                                        .closest("details")
-                                        ?.removeAttribute("open");
-                                      updatePlanStatus(activePlan, "paused");
-                                    }}
-                                    className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-bold hover:bg-[color:var(--bg)]"
-                                  >
-                                    <PauseCircle className="h-4 w-4" />
-                                    Desactivar planificación
-                                  </button>
-                                ) : null}
-                                {activePlan.status === "active" ? (
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.currentTarget
-                                        .closest("details")
-                                        ?.removeAttribute("open");
-                                      updatePlanStatus(activePlan, "completed");
-                                    }}
-                                    className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-bold text-[color:var(--text)] hover:bg-[color:var(--surface-subtle)]"
-                                  >
-                                    <CheckCircle2 className="h-4 w-4" />{" "}
-                                    Finalizar plan
-                                  </button>
-                                ) : null}
-                                {["draft", "scheduled", "paused"].includes(
-                                  activePlan.status,
-                                ) ? (
-                                  <button
-                                    type="button"
-                                    disabled={Boolean(planActionId)}
-                                    onClick={(event) => {
-                                      event.currentTarget
-                                        .closest("details")
-                                        ?.removeAttribute("open");
-                                      removeCoachPlan(activePlan);
-                                    }}
-                                    className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-500/10"
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                    {activePlan.status === "draft"
-                                      ? "Eliminar planificación"
-                                      : "Archivar plan"}
-                                  </button>
-                                ) : null}
-                              </div>
-                            </details>
+                            {renderPlanActions(activePlan)}
                           </div>
                         </div>
                         <div className="mt-4">
@@ -3186,7 +3337,7 @@ export default function CoachDashboard({
                     <MobileAthleteHistoryView
                       trainings={historyTrainings}
                       checkIns={historyCheckIns}
-                      activePlan={activePlan}
+                      planAdherence={overview.recentAdherence}
                       loading={historyLoading}
                       checkInsLoading={checkInsLoading}
                       trainingError={historyErrors.trainings}
@@ -3215,20 +3366,14 @@ export default function CoachDashboard({
                 ) : null}
                 {athleteView === "insights" ? (
                   <>
+                    {adherenceRequested && reportPanel}
                     <CoachAthleteFollowUp
                       overview={overview}
                       latestCheckIn={latestCheckIn}
+                      requestedDetail={requestedFollowUp}
+                      onCloseRequestedDetail={() => setRequestedFollowUp(null)}
                     />
-                    <div className="hidden lg:block">
-                      <WeeklyReportPanel
-                        report={weeklyReport}
-                        loading={reportLoading}
-                        onRefresh={() => setReportAttempt((attempt) => attempt + 1)}
-                        onCopy={copyWeeklyReport}
-                        onGenerateDraft={generatePlanDraft}
-                        draftLoading={draftLoading}
-                      />
-                    </div>
+                    {!adherenceRequested && reportPanel}
                   </>
                 ) : null}
               </div>
@@ -3250,11 +3395,58 @@ export default function CoachDashboard({
         />
       ) : null}
 
+      {pendingStatusChange && (
+        <Modal
+          portal
+          size="small"
+          title={pendingStatusChange.status === "completed" ? "Finalizar plan" : "Desactivar planificación"}
+          onClose={() => { if (!planActionId) setPendingStatusChange(null); }}
+          footer={(
+            <>
+              <Button variant="outline" disabled={Boolean(planActionId)} onClick={() => setPendingStatusChange(null)}>Volver</Button>
+              <Button disabled={Boolean(planActionId)} onClick={async () => {
+                const { plan, status } = pendingStatusChange;
+                setPlanActionId(String(plan._id || plan.id));
+                try {
+                  if (await updatePlanStatus(plan, status)) setPendingStatusChange(null);
+                } finally {
+                  setPlanActionId("");
+                }
+              }}>
+                {planActionId ? "Guardando…" : pendingStatusChange.status === "completed" ? "Finalizar plan" : "Desactivar"}
+              </Button>
+            </>
+          )}
+        >
+          <p className="text-sm leading-relaxed">
+            «{pendingStatusChange.plan.name}» dejará de estar disponible para entrenar. El historial del alumno se conserva.
+            {pendingStatusChange.status === "paused" && " Podrás reactivar el plan más adelante."}
+          </p>
+        </Modal>
+      )}
+
+      {planToActivate && (
+        <CoachPlanActivationDialog
+          plan={planToActivate}
+          athlete={overview?.athlete || selectedAthlete}
+          currentPlan={activeTrainingPlan}
+          scheduledPlan={currentScheduledPlan}
+          missingRoutines={planToActivate.weeklySchedule?.filter((slot) => slot.type === "training" && !slot.routineId).length || 0}
+          saving={activatingPlan}
+          error={activationError}
+          onConfirm={() => updatePlanStatus(planToActivate, "active")}
+          onClose={() => setPlanToActivate(null)}
+        />
+      )}
+
       {(creatingPlan || editingPlan || planDraft) && selectedAthlete ? (
         <CoachPlanModal
+          athletePlan
           athlete={overview?.athlete || selectedAthlete}
           templates={templates}
           assignedRoutines={overview?.routines || []}
+          currentPlan={activeTrainingPlan}
+          scheduledPlan={currentScheduledPlan}
           planTemplates={planCatalog.plans}
           initialPlanTemplateId={initialPlanTemplateId}
           initialSource={planCreationSource}

@@ -685,10 +685,14 @@ function App() {
           handleNavigate("invitation", { replace: true });
           return;
         }
-        if ([404, 410].includes(error.status)) clearCoachInvitation();
-        toast.error("No pudimos completar la invitación", {
-          description: error.message || "Abre nuevamente el enlace del coach.",
-        });
+        if ([404, 410].includes(error.status)) {
+          clearCoachInvitation();
+          toast.error("El enlace ya no está disponible", {
+            description: "Pídele a tu coach que te envíe una nueva invitación.",
+          });
+          return;
+        }
+        handleNavigate("invitation", { replace: true });
       })
       .finally(() => {
         acceptingInvitationRef.current = false;

@@ -133,6 +133,8 @@ describe("MobileDailyPlan", () => {
         expect(card).toHaveClass("daily-tracking-row", "is-pending");
         await userEvent.click(card);
         if (type === "weight") expect(onOpenWeighIn).toHaveBeenCalledOnce();
+        else if (type === "final_evaluation")
+          expect(onOpenTrackingMission).toHaveBeenCalledWith(type, expect.objectContaining({ type }));
         else expect(onOpenTrackingMission).toHaveBeenCalledWith(type);
       }
     },

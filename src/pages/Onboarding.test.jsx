@@ -2,6 +2,7 @@ import { intakeQuestionSignatures } from "../utils/coachIntakeQuestions";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Onboarding from "./Onboarding";
+import OnboardingSummary from "../components/auth/OnboardingSummary";
 
 const mocks = vi.hoisted(() => ({
   getCoachIntakeForm: vi.fn(),
@@ -147,7 +148,7 @@ describe("Onboarding managed evaluation", () => {
 
     render(<Onboarding />);
 
-    expect(await screen.findByText("Pregunta 1 de 1")).toBeVisible();
+    expect(await screen.findByRole("progressbar", { name: "Avance de la evaluación" })).toHaveAttribute("aria-valuenow", "1");
     expect(
       screen.queryByRole("heading", { name: /objetivo principal/i }),
     ).toBeNull();
@@ -246,7 +247,7 @@ describe("Onboarding managed evaluation", () => {
     render(<Onboarding />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Continuar evaluación" }));
-    await screen.findByText("Pregunta 1 de 1");
+    await screen.findByRole("progressbar", { name: "Avance de la evaluación" });
     await waitFor(() => {
       const draft = JSON.parse(
         window.localStorage.getItem("rirfit_onboarding_draft:coach:managed-user:coach-1"),
@@ -276,15 +277,30 @@ describe("Onboarding account type", () => {
     mocks.getCoachIntakeForm.mockResolvedValue({ questions: [] });
   });
 
-  it("reúne objetivo, experiencia y frecuencia en una pantalla", () => {
+  it("muestra objetivo, experiencia y frecuencia en pantallas consecutivas", () => {
     render(<Onboarding />);
     expect(screen.queryByRole("radiogroup", { name: /tipo de cuenta/i })).toBeNull();
     expect(screen.queryByText(/cómo quieres usar rirfit/i)).toBeNull();
-    expect(screen.getByRole("button", { name: /continuar/i })).toBeEnabled();
+    expect(screen.getByRole("heading", { name: "¿Cuál es tu sexo?" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Volver al inicio de sesión" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /continuar/i })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Omitir" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Femenino" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.getByRole("group", { name: "Objetivo principal" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Experiencia" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.getByRole("group", { name: "Experiencia" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Días por semana" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.getByRole("group", { name: "Días por semana" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /anterior/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("group", { name: "Duración por sesión" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Pregunta anterior" }));
+    expect(screen.getByRole("group", { name: "Días por semana" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Pregunta anterior" }));
+    expect(screen.getByRole("group", { name: "Experiencia" })).toBeVisible();
     expect(auth.selectOnboardingAccountType).not.toHaveBeenCalled();
   });
 
@@ -308,9 +324,30 @@ describe("Onboarding account type", () => {
     );
 
     render(<Onboarding />);
-    expect(screen.getByRole("heading", { name: "Tu perfil" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Ir a Inicio" }));
+    fireEvent.click(screen.getByRole("radio", { name: "60 minutos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Piernas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Mesomorfo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("spinbutton", { name: "Centímetros" })).toHaveAttribute("aria-valuenow", "164");
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("spinbutton", { name: "Kilogramos" })).toHaveAttribute("aria-valuenow", "59");
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("heading", { name: "¿Cuál es tu peso objetivo?" })).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("spinbutton", { name: "Kilogramos" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.keyDown(screen.getByRole("spinbutton", { name: "Día" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("radio", { name: "No", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("radio", { name: "1–2 entrenamientos por semana" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("heading", { name: "¿Cómo te llamas?" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
+    expect(screen.getByRole("heading", { name: "Resumen de tu condición física" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     await waitFor(() => expect(auth.completeOnboarding).toHaveBeenCalled());
     const payload = auth.completeOnboarding.mock.calls[0][0];
     expect(payload).toEqual(
@@ -318,11 +355,97 @@ describe("Onboarding account type", () => {
         username: "liz",
         weight: 59,
         height: 164,
+        targetWeight: 59,
+        birthDate: expect.stringMatching(/^\d{4}-01-01$/),
         weeklyFrequency: 5,
+        dailyLifestyle: "non_sedentary",
+        activityLevel: "1-2",
+        preferredSessionMinutes: 60,
+        bodyBuild: "medium",
+        musclePriorities: ["legs"],
       }),
     );
     expect(payload).not.toHaveProperty("intakeSettingsVersion");
     expect(payload).not.toHaveProperty("intakeAnswers");
+  });
+
+  it.each([
+    [48, "#91d7fa", "#a4e6cc"],
+    [68.5, "#a4e6cc", "#c7ed99"],
+    [84, "#c7ed99", "#f5e57b"],
+    [100, "#f5e57b", "#fab98a"],
+    [150, "#fab98a", "#fa8274"],
+  ])("toma el color de la posición en la barra para un peso de %s kg", (weight, start, end) => {
+    render(<OnboardingSummary form={{
+      sex: "female", bodyBuild: "medium", birthDate: "1986-01-01", height: 176, weight,
+    }} />);
+    const note = screen.getByRole("complementary");
+    const color = note.style.getPropertyValue("--bmi-note-color");
+    expect(color).toContain(start);
+    expect(color).toContain(end);
+    expect(note.querySelectorAll("svg")).toHaveLength(weight === 68.5 ? 1 : 0);
+  });
+
+  it("mantiene la barra de IMC visible con una fecha de nacimiento de menos de 20 años", () => {
+    const birthYear = new Date().getFullYear() - 16;
+    const { container } = render(<OnboardingSummary form={{
+      sex: "female", bodyBuild: "medium", birthDate: `${birthYear}-01-01`, height: 176, weight: 68.5,
+    }} />);
+    expect(container.querySelector(".onboarding-summary__chart--unclassified .onboarding-summary__scale")).toBeVisible();
+    expect(screen.getByText("22,11")).toBeVisible();
+    expect(screen.queryByRole("list", { name: "Rangos de referencia para adultos" })).toBeNull();
+    expect(screen.getByRole("complementary").querySelector("svg")).toBeNull();
+  });
+
+  it("recupera un borrador anterior a Hábitos conservando el nombre", () => {
+    window.localStorage.setItem("rirfit_onboarding_draft", JSON.stringify({
+      independentFlowVersion: 11, step: 12, name: "Lucía Nueva", sex: "female",
+      preferredSessionMinutes: 45, musclePriorities: ["legs"], bodyBuild: "medium",
+      height: "176", weight: "68.5", targetWeight: "69.5", birthDate: "2000-02-29",
+    }));
+
+    render(<Onboarding />);
+    expect(screen.getByRole("heading", { name: "¿Tu día a día es sedentario?" })).toBeVisible();
+    fireEvent.click(screen.getByRole("radio", { name: "No", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("radio", { name: "5–7 entrenamientos por semana" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("textbox", { name: "Nombre para tu perfil" })).toHaveValue("Lucía Nueva");
+  });
+
+  it("corrige un usuario ocupado desde el único campo de nombre", async () => {
+    const usernameTaken = Object.assign(new Error("Usuario en uso"), { code: "USERNAME_TAKEN" });
+    auth.completeOnboarding.mockRejectedValueOnce(usernameTaken);
+    window.localStorage.setItem("rirfit_onboarding_draft", JSON.stringify({
+      independentFlowVersion: 12,
+      step: 14,
+      name: "Lucía Nueva",
+      username: "temporal",
+      sex: "female",
+      preferredSessionMinutes: 45,
+      musclePriorities: ["legs"],
+      bodyBuild: "medium",
+      height: "176",
+      weight: "68.5",
+      targetWeight: "69.5",
+      birthDate: "2000-02-29",
+      dailyLifestyle: "sedentary",
+      activityLevel: "3-4",
+    }));
+
+    render(<Onboarding />);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    const name = await screen.findByRole("textbox", { name: "Nombre para tu perfil" });
+    expect(name).toHaveFocus();
+    expect(screen.queryByRole("textbox", { name: "Nombre de usuario" })).toBeNull();
+    expect(screen.getByText(/ya está en uso/)).toBeVisible();
+    fireEvent.change(name, { target: { value: "Lucía Otra" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    await waitFor(() => expect(auth.completeOnboarding).toHaveBeenLastCalledWith(expect.objectContaining({
+      name: "Lucía Otra",
+      username: "lucia_otra",
+    })));
   });
 
   it("conserva las selecciones de un borrador que estaba en el paso anterior de experiencia", () => {
@@ -332,13 +455,17 @@ describe("Onboarding account type", () => {
     );
 
     render(<Onboarding />);
-    expect(screen.getByRole("heading", { name: "Tu punto de partida" })).toBeVisible();
+    fireEvent.click(screen.getByRole("radio", { name: "Masculino" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("heading", { name: "¿Cuál es tu objetivo principal?" })).toBeVisible();
     expect(screen.getByRole("radio", { name: "Definición" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.getByRole("radio", { name: "Avanzado" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "5" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("radio", { name: "5 días" })).toBeChecked();
   });
 
-  it("muestra y enfoca una medida incorrecta aunque el grupo estuviera cerrado", () => {
+  it("bloquea un peso inválido guardado en un borrador", () => {
     auth.user = { ...auth.user, name: "Lucía", username: "lucia" };
     window.localStorage.setItem(
       "rirfit_onboarding_draft",
@@ -346,11 +473,16 @@ describe("Onboarding account type", () => {
     );
 
     render(<Onboarding />);
-    const optional = screen.getByRole("button", { name: /añadir datos opcionales/i });
-    expect(optional).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(screen.getByRole("button", { name: "Ver rutina de inicio" }));
-    expect(optional).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("spinbutton", { name: "Peso (kg)" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("radio", { name: "30 minutos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pecho" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Ectomorfo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.keyDown(screen.getByRole("spinbutton", { name: "Centímetros" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByText("Elige un peso entre 20 y 500 kg.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
     expect(auth.completeOnboarding).not.toHaveBeenCalled();
   });
 });
