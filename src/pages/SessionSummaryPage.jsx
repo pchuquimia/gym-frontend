@@ -593,7 +593,7 @@ export default function SessionSummaryPage({
           onBack ? onBack("dashboard") : onNavigate?.("dashboard")
         }
         mobileOnly={false}
-        className="border-b border-[color:var(--border)]"
+        className="session-summary-page__header border-b border-[color:var(--border)]"
       />
       <p className="hidden text-sm text-[color:var(--text-muted)] md:block">
         Revisa tus series y compáralas con tu historial.
@@ -878,7 +878,6 @@ export default function SessionSummaryPage({
                       return (
                         <details
                           key={`${currentRaw.id}-${index}`}
-                          open={exerciseRows.length === 1 || undefined}
                           className="session-summary-exercise"
                         >
                           <summary className="session-summary-exercise-toggle group grid w-full cursor-pointer grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 text-left sm:grid-cols-[92px_minmax(0,1fr)_auto]">

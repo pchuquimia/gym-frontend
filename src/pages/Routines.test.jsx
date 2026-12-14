@@ -15,6 +15,7 @@ import {
   TrainingPlanSchedule,
 } from "./Routines";
 import { api } from "../services/api";
+import RoutineDetails from "../components/training/RoutineDetails";
 
 const schedule = [
   {
@@ -47,6 +48,25 @@ afterEach(() => {
 });
 
 describe("TrainingPlanSchedule", () => {
+  it("abre la ficha con el día del plan sin iniciar una sesión", async () => {
+    const routine = { id: "routine_1", name: "Empuje A", exercises: [{ name: "Press", sets: 3 }] };
+    const onOpenRoutine = vi.fn();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 7, 10, 12));
+    render(
+      <TrainingPlanSchedule
+        plan={{ _id: "plan_1", status: "active", scheduleMode: "fixed", startDate: "2026-08-10", weeklySchedule: schedule }}
+        routines={[routine]}
+        trainings={[]}
+        isManagedClient
+        onOpenRoutine={onOpenRoutine}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Ver ejercicios de Empuje A" }));
+    expect(onOpenRoutine).toHaveBeenCalledWith(routine, schedule[0]);
+    expect(screen.queryByRole("button", { name: "Iniciar", exact: true })).toBeNull();
+  });
+
   it("no ofrece acciones de edición cuando la planificación finalizó", () => {
     render(
       <TrainingPlanSchedule
@@ -203,6 +223,36 @@ describe("TrainingPlanSchedule", () => {
   });
 });
 
+it("presenta la ficha con la portada y los datos de la rutina antes de iniciar", async () => {
+  const onStart = vi.fn();
+  render(
+    <RoutineDetails
+      routine={{ name: "Empuje A", level: "beginner", description: "Controla el descenso en cada repetición." }}
+      exercises={[
+        { name: "Press", muscle: "Pecho", equipment: ["Mancuernas"], sets: 3, reps: "10" },
+        { name: "Remo", primaryMuscleGroup: "Espalda", sets: 2 },
+        { name: "Aperturas", muscle: "pecho", isExtra: true },
+      ]}
+      types={[{ id: "push", label: "Empuje", image: "/images/routine-push.webp" }]}
+      levelLabels={{ beginner: "Principiante" }}
+      onClose={vi.fn()}
+      onStart={onStart}
+    />,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Empuje A" });
+  expect(dialog.querySelector("img")).toHaveAttribute("src", "/images/routine-push.webp");
+  expect(within(dialog).getByText(/Principiante/)).toBeVisible();
+  expect(within(dialog).getByText("Mancuernas")).toBeVisible();
+  expect(onStart).not.toHaveBeenCalled();
+  const chest = within(dialog).getByRole("heading", { name: "Pecho", exact: true }).parentElement;
+  const back = within(dialog).getByRole("heading", { name: "Espalda", exact: true }).parentElement;
+  expect(within(chest).getByText("3 series · 10 rep.")).toBeVisible();
+  expect(within(chest).getByText("Aperturas")).toBeVisible();
+  expect(within(back).getByText("Remo")).toBeVisible();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Iniciar entrenamiento" }));
+  expect(onStart).toHaveBeenCalledOnce();
+});
+
 describe("getPlanTodayState", () => {
   it("identifica un descanso programado en la fecha actual", () => {
     const state = getPlanTodayState({
@@ -334,7 +384,7 @@ describe("RoutineModal drafts", () => {
     const focusChoices = within(
       screen.getByRole("radiogroup", { name: "Enfoque de la rutina" }),
     ).getAllByRole("radio");
-    expect(focusChoices).toHaveLength(7);
+    expect(focusChoices).toHaveLength(8);
     focusChoices.forEach((choice) => {
       expect(choice.querySelector("img")).toHaveAttribute("src");
       expect(choice.querySelector("img")).toHaveAttribute("alt", "");

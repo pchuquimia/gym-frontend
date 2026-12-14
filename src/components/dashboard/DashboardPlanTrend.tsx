@@ -19,6 +19,7 @@ interface Props {
   plan: Plan | null;
   recentTrainings?: Training[];
   variant?: "default" | "sparkline";
+  renderEmptyTrend?: (message: string) => ReactNode;
   renderPlanCard?: (
     summary: {
       points: string;
@@ -66,6 +67,7 @@ export default function DashboardPlanTrend({
   recentTrainings = [],
   renderPlanCard,
   variant = "default",
+  renderEmptyTrend,
 }: Props) {
   const planId = String(plan?._id || "");
   const trainingsQuery = useQuery({
@@ -108,6 +110,12 @@ export default function DashboardPlanTrend({
     "",
     todayKey(),
   );
+  if (!progress?.comparisons && renderEmptyTrend && renderPlanCard) {
+    return renderPlanCard(
+      null,
+      renderEmptyTrend("Registra el mismo ejercicio en dos sesiones del plan para comparar tus marcas."),
+    );
+  }
   if (!progress?.comparisons)
     return fallback(
       "La evolución aparecerá al repetir ejercicios comparables.",

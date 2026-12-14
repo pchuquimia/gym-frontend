@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import ActivePlanWorkoutPlanner from "./ActivePlanWorkoutPlanner";
 
 describe("ActivePlanWorkoutPlanner", () => {
-  it("permite iniciar una rutina independiente sin plan activo", async () => {
+  it("abre el detalle de una rutina independiente sin iniciarla", async () => {
     const onStart = vi.fn();
+    const onPreviewRoutine = vi.fn();
     const onOpenPlans = vi.fn();
     const onCreateQuickPlan = vi.fn();
     render(
@@ -21,6 +22,7 @@ describe("ActivePlanWorkoutPlanner", () => {
         loading={false}
         error=""
         onStart={onStart}
+        onPreviewRoutine={onPreviewRoutine}
         onOpenPlans={onOpenPlans}
         onCreateQuickPlan={onCreateQuickPlan}
       />,
@@ -28,9 +30,8 @@ describe("ActivePlanWorkoutPlanner", () => {
 
     expect(screen.getByText("Entrenamiento libre")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: /Mi rutina/ }));
-    expect(onStart).toHaveBeenCalledWith("first-routine", "", {
-      standalone: true,
-    });
+    expect(onPreviewRoutine).toHaveBeenCalledWith(expect.objectContaining({ id: "first-routine" }));
+    expect(onStart).not.toHaveBeenCalled();
     await userEvent.click(
       screen.getByRole("button", { name: "Organizar mi semana" }),
     );

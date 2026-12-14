@@ -50,29 +50,19 @@
   margin-bottom: 0.875rem;
 }
 
+.free-training__routine-group + .free-training__routine-group {
+  margin-top: 1rem;
+}
+
+.free-training__routine-group h3 {
+  margin: 0 0.125rem 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
 .free-training .training-routine-row__open:disabled {
   cursor: wait;
   opacity: 0.6;
-}
-
-.free-training__routine-action {
-  display: inline-flex;
-  min-height: 2.25rem;
-  min-width: 4.25rem;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.625rem;
-  background: var(--surface-subtle);
-  padding-inline: 0.5rem;
-  color: var(--text);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.free-training .training-routine-row__open:hover:not(:disabled) .free-training__routine-action {
-  background: var(--accent);
-  color: var(--accent-contrast);
 }
 
 .free-training__plan-actions {

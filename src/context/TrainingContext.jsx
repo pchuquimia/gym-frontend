@@ -550,6 +550,7 @@ export function TrainingProvider({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["photo-library"] }),
         queryClient.invalidateQueries({ queryKey: ["photo-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-bootstrap", "core", ownerId || "self"] }),
       ]);
       return normalized;
     }

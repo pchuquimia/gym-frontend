@@ -55,7 +55,7 @@ test("el cuestionario del coach muestra opciones con iconos y conserva el borrad
   await expect(page.getByText("Mancuernas", { exact: true })).toBeVisible();
 });
 
-for (const nextStep of ["probar", "guardar", "entrenar", "planificar"]) {
+for (const nextStep of ["probar", "volver", "entrenar", "planificar"]) {
   test(`una cuenta nueva completa su perfil y puede ${nextStep} con su primera rutina`, async ({
     page,
     isMobile,
@@ -91,6 +91,13 @@ for (const nextStep of ["probar", "guardar", "entrenar", "planificar"]) {
         name: "Jalón al pecho",
         muscle: "Espalda",
         equipment: ["Polea"],
+        branches: ["general"],
+      },
+      {
+        _id: "row",
+        name: "Remo con mancuerna",
+        muscle: "Espalda",
+        equipment: ["Mancuernas"],
         branches: ["general"],
       },
     ];
@@ -222,7 +229,7 @@ for (const nextStep of ["probar", "guardar", "entrenar", "planificar"]) {
     await expect(firstContinue).toHaveCSS("border-top-width", "1px");
     expect(await firstContinue.evaluate((button) => window.innerHeight - button.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(24);
     await expect(page.getByRole("button", { name: "Omitir" })).toHaveCount(0);
-    const sex = nextStep === "guardar" ? "male" : "female";
+    const sex = nextStep === "volver" ? "male" : "female";
     const sexLabel = sex === "male" ? "Masculino" : "Femenino";
     await page.getByText(sexLabel, { exact: true }).click();
     await expect(page.getByRole("radio", { name: sexLabel })).toBeChecked();
@@ -291,7 +298,7 @@ for (const nextStep of ["probar", "guardar", "entrenar", "planificar"]) {
     await expect(muscles.getByRole("button", { name: "Abdomen" })).toHaveAttribute("aria-pressed", "true");
     await expect(muscles.getByText("2 de 4 seleccionadas")).toBeVisible();
     await expect(muscles.locator('[data-muscle-zone="chest"]')).toHaveAttribute("data-selected", "false");
-    if (nextStep === "probar" || nextStep === "guardar") {
+    if (nextStep === "probar" || nextStep === "volver") {
       await page.evaluate(() => document.documentElement.classList.remove("dark"));
       await page.screenshot({ path: info.outputPath(`zonas-${sex}.png`), animations: "disabled" });
     }
@@ -306,7 +313,7 @@ for (const nextStep of ["probar", "guardar", "entrenar", "planificar"]) {
     }
     await build.getByText("Mesomorfo", { exact: true }).click();
     await expect(build.getByRole("radio", { name: "Mesomorfo" })).toBeChecked();
-    if (nextStep === "probar" || nextStep === "guardar") {
+    if (nextStep === "probar" || nextStep === "volver") {
       await page.evaluate(() => document.documentElement.classList.remove("dark"));
       await page.screenshot({ path: info.outputPath(`complexion-${sex}.png`), animations: "disabled" });
     }
@@ -478,49 +485,45 @@ for (const nextStep of ["probar", "guardar", "entrenar", "planificar"]) {
       healthNotes: "",
     });
 
-    if (nextStep === "probar" || nextStep === "guardar") {
+    if (nextStep === "probar" || nextStep === "volver") {
       {
         const tryRoutine = page.getByRole("button", {
-          name: "Probar rutina de inicio",
+          name: /Ver rutinas sugeridas/,
         });
         await expect(tryRoutine).toBeInViewport();
         await expect
           .poll(() =>
-            page
-              .locator(".mobile-daily-plan__starter-hero-image")
+            tryRoutine
+              .locator("img")
               .evaluate((image) => image.naturalWidth),
           )
           .toBeGreaterThan(0);
         await tryRoutine.click();
       }
 
-      const editor = page.getByRole("dialog", { name: "Rutina de inicio" });
-      const name = editor.getByRole("textbox", { name: "Nombre de la rutina" });
-      await expect(name).toHaveValue("Cuerpo completo");
-      for (const item of catalog) {
+      const training = page.locator('[data-active-page="registrar"]');
+      await expect(training.getByRole("heading", { name: "Elige tu entrenamiento" })).toBeVisible();
+      await expect(training.getByRole("button", { name: "Ver rutina Tracción" })).toBeVisible();
+      await training.getByRole("button", { name: "Ver rutina Cuerpo completo" }).click();
+      const editor = page.getByRole("dialog", { name: "Cuerpo completo" });
+      for (const item of catalog.slice(0, 3)) {
         await expect(
           editor.getByText(item.name, { exact: true }),
         ).toBeVisible();
       }
       expect(routines).toHaveLength(0);
-      await name.fill("Mi primera sesión");
-      if (nextStep === "guardar") {
-        await editor
-          .getByRole("button", { name: "Guardar para después" })
-          .click();
+      await expect(editor.getByRole("button", { name: "Guardar para después" })).toHaveCount(0);
+      if (nextStep === "volver") {
+        await editor.getByRole("button", { name: "Volver a rutinas" }).click();
         await expect(editor).toHaveCount(0);
         await expect(
-          page.locator('[data-active-page="rutinas"]'),
+          training.getByRole("button", { name: "Ver rutina Cuerpo completo" }),
         ).toBeVisible();
-        await expect(
-          page.getByText("Mi primera sesión", { exact: true }).first(),
-        ).toBeVisible();
-        expect(routines).toHaveLength(1);
+        expect(routines).toHaveLength(0);
         return;
       }
-      await editor.getByRole("button", { name: "Guardar y entrenar" }).click();
+      await editor.getByRole("button", { name: "Iniciar entrenamiento" }).click();
 
-      const training = page.locator('[data-active-page="registrar"]');
       await expect(training).toBeVisible();
       const reps = training
         .getByLabel("Repeticiones, Prensa de piernas, serie 1")
@@ -545,19 +548,19 @@ for (const nextStep of ["probar", "guardar", "entrenar", "planificar"]) {
           .filter({ visible: true }),
       ).toBeVisible();
       expect(routines).toHaveLength(1);
-      expect(routines[0]).toMatchObject({ name: "Mi primera sesión" });
+      expect(routines[0]).toMatchObject({ name: "Cuerpo completo" });
       expect(
         routines[0].exercises.map(({ exerciseId, sets }) => [exerciseId, sets]),
       ).toEqual([
-        ["leg-press", 2],
-        ["press", 2],
-        ["pulldown", 2],
+        ["leg-press", 3],
+        ["press", 3],
+        ["pulldown", 3],
       ]);
       return;
     }
 
     await page
-      .getByRole("button", { name: "Crear desde cero", exact: true })
+      .getByRole("button", { name: "Crear mi rutina", exact: true })
       .click();
     await page.getByRole("radio", { name: /Empuje/ }).click();
     releaseCatalog();

@@ -1,0 +1,213 @@
+.routine-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: var(--overlay);
+}
+
+.routine-preview {
+  --preview-bg: #201f22;
+  --preview-gutter: clamp(16px, 5vw, 28px);
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 34rem);
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--preview-bg);
+  color: #fff;
+  font-family: var(--mobile-ui-font);
+}
+
+.routine-preview__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.routine-preview__summary {
+  position: relative;
+  isolation: isolate;
+  padding-top: clamp(10rem, 34dvh, 19rem);
+}
+
+.routine-preview__cover {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: clamp(15rem, 49dvh, 27rem);
+  overflow: hidden;
+}
+
+.routine-preview__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.routine-preview__cover::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #15141769, transparent 28%, #201f2260 55%, var(--preview-bg) 96%);
+  content: "";
+}
+
+.routine-preview__bar {
+  position: absolute;
+  inset: max(12px, env(safe-area-inset-top)) 16px auto;
+  display: flex;
+  justify-content: space-between;
+}
+
+.routine-preview__bar button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid #ffffff30;
+  border-radius: 50%;
+  background: #201f2266;
+  backdrop-filter: blur(8px);
+}
+
+.routine-preview__content,
+.routine-preview__exercises {
+  padding-inline: var(--preview-gutter);
+}
+
+.routine-preview__type {
+  margin-top: 6px;
+  color: #e2dde0;
+  font-size: .8125rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.routine-preview h1 {
+  overflow-wrap: anywhere;
+  font-size: clamp(1.8rem, 7vw, 2.45rem);
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -.045em;
+}
+
+.routine-preview__facts {
+  display: grid;
+  gap: 9px;
+  margin-block: 15px 0;
+  font-size: .875rem;
+  font-weight: 500;
+}
+
+.routine-preview__facts li {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.routine-preview__facts svg {
+  flex: 0 0 auto;
+  align-self: start;
+}
+
+.routine-preview__description {
+  margin-top: 14px;
+  color: #d4cfd2;
+  font-size: .875rem;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.routine-preview__exercises {
+  position: relative;
+  margin-top: 20px;
+  padding-bottom: 20px;
+}
+
+.routine-preview__exercises-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+
+.routine-preview__exercises-heading h2 {
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
+
+.routine-preview__exercises-heading span,
+.routine-preview__exercise-group li p {
+  color: #d4cfd2;
+  font-size: .8125rem;
+}
+
+.routine-preview__exercise-group {
+  margin-top: 14px;
+}
+
+.routine-preview__exercise-group h3 {
+  margin: 0 2px 6px;
+  font-size: .875rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.routine-preview__exercise-group ul {
+  display: grid;
+  gap: 4px;
+  border-radius: 14px;
+  background: #ffffff08;
+}
+
+.routine-preview__exercise-group li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.routine-preview__exercise-image {
+  width: clamp(52px, 15vw, 64px);
+  aspect-ratio: 1;
+  border-radius: 10px;
+}
+
+.routine-preview__exercise-image img { object-fit: contain; }
+
+.routine-preview__exercise-group strong {
+  display: block;
+  font-size: .9375rem;
+  font-weight: 600;
+}
+
+.routine-preview__exercise-group li p { margin-top: 4px; }
+
+.routine-preview__footer {
+  padding: 9px var(--preview-gutter) max(14px, env(safe-area-inset-bottom));
+  background: var(--preview-bg);
+}
+
+.routine-preview__footer button {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 999px;
+  background: #fff;
+  color: #201f22;
+  font-weight: 650;
+}
+
+.routine-preview__footer button:disabled { opacity: .5; }
+.routine-preview button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+
+@media (min-width: 640px) {
+  .routine-preview { height: min(92dvh, 58rem); border-radius: 26px; }
+}

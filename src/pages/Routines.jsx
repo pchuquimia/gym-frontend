@@ -87,6 +87,8 @@ import CoachPlanModal from "../components/coach/CoachPlanModal";
 import QuickPlanSetup from "../components/training/QuickPlanSetup";
 import DraftExitDialog from "../components/training/DraftExitDialog";
 import RoutineThumbnail from "../components/training/RoutineThumbnail";
+import RoutineDetails from "../components/training/RoutineDetails";
+import { ROUTINE_TYPES, ROUTINE_LEVEL_LABELS } from "../constants/routineTypes";
 import {
   TrainingWorkspaceHeader,
   TrainingWorkspaceSection,
@@ -125,11 +127,6 @@ import {
 
 const BRANCH_OPTIONS = ["sopocachi", "miraflores"];
 const DEFAULT_BRANCH = "sopocachi";
-const ROUTINE_LEVEL_LABELS = {
-  beginner: "Principiante",
-  intermediate: "Intermedio",
-  advanced: "Avanzado",
-};
 const ROUTINE_EXERCISE_FILTERS = [
   { key: "equipment", value: "Sin equipamiento", label: "Sin equipo" },
   { key: "equipment", value: "Mancuernas", label: "Mancuernas" },
@@ -153,22 +150,6 @@ const exerciseMatchesRoutineFilter = (exercise, filter) => {
     );
   }
   return equipment.some((item) => optionMatches(item, filter.value));
-};
-const ROUTINE_DETAIL_HERO_IMAGES = Object.freeze({
-  "lower a": "/images/routine-lower-a.webp",
-  upper: "/images/routine-upper.webp",
-  "lower b": "/images/workout-hero-model.webp",
-  push: "/images/routine-push.webp",
-  pull: "/images/routine-pull.webp",
-});
-const getRoutineDetailHeroImage = (routine) => {
-  const routineName = String(routine?.name || routine?.raw?.name || "")
-    .trim()
-    .toLocaleLowerCase("es")
-    .replace(/\s+/g, " ");
-  return (
-    ROUTINE_DETAIL_HERO_IMAGES[routineName] || "/images/workout-hero-model.webp"
-  );
 };
 const ROUTINE_EXERCISE_SEARCH_FIELDS =
   "name,localizedNames,nameSpanish,nameEnglish,slug,aliases,category,categories,bodyRegion,navigationRegion,primaryMuscleGroup,muscle,primaryMuscle,movementPattern,movementPatterns,equipment,loadType,weightConfig,exerciseType,laterality,difficulty,goals,tags,branches,type,ownerId,image,imagePublicId,media.image,media.thumbnail,thumb,supportsUnilateral,movementMode,isActive";
@@ -596,64 +577,6 @@ const SETUP_MUSCLE_ORDER = [
   "Erectores espinales",
   "Core",
   "Core global",
-];
-const ROUTINE_TYPES = [
-  {
-    id: "push",
-    label: "Empuje",
-    image: "/images/routine-push.webp",
-    description: "Pecho, hombros y tríceps",
-    muscles: ["Pecho", "Hombros", "Triceps"],
-    suggestedName: "Pecho · Hombro · Triceps",
-  },
-  {
-    id: "pull",
-    label: "Tracción",
-    image: "/images/routine-pull.webp",
-    description: "Espalda y bíceps",
-    muscles: ["Espalda", "Biceps"],
-    suggestedName: "Espalda · Biceps",
-  },
-  {
-    id: "legs",
-    label: "Piernas",
-    image: "/images/routine-lower-a.webp",
-    description: "Cuádriceps, femorales y glúteos",
-    muscles: ["Cuadriceps", "Femoral", "Gluteos"],
-    suggestedName: "Pierna completa",
-  },
-  {
-    id: "upper",
-    label: "Tren superior",
-    image: "/images/routine-upper.webp",
-    description: "Torso completo",
-    muscles: ["Pecho", "Espalda", "Hombros", "Biceps", "Triceps"],
-    suggestedName: "Tren superior",
-  },
-  {
-    id: "lower",
-    label: "Piernas con pantorrillas",
-    image: "/images/workout-hero-model.webp",
-    description: "Cuádriceps, femorales, glúteos y pantorrillas",
-    muscles: ["Cuadriceps", "Femoral", "Gluteos", "Pantorrillas"],
-    suggestedName: "Tren inferior",
-  },
-  {
-    id: "full_body",
-    label: "Cuerpo completo",
-    image: "/images/dashboard-workout-completed-color.jpg",
-    description: "Un poco de cada grupo muscular",
-    muscles: ["Pecho", "Espalda", "Cuadriceps", "Femoral", "Hombros"],
-    suggestedName: "Full body",
-  },
-  {
-    id: "custom",
-    label: "Elegir músculos",
-    image: "/images/routine-upper.webp",
-    description: "Selecciona uno o varios grupos",
-    muscles: [],
-    suggestedName: "Rutina personalizada",
-  },
 ];
 const ROUTINE_LIBRARY_DRAFT_KEY = "routine_edit_library_draft";
 const TRAINING_ROUTINES_RETURN_KEY = "training_routines_return";
@@ -4145,6 +4068,7 @@ function RoutinePreviewImage({ item }) {
 function CoachRoutineLibraryList({
   routines,
   onOpen,
+  onEdit,
   onDuplicate,
   onArchive,
   duplicatingRoutineId,
@@ -4174,7 +4098,7 @@ function CoachRoutineLibraryList({
                 type="button"
                 onClick={() => onOpen(routine)}
                 className="flex h-full min-h-[7.5rem] w-full items-center gap-3 rounded-2xl p-3 pr-12 text-left transition active:scale-[0.995]"
-                aria-label={`Editar ${routine.name}`}
+                aria-label={`Ver rutina ${routine.name}`}
               >
                 <span className="h-[5.25rem] w-[5.25rem] shrink-0 overflow-hidden rounded-xl bg-[color:var(--surface-subtle)]">
                   {preview ? (
@@ -4236,7 +4160,7 @@ function CoachRoutineLibraryList({
                       event.currentTarget
                         .closest("details")
                         ?.removeAttribute("open");
-                      onOpen(routine);
+                      onEdit(routine);
                     }}
                     className="flex h-11 w-full items-center gap-2 px-3 text-left text-sm font-medium"
                   >
@@ -4329,7 +4253,6 @@ export function TrainingPlanSchedule({
   onDuplicateRoutine,
   onDeleteRoutine,
   duplicatingRoutineId,
-  onStartRoutine,
   onAdvanceCycle,
   advancingCycle,
 }) {
@@ -4523,7 +4446,7 @@ export function TrainingPlanSchedule({
                 ) {
                   return;
                 }
-                onOpenRoutine(routine);
+                onOpenRoutine(routine, canStart ? day : null);
               }}
               className={`plan-schedule__day relative flex min-h-[72px] min-w-0 items-center gap-2 px-2 py-3 sm:gap-3 sm:px-3 ${
                 isCurrent
@@ -4545,7 +4468,7 @@ export function TrainingPlanSchedule({
                     {!isRest && routine ? (
                       <button
                         type="button"
-                        onClick={() => onOpenRoutine(routine)}
+                        onClick={() => onOpenRoutine(routine, canStart ? day : null)}
                         className="block max-w-full break-words text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181918]/35 dark:focus-visible:ring-[#e2ff00]/40"
                         aria-label={`Ver ejercicios de ${routine.name}`}
                       >
@@ -4590,15 +4513,6 @@ export function TrainingPlanSchedule({
                     className="theme-accent-soft inline-flex h-10 items-center gap-1.5 border px-2.5 text-xs font-black"
                   >
                     <Plus className="h-4 w-4" /> Asignar
-                  </button>
-                ) : null}
-                {canStart ? (
-                  <button
-                    type="button"
-                    onClick={() => onStartRoutine(day)}
-                    className="theme-accent-solid inline-flex h-10 items-center gap-1.5 border-0 px-3 text-xs font-black"
-                  >
-                    <Play className="h-4 w-4" /> Iniciar
                   </button>
                 ) : null}
                 {!isRest &&
@@ -4918,179 +4832,6 @@ function PlanTemplateDetailsModal({
           {isReady
             ? "Se reutilizará al asignarla; la plantilla original no cambiará."
             : `Completa ${trainingDays - configuredDays} ${trainingDays - configuredDays === 1 ? "rutina" : "rutinas"} antes de asignarla.`}
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function RoutineDetailsModal({
-  routine,
-  onClose,
-  onEdit,
-  onDuplicate,
-  canEdit,
-}) {
-  const exercises = routine.exercises || [];
-  const totalSets = exercises.reduce(
-    (total, exercise) => total + (Number(exercise.sets) || 0),
-    0,
-  );
-  const estimatedMinutes =
-    Number(routine.estimatedMinutes) ||
-    (totalSets > 0 ? Math.max(20, Math.round((totalSets * 2.5) / 5) * 5) : 20);
-  return (
-    <Modal
-      mobilePage
-      title={routine.name}
-      onClose={onClose}
-      hideHeader
-      dialogClassName="routine-detail-dialog"
-      contentClassName="routine-detail-page !p-0 sm:!p-0"
-      footerClassName="routine-detail-footer"
-      footer={
-        canEdit ? (
-          <Button onClick={() => onEdit(routine)}>
-            <Pencil className="h-4 w-4" /> Editar rutina
-          </Button>
-        ) : onDuplicate ? (
-          <Button onClick={() => onDuplicate(routine)}>
-            <Copy className="h-4 w-4" /> Duplicar para editar
-          </Button>
-        ) : null
-      }
-    >
-      <section className="routine-detail-hero relative h-[19rem] overflow-hidden bg-[#17130f] text-white sm:h-[22rem]">
-        <img
-          src={getRoutineDetailHeroImage(routine)}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover object-center"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/35" />
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Volver a rutinas"
-          className="absolute left-4 top-4 z-10 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-black/45 text-white backdrop-blur-md transition hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
-        >
-          <ArrowLeft className="h-6 w-6" strokeWidth={2.1} />
-        </button>
-        <div className="absolute inset-x-0 bottom-0 z-10 px-5 pb-10 pt-16 sm:px-6 sm:pb-10">
-          <p className="text-xs font-medium text-white/75">Rutina</p>
-          <h1 className="mt-1 line-clamp-2 text-[1.75rem] font-semibold leading-tight tracking-[-0.035em] text-white sm:text-[2rem]">
-            {routine.name}
-          </h1>
-          <p className="mt-2 line-clamp-1 text-sm font-normal text-white/80">
-            {routine.description ||
-              (routine.level
-                ? ROUTINE_LEVEL_LABELS[routine.level] || routine.level
-                : "Rutina personalizada")}
-          </p>
-        </div>
-      </section>
-      <div className="routine-detail-body relative z-10 -mt-6 rounded-t-[1.75rem] bg-[color:var(--bg)] px-4 pb-5 pt-6 sm:px-5">
-        <div className="routine-detail-stats mb-4 grid grid-cols-3 border-y border-[color:var(--border)] py-3 text-center">
-          <div>
-            <p className="text-lg font-semibold tabular-nums">{exercises.length}</p>
-            <p className="text-xs font-medium text-[color:var(--text-muted)]">
-              Ejercicios
-            </p>
-          </div>
-          <div className="border-x border-[color:var(--border)]">
-            <p className="text-lg font-semibold tabular-nums">{totalSets}</p>
-            <p className="text-xs font-medium text-[color:var(--text-muted)]">
-              Series
-            </p>
-          </div>
-          <div>
-            <p className="text-lg font-semibold tabular-nums">{estimatedMinutes}</p>
-            <p className="text-xs font-medium text-[color:var(--text-muted)]">
-              Minutos
-            </p>
-          </div>
-        </div>
-        <div className="routine-detail-heading mb-2 flex items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold">Ejercicios</h2>
-          <div className="flex items-center gap-1.5">
-            {routine.level ? (
-              <span className="border border-[color:var(--border)] px-2 py-1 text-xs font-medium text-[color:var(--text-muted)]">
-                {ROUTINE_LEVEL_LABELS[routine.level] || routine.level}
-              </span>
-            ) : null}
-            <span className="theme-accent-soft border px-2 py-1 text-xs font-medium">
-              {routine.exerciseOrderMode === "muscle_blocks"
-                ? "Por bloques"
-                : "Orden libre"}
-            </span>
-          </div>
-        </div>
-        <div className="routine-detail-list divide-y divide-[color:var(--border)] border-y border-[color:var(--border)]">
-          {exercises.map((exercise, index) => {
-            const imageUrl = getExerciseImageUrl(exercise, {
-              width: 240,
-              height: 240,
-            });
-            const alternatives = exercise.alternatives || [];
-            const alternativeLabel = `${alternatives.length} ${
-              alternatives.length === 1 ? "alternativa" : "alternativas"
-            }`;
-            return (
-              <div
-                key={`${exercise.exerciseId || exercise.name}-${index}`}
-                className="routine-detail-row flex min-h-[108px] items-center gap-3 py-3 sm:gap-4"
-              >
-                <span className="w-5 shrink-0 text-center text-xs font-black text-[color:var(--text-muted)]">
-                  {index + 1}
-                </span>
-                <div className="routine-detail-image h-20 w-20 shrink-0 overflow-hidden rounded-[18px] bg-[color:var(--surface-subtle)]">
-                  <RoutinePreviewImage
-                    item={{ name: exercise.name || "Ejercicio", url: imageUrl }}
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="line-clamp-2 text-base font-semibold leading-snug tracking-[-0.015em]">
-                    {exercise.name || "Ejercicio"}
-                  </p>
-                  {exercise.muscle ? (
-                    <p className="mt-1 truncate text-[0.8125rem] font-normal leading-5 text-[color:var(--text-muted)]">
-                      {exercise.muscle}
-                    </p>
-                  ) : null}
-                  {exercise.isExtra || alternatives.length > 0 ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      {exercise.isExtra ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--text)] px-2 py-1 text-[10px] font-semibold leading-none text-[color:var(--bg)]">
-                          <Plus className="h-3 w-3" strokeWidth={2.5} />
-                          Opcional
-                        </span>
-                      ) : null}
-                      {alternatives.length > 0 ? (
-                        <span
-                          className="inline-flex items-center gap-1 rounded-full border border-[color:var(--border-strong,var(--border))] px-2 py-1 text-[10px] font-semibold leading-none text-[color:var(--text)]"
-                          title={`Alternativas: ${alternatives
-                            .map((alternative) => alternative.name)
-                            .filter(Boolean)
-                            .join(", ")}`}
-                        >
-                          <RotateCcw className="h-3 w-3" strokeWidth={2.2} />
-                          {alternativeLabel}
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-                <span className="routine-detail-sets shrink-0 border border-[color:var(--border)] px-2 py-1 text-xs font-medium">
-                  {exercise.sets || 0}{" "}
-                  {Number(exercise.sets) === 1 ? "serie" : "series"}
-                </span>
-              </div>
-            );
-          })}
-          {!exercises.length ? (
-            <p className="py-10 text-center text-sm font-semibold text-[color:var(--text-muted)]">
-              Esta rutina todavia no tiene ejercicios.
-            </p>
-          ) : null}
         </div>
       </div>
     </Modal>
@@ -6369,6 +6110,7 @@ function Routines({
           routineId: String(day.routineId),
           planId: String(sourcePlan?._id || sourcePlan?.id || ""),
           slotId: day.slotId,
+          startSession: true,
           createdAt: Date.now(),
         }),
       );
@@ -7206,11 +6948,10 @@ function Routines({
               trainings={trainings}
               isManagedClient={!canManageActivePlan}
               onChooseRoutine={setPlanDayChoice}
-              onOpenRoutine={setViewingRoutine}
+              onOpenRoutine={(routine, day) => setViewingRoutine({ routine, day })}
               onDuplicateRoutine={handleDuplicateRoutine}
               onDeleteRoutine={requestDeleteRoutine}
               duplicatingRoutineId={duplicatingRoutineId}
-              onStartRoutine={startPlanRoutine}
               onAdvanceCycle={advanceCycle}
               advancingCycle={advancingCycle}
             />
@@ -7425,7 +7166,8 @@ function Routines({
               </div>
               <CoachRoutineLibraryList
                 routines={visibleRoutineCards}
-                onOpen={openEdit}
+                onOpen={(routine) => setViewingRoutine({ routine })}
+                onEdit={openEdit}
                 onDuplicate={handleDuplicateRoutine}
                 onArchive={requestDeleteRoutine}
                 duplicatingRoutineId={duplicatingRoutineId}
@@ -7437,7 +7179,7 @@ function Routines({
             <RoutineLibraryGroups
               groups={routineGroups}
               canEdit={!isManagedClient}
-              onOpen={setViewingRoutine}
+              onOpen={(routine) => setViewingRoutine({ routine, standalone: !isManagedClient })}
               onEdit={openEdit}
               onDuplicate={handleDuplicateRoutine}
               onDelete={requestDeleteRoutine}
@@ -7488,7 +7230,7 @@ function Routines({
           template={viewingPlanTemplate}
           routines={routines}
           onClose={() => setViewingPlanTemplate(null)}
-          onOpenRoutine={setViewingRoutine}
+          onOpenRoutine={(routine) => setViewingRoutine({ routine })}
           onEdit={(template) => {
             setViewingPlanTemplate(null);
             setEditingPlan(template);
@@ -7510,12 +7252,30 @@ function Routines({
         />
       ) : null}
       {viewingRoutine ? (
-        <RoutineDetailsModal
-          routine={viewingRoutine}
+        <RoutineDetails
+          routine={viewingRoutine.routine}
+          exercises={(viewingRoutine.routine.exercises || []).map((exercise) => {
+            const meta = exerciseMetaMap.get(exercise.exerciseId) ||
+              exerciseMetaMap.get(slugify(exercise.name));
+            return {
+              ...meta,
+              ...exercise,
+              muscle: exercise.muscle || exercise.muscleGroup || meta?.muscle,
+              equipment: toArray(exercise.equipment).length ? exercise.equipment : meta?.equipment,
+              image: exercise.image || meta?.image,
+            };
+          })}
+          levelLabels={ROUTINE_LEVEL_LABELS}
+          types={ROUTINE_TYPES}
           onClose={() => setViewingRoutine(null)}
-          canEdit={!isManagedClient}
-          onEdit={openEdit}
-          onDuplicate={null}
+          onEdit={!isManagedClient ? () => openEdit(viewingRoutine.routine) : undefined}
+          onStart={!isCoach && !dataOwnerId ? (
+            viewingRoutine.day
+              ? () => startPlanRoutine(viewingRoutine.day)
+              : viewingRoutine.standalone
+                ? () => startSavedRoutine(viewingRoutine.routine)
+                : undefined
+          ) : undefined}
         />
       ) : null}
 

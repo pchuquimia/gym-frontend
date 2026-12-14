@@ -3,6 +3,7 @@ import {
   BedDouble,
   CalendarDays,
   Check,
+  ChevronRight,
   Dumbbell,
   Play,
   RotateCcw,
@@ -24,6 +25,7 @@ import {
 import { getTrainingLoadMetrics } from "../../utils/trainingLoad";
 import { getQuickPlanDraftLabel } from "../../utils/quickPlanDraft";
 import { QUICK_PLAN_RETURN_KEY } from "../../utils/quickPlan";
+import { getRoutineType } from "../../constants/routineTypes";
 import {
   getFixedSlotDate,
   getTrainingPlanDayDate as getPlanDayDate,
@@ -183,6 +185,8 @@ function FreeTrainingHero() {
 export default function ActivePlanWorkoutPlanner({
   plan,
   allowStandalone = false,
+  suggestedRoutines = [],
+  onPreviewRoutine,
   completedPlan,
   continuationPlan,
   scheduledPlan,
@@ -201,7 +205,7 @@ export default function ActivePlanWorkoutPlanner({
   onAdvance,
   advancing,
   preparingRoutineId,
-  getRoutinePreview,
+  getRoutineExercises,
   weightKg,
   restTimingEnabled = true,
   restDurationSeconds = 120,
@@ -248,7 +252,9 @@ export default function ActivePlanWorkoutPlanner({
             !routine.isArchived && getRoutineExerciseCount(routine) > 0,
         )
       : [];
-    if (scheduledPlan && !standaloneRoutines.length) {
+    const hasFreeRoutines = standaloneRoutines.length > 0 ||
+      (allowStandalone && suggestedRoutines.length > 0);
+    if (scheduledPlan && !hasFreeRoutines) {
       return (
         <section className="training-schedule-state overflow-hidden rounded-3xl bg-[color:var(--card)]">
           <div className="bg-[#171817] px-6 py-7 text-white dark:bg-[#d8ff00] dark:text-black">
@@ -279,7 +285,7 @@ export default function ActivePlanWorkoutPlanner({
       );
     }
 
-    if (completedPlan && !standaloneRoutines.length) {
+    if (completedPlan && !hasFreeRoutines) {
       const hasContinuation = Boolean(continuationPlan);
       return (
         <section className="training-schedule-state overflow-hidden rounded-[1.75rem] border border-[color:var(--border)] bg-[color:var(--card)]">
@@ -351,7 +357,20 @@ export default function ActivePlanWorkoutPlanner({
       );
     }
 
-    if (standaloneRoutines.length) {
+    if (allowStandalone) {
+      const savedTypes = new Set(standaloneRoutines.map((routine) => routine.raw?.templateGroup || routine.templateGroup));
+      const groupedRoutines = new Map();
+      const candidates = [
+        ...suggestedRoutines.filter((routine) => !savedTypes.has(routine.templateGroup)),
+        ...standaloneRoutines.map((routine) => routine.raw || routine),
+      ];
+      for (const routine of candidates) {
+        const exercises = getRoutineExercises?.(routine) || routine.exercises || [];
+        const type = getRoutineType(routine, exercises.map((exercise) => exercise.primaryMuscleGroup || exercise.muscle || exercise.muscleGroup));
+        const group = type?.label || "Otros entrenamientos";
+        if (!groupedRoutines.has(group)) groupedRoutines.set(group, []);
+        groupedRoutines.get(group).push({ routine, type });
+      }
       return (
         <section
           className="training-schedule-state free-training"
@@ -362,35 +381,29 @@ export default function ActivePlanWorkoutPlanner({
 
           <div className="free-training__content">
             <header className="training-workspace__section-heading free-training__list-heading">
-              <h2 id="free-training-title">Tus rutinas</h2>
+              <h2 id="free-training-title">Elige tu entrenamiento</h2>
             </header>
-            <div className="training-routine-list">
-              {standaloneRoutines.map((routine) => {
-                const routineId = routine.id || routine._id;
-                const details = routine.raw || routine;
-                const exerciseCount = details.exercises?.length ?? getRoutineExerciseCount(routine);
-                const preparing = String(preparingRoutineId) === String(routineId);
-                return (
-                  <RoutineListRow
-                    key={routineId}
-                    routine={details}
-                    image={getRoutinePreview?.(details)}
-                    exerciseCount={exerciseCount}
-                    estimatedMinutes={estimateRoutineListMinutes(details)}
-                    label={`${preparing ? "Preparando" : "Empezar"} ${routine.name}`}
-                    onSelect={() => onStart?.(routineId, "", { standalone: true })}
-                    disabled={Boolean(preparingRoutineId)}
-                    action={
-                      <span className="free-training__routine-action" aria-hidden="true">
-                        {preparing ? (
-                          <RotateCcw className="h-4 w-4 motion-safe:animate-spin" />
-                        ) : "Empezar"}
-                      </span>
-                    }
-                  />
-                );
-              })}
-            </div>
+            {!groupedRoutines.size && <p className="text-sm text-[color:var(--text-muted)]">Todavía no hay entrenamientos disponibles para esta sede.</p>}
+            {[...groupedRoutines].map(([group, entries]) => (
+              <div className="free-training__routine-group" key={group}>
+                <h3>{group}</h3>
+                <div className="training-routine-list">
+                  {entries.map(({ routine, type }) => (
+                    <RoutineListRow
+                      key={routine.id || routine._id}
+                      routine={routine}
+                      image={type?.image}
+                      exerciseCount={getRoutineExerciseCount(routine)}
+                      estimatedMinutes={estimateRoutineListMinutes(routine)}
+                      label={`Ver rutina ${routine.name}`}
+                      onSelect={() => onPreviewRoutine?.(routine)}
+                      disabled={Boolean(preparingRoutineId)}
+                      action={<ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
             <div className="free-training__plan-actions" role="group" aria-label="Planificación">
               <Button type="button" onClick={() => onCreateQuickPlan()} data-quick-plan-trigger>
                 Organizar mi semana

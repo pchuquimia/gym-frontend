@@ -140,6 +140,8 @@ import {
 } from "../utils/trainingPlanNavigation";
 import { QUICK_PLAN_INTENT_KEY } from "../utils/quickPlan";
 import { getQuickPlanDraftKey, listQuickPlanDrafts } from "../utils/quickPlanDraft";
+import { buildSuggestedRoutines } from "../utils/suggestedRoutines";
+import RoutineDetails from "../components/training/RoutineDetails";
 import { getCurrentPlanWeek } from "../utils/trainingPlanDates";
 import { estimateTrainingCalories } from "../utils/calorieEstimate";
 import {
@@ -1364,6 +1366,7 @@ export default function RegisterTraining({
     loading: routinesLoading,
     error: routinesError,
     reloadRoutines,
+    addRoutine,
   } = useRoutines();
   const {
     exercises: libraryExercises,
@@ -1405,6 +1408,9 @@ export default function RegisterTraining({
   const [nowMs, setNowMs] = useState(Date.now);
   const [selectedRoutineId, setSelectedRoutineId] = useState(null);
   const [selectedRoutine, setSelectedRoutine] = useState(null);
+  const [routineToPreview, setRoutineToPreview] = useState(null);
+  const [creatingSuggestedRoutine, setCreatingSuggestedRoutine] = useState(false);
+  const creatingSuggestedRoutineRef = useRef(false);
   const [showAllRoutineOptions, setShowAllRoutineOptions] = useState(false);
   const [exercises, setExercises] = useState([]);
   const exercisesRef = useRef(exercises);
@@ -1813,6 +1819,23 @@ export default function RegisterTraining({
 
   const currentBranch =
     effectiveBranch || (locationDisabled ? "" : selectedRoutine?.location);
+  const getPreviewExercises = (routine) => (routine.exercises || []).map((exercise) => {
+    const meta = findExerciseMeta(libraryExercises, exercise);
+    return {
+      ...meta,
+      ...exercise,
+      muscle: exercise.muscle || exercise.muscleGroup || meta?.muscle,
+      image: exercise.image || meta?.image,
+    };
+  });
+  const allowStandaloneRoutines = authUser?.role === "Cliente" &&
+    authUser?.trainingMode !== "coach_managed";
+  const suggestedRoutines = useMemo(
+    () => allowStandaloneRoutines && !activeTrainingPlan
+      ? buildSuggestedRoutines(libraryExercises, profile, currentBranch)
+      : [],
+    [allowStandaloneRoutines, activeTrainingPlan, libraryExercises, profile, currentBranch],
+  );
   const selectedProgressScopeId =
     selectedRoutine?.progressScopeId ||
     selectedRoutine?.raw?.progressScopeId ||
@@ -3637,18 +3660,20 @@ export default function RegisterTraining({
     );
     const isCurrent =
       Date.now() - Number(intent?.createdAt || 0) <= 5 * 60 * 1000;
+    const shouldStart = intent?.startStandalone || intent?.startSession;
     if (
       isCurrent &&
       routine &&
-      intent.startStandalone &&
-      (!branchReady || !remoteDraftLookupComplete || loadingTraining)
+      shouldStart &&
+      (!branchReady || !remoteDraftLookupComplete || loadingTraining ||
+        (intent.startSession && trainingPlanLoading))
     ) {
       return;
     }
     localStorage.removeItem(TRAINING_PLAN_ROUTINE_INTENT_KEY);
     if (!isCurrent || !routine) return;
 
-    if (intent.startStandalone) {
+    if (shouldStart) {
       const snapshot = selectTrainingDraftForOwner(
         localStorage.getItem(SNAPSHOT_KEY),
         remoteDraftSnapshot,
@@ -3659,8 +3684,11 @@ export default function RegisterTraining({
         allRoutineOptions.some(
           (option) => option.id === snapshot.selectedRoutineId,
         );
-      if (!hasResumableDraft) {
-        startPlanRoutineRef.current?.(routine.id, null, { standalone: true });
+      const matchesActivePlan = String(activeTrainingPlan?._id || activeTrainingPlan?.id || "") === String(intent.planId);
+      if (!hasResumableDraft && (intent.startStandalone || matchesActivePlan)) {
+        startPlanRoutineRef.current?.(routine.id, intent.slotId, {
+          standalone: Boolean(intent.startStandalone),
+        });
       }
       return;
     }
@@ -3674,6 +3702,7 @@ export default function RegisterTraining({
       slotId: String(intent.slotId || ""),
     });
   }, [
+    activeTrainingPlan,
     allRoutineOptions,
     authUser,
     branchReady,
@@ -3684,6 +3713,7 @@ export default function RegisterTraining({
     remoteDraftLookupComplete,
     remoteDraftSnapshot,
     selectedRoutineId,
+    trainingPlanLoading,
   ]);
 
   useEffect(() => {
@@ -5113,6 +5143,41 @@ export default function RegisterTraining({
   useLayoutEffect(() => {
     startPlanRoutineRef.current = handleStartPlanRoutine;
   });
+
+  const startPreviewedRoutine = async () => {
+    const routine = routineToPreview;
+    if (!routine || creatingSuggestedRoutineRef.current) return;
+    if (!routine.suggested) {
+      setRoutineToPreview(null);
+      handleStartPlanRoutine(routine.id || routine._id, "", { standalone: true });
+      return;
+    }
+    creatingSuggestedRoutineRef.current = true;
+    setCreatingSuggestedRoutine(true);
+    try {
+      const saved = await addRoutine({
+        id: createTrainingRequestId().replace(/^training_/, "routine_"),
+        name: routine.name,
+        templateGroup: routine.templateGroup,
+        description: routine.description,
+        branch: routine.branch,
+        level: routine.level,
+        exercises: routine.exercises,
+      });
+      localStorage.setItem(TRAINING_PLAN_ROUTINE_INTENT_KEY, JSON.stringify({
+        routineId: saved._id || saved.id,
+        startStandalone: true,
+        createdAt: Date.now(),
+      }));
+      setRoutineToPreview(null);
+      await queryClient.invalidateQueries({ queryKey: ["dashboard-bootstrap", "activity"] });
+    } catch (error) {
+      toast.error(error.message || "No se pudo preparar esta rutina.");
+    } finally {
+      creatingSuggestedRoutineRef.current = false;
+      setCreatingSuggestedRoutine(false);
+    }
+  };
 
   useEffect(() => {
     if (
@@ -7637,10 +7702,9 @@ export default function RegisterTraining({
                 <div className="training-setup-page__planner-fullbleed">
                   <ActivePlanWorkoutPlanner
                     plan={activeTrainingPlan}
-                    allowStandalone={
-                      authUser?.role === "Cliente" &&
-                      authUser?.trainingMode !== "coach_managed"
-                    }
+                    allowStandalone={allowStandaloneRoutines}
+                    suggestedRoutines={suggestedRoutines}
+                    onPreviewRoutine={setRoutineToPreview}
                     completedPlan={latestCompletedTrainingPlan}
                     continuationPlan={continuationPlan}
                     scheduledPlan={scheduledTrainingPlan}
@@ -7677,14 +7741,7 @@ export default function RegisterTraining({
                     onAdvance={handleAdvancePlanCycle}
                     advancing={advancingPlanCycle}
                     preparingRoutineId={pendingPlanRoutineId}
-                    getRoutinePreview={(routine) => {
-                      const firstExercise = routine.exercises?.[0];
-                      if (!firstExercise) return undefined;
-                      return getExerciseImageUrl(
-                        findExerciseMeta(libraryExercises, firstExercise) || firstExercise,
-                        { width: 240, height: 240 },
-                      );
-                    }}
+                    getRoutineExercises={getPreviewExercises}
                     weightKg={profile?.weight}
                     restTimingEnabled={autoFlowEnabled}
                     restDurationSeconds={autoRestDurationSeconds}
@@ -8533,6 +8590,18 @@ export default function RegisterTraining({
           </section>
         </div>
       </div>
+
+      {routineToPreview && (
+        <RoutineDetails
+          routine={routineToPreview}
+          exercises={getPreviewExercises(routineToPreview)}
+          onClose={() => {
+            if (!creatingSuggestedRoutineRef.current) setRoutineToPreview(null);
+          }}
+          onStart={startPreviewedRoutine}
+          starting={creatingSuggestedRoutine}
+        />
+      )}
 
       {optionalExerciseSelection && !isHistoryReadOnly && (
         <Modal

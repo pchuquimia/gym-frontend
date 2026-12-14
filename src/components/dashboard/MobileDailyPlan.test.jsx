@@ -68,8 +68,7 @@ describe("MobileDailyPlan", () => {
       trackingMissions: [{ id: "personal-weight", type: "weight", title: "Peso", personal: true }],
       onOpenWeighIn,
     });
-    await userEvent.click(screen.getByRole("button", { name: "1 registro pendiente hoy" }));
-    expect(screen.getByRole("heading", { name: "Bienestar y progreso" })).toHaveFocus();
+    expect(screen.getByLabelText("Actividad semanal")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: /pendiente: peso/i }));
     expect(onOpenWeighIn).toHaveBeenCalledOnce();
   });
@@ -195,26 +194,28 @@ describe("MobileDailyPlan", () => {
     renderPlan({
       coach: null,
       starterStage: "no_routine",
+      profile: { name: "Lucía", goal: "volumen", weeklyFrequency: 3 },
       onTryStarterRoutine,
       onCreateRoutine,
       onOpenLibrary,
     });
 
     expect(
-      screen.getByRole("heading", { name: "Tu primer entrenamiento" }),
+      screen.getByRole("button", { name: /Tu primer entrenamiento.*Ver rutinas sugeridas/ }),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Probar rutina de inicio" })).toBeVisible();
-    expect(screen.queryByLabelText("Actividad semanal")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Mi día" })).toBeVisible();
+    expect(screen.queryByText("Ganar masa muscular · 3 días por semana")).toBeNull();
+    expect(screen.getByLabelText("Actividad semanal")).toBeVisible();
     expect(screen.queryByText("Misión de hoy")).toBeNull();
     expect(screen.queryByText("Series por grupo muscular")).toBeNull();
     expect(screen.queryByText("Registrar progreso")).toBeNull();
 
-    await userEvent.click(screen.getByRole("button", { name: "Probar rutina de inicio" }));
+    await userEvent.click(screen.getByRole("button", { name: /Ver rutinas sugeridas/ }));
     expect(onTryStarterRoutine).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole("button", { name: "Crear desde cero" }));
+    await userEvent.click(screen.getByRole("button", { name: "Crear mi rutina" }));
     expect(onCreateRoutine).toHaveBeenCalledTimes(1);
     await userEvent.click(
-      screen.getByRole("button", { name: "Explorar biblioteca de ejercicios" }),
+      screen.getByRole("button", { name: "Explorar ejercicios" }),
     );
     expect(onOpenLibrary).toHaveBeenCalledTimes(1);
   });
@@ -227,16 +228,11 @@ describe("MobileDailyPlan", () => {
       onOpenWorkout,
     });
 
-    const hero = screen
-      .getByRole("heading", { name: "Empieza tu primera sesión" })
-      .closest("section");
-    expect(
-      hero.querySelector(".mobile-daily-plan__starter-hero-image"),
-    ).toHaveAttribute("src", "/images/routine-upper.webp");
-    expect(within(hero).getByText("Elige tu rutina y registra tus primeras series.")).toBeVisible();
+    const row = screen.getByRole("button", { name: /Tu primer entrenamiento.*Elegir entrenamiento/ });
+    expect(row.querySelector("img[src]")).toHaveAttribute("src", "/images/routine-upper.webp");
     expect(screen.queryByText("Misión de hoy")).toBeNull();
     await userEvent.click(
-      screen.getByRole("button", { name: "Iniciar entrenamiento" }),
+      row,
     );
     expect(onOpenWorkout).toHaveBeenCalledTimes(1);
   });
@@ -271,6 +267,20 @@ describe("MobileDailyPlan", () => {
     expect(onOpenWorkout).toHaveBeenCalledTimes(1);
   });
 
+  it("muestra una fila compacta para elegir rutina desde el dashboard", async () => {
+    const onOpenWorkout = vi.fn();
+    renderPlan({
+      workoutTask: { type: "empty", title: "Tu entrenamiento", actionLabel: "Elegir rutina" },
+      onOpenWorkout,
+    });
+    const workout = screen.getByRole("button", { name: "Elegir rutina" });
+    expect(workout).toHaveClass("is-compact");
+    expect(workout.querySelector(".daily-workout__photo img")).toBeVisible();
+    expect(within(workout).getAllByText("Tu entrenamiento")).toHaveLength(1);
+    await userEvent.click(workout);
+    expect(onOpenWorkout).toHaveBeenCalledOnce();
+  });
+
   it("permite ver la sesión completada sin mostrar check-in ni iniciar otra sesión", async () => {
     const onOpenWorkout = vi.fn();
     renderPlan({
@@ -295,12 +305,41 @@ describe("MobileDailyPlan", () => {
     ).toBeNull();
     expect(workout).toHaveTextContent("Completado");
     expect(workout).toHaveTextContent("UPPER");
+    expect(workout).toHaveClass("is-complete");
+    expect(workout.querySelector(".daily-workout__photo img")).toHaveAttribute("src", "/images/dashboard-workout-completed-color.jpg");
+    expect(workout.querySelector(".daily-workout__badge")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Comenzar entrenamiento" }),
     ).toBeNull();
     expect(workout.querySelectorAll("button")).toHaveLength(0);
     await userEvent.click(workout);
     expect(onOpenWorkout).toHaveBeenCalledOnce();
+  });
+
+  it("pone los registros debajo del resumen y muestra cuánto falta para las gráficas", async () => {
+    const onOpenWeighIn = vi.fn();
+    const props = {
+      workoutTask: { type: "completed", title: "Upper A", actionLabel: "Ver resumen" },
+      trackingMissions: [{ type: "weight", title: "Peso corporal", personal: true, completed: true }],
+      onOpenWeighIn,
+    };
+    const firstDay = { date: "2026-09-09", completedSets: 3, byPrimaryMuscle: [{ name: "Pecho", sets: 3 }] };
+    const first = renderPlan({ ...props, workoutSeries: [firstDay] });
+    const summary = screen.getByRole("button", { name: "Ver resumen" });
+    const tracking = screen.getByRole("region", { name: "Bienestar y progreso" });
+    expect(summary.parentElement).toBe(tracking.parentElement);
+    expect(summary.nextElementSibling).toBe(tracking);
+    const saved = within(tracking).getByRole("button", { name: "Completado: Peso corporal" });
+    expect(within(saved).getByRole("img", { name: "Completado" })).toBeVisible();
+    await userEvent.click(saved);
+    expect(onOpenWeighIn).toHaveBeenCalledOnce();
+    expect(screen.getByText("Aquí verás tus series por músculo")).toBeVisible();
+    expect(screen.getByText("Completa series en un día más para ver la gráfica.")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Tu planificación" })).toBeNull();
+
+    first.unmount();
+    renderPlan({ ...props, workoutSeries: [firstDay, { ...firstDay, date: "2026-09-08" }] });
+    expect(screen.queryByText("Aquí verás tus series por músculo")).toBeNull();
   });
 
   it("abre el perfil al tocar la foto del usuario", async () => {

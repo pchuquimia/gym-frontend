@@ -925,6 +925,61 @@ test("al reanudar guarda el descanso y anuncia la próxima serie o ejercicio", a
   ]);
 });
 
+test("Ver resumen en inicio muestra el resumen diario con las series plegadas", async ({ page }, testInfo) => {
+  await openTraining(page, testInfo, { restore: false });
+  const recorded = makeReferenceTraining("recorded-today", "2026-10-29", 60, {
+    routineId: "archived-routine",
+    routineName: "Rutina archivada",
+  });
+  await page.route("**/api/dashboard/bootstrap/activity?**", (route) => route.fulfill({
+    json: { routines: [], trainings: { summaries: [recorded], details: [recorded] }, preference: { locationMode: "disabled" } },
+  }));
+  await page.route("**/api/trainings/recorded-today", (route) => route.fulfill({ json: recorded }));
+  await page.evaluate(() => localStorage.setItem("active_page", "dashboard"));
+  await page.reload();
+  await page.getByRole("button", { name: "Ver resumen", exact: true }).click();
+  const summary = page.locator('[data-page-view="resumen_sesion"]');
+  await expect(summary.getByRole("heading", { name: "Rutina archivada", exact: true })).toBeVisible();
+  await expect(summary.locator(".session-summary-exercise").first()).toBeVisible();
+  await expect(summary.locator(".session-summary-exercise[open]")).toHaveCount(0);
+  await expect(summary.locator(".session-summary-exercise__detail").first()).toBeHidden();
+  if (testInfo.project.name.includes("mobile")) {
+    const header = summary.getByRole("heading", { name: "Resumen diario" });
+    await summary.locator(".session-summary-hero").evaluate((hero) => {
+      window.scrollTo(0, hero.offsetHeight / 2);
+    });
+    await expect.poll(() => header.evaluate((heading) => {
+      const topbar = heading.closest("header");
+      const { top, height } = topbar.getBoundingClientRect();
+      const y = top + height / 2;
+      return {
+        pinned: Math.abs(top - parseFloat(getComputedStyle(topbar).top)) < 1,
+        coversLeft: document.elementFromPoint(1, y) === topbar,
+        coversRight: document.elementFromPoint(window.innerWidth - 2, y) === topbar,
+      };
+    })).toEqual({ pinned: true, coversLeft: true, coversRight: true });
+  }
+});
+
+test("consulta la rutina desde su plan y la inicia solo tras confirmar en la ficha", async ({ page }, testInfo) => {
+  await openTraining(page, testInfo, { plannedDay: 4, restore: false });
+  await page.getByRole("button", { name: /^(Plan|Rutinas|Mis rutinas|Rutinas y Planificacion)$/ }).first().click();
+  await page.getByRole("button", { name: "Ver planificación", exact: true }).click();
+  await page.getByRole("button", { name: "Ver ejercicios de Lower A" }).click();
+  const details = page.getByRole("dialog", { name: "Lower A", exact: true });
+  await expect(details).toBeVisible();
+  await expect(details.locator(".routine-preview__cover img")).toHaveJSProperty("complete", true);
+  expect(await page.evaluate(() => localStorage.getItem("active_training_snapshot"))).toBeNull();
+  await expect(details.getByRole("heading", { name: "Ejercicios", exact: true })).toBeVisible();
+  await expect(details.getByText("Sentadilla", { exact: true })).toBeVisible();
+  await details.getByRole("button", { name: "Iniciar entrenamiento" }).click();
+  await expect(details).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("active_training_snapshot") || "null"))).toMatchObject({
+    selectedRoutineId: "lower-a",
+    selectedPlanContext: { planId: "plan", slotId: "lower-session" },
+  });
+});
+
 test("confirma el cambio de día desde la agenda con dos acciones", async ({
   page,
 }, testInfo) => {
@@ -1108,6 +1163,9 @@ test("el resumen muestra el cambio por ejercicio con las series plegadas", async
   const exercise = page.locator(".session-summary-exercise");
   const header = exercise.locator("summary");
   await expect(header.getByText("+20%", { exact: true })).toBeVisible();
+  await expect(exercise).not.toHaveAttribute("open", "");
+  await header.click();
+  await expect(exercise).toHaveAttribute("open", "");
   await header.click();
   await expect(exercise).not.toHaveAttribute("open", "");
   await expect(header.getByText("+20%", { exact: true })).toBeVisible();
