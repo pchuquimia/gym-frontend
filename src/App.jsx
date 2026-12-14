@@ -310,6 +310,8 @@ function App() {
   const [pageHidesMobileNavigation, setPageHidesMobileNavigation] =
     useState(false);
   const acceptingInvitationRef = useRef(false);
+  const pendingAthleteInvitation =
+    isAuthenticated && user?.role === "Cliente" && readCoachInvitation();
   const handleMobileNavVisibilityChange = useCallback((hidden) => {
     setPageHidesMobileNavigation(Boolean(hidden));
   }, []);
@@ -616,6 +618,7 @@ function App() {
     if (
       needsOnboarding(user) &&
       !managedEvaluationPending &&
+      !pendingAthleteInvitation &&
       activePage !== "onboarding"
     ) {
       handleNavigate("onboarding", { replace: true });
@@ -632,6 +635,7 @@ function App() {
   }, [
     activePage,
     isAuthenticated,
+    pendingAthleteInvitation,
     user?.assignedTrainerId,
     user?.coachIntake?.coachId,
     user?.coachIntake?.status,
@@ -645,11 +649,14 @@ function App() {
       isAuthenticated &&
       ["login", "register", "recover", "reset", "verify"].includes(activePage)
     ) {
-      handleNavigate(getUserHome(user), { replace: true });
+      if (!pendingAthleteInvitation) {
+        handleNavigate(getUserHome(user), { replace: true });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isAuthenticated,
+    pendingAthleteInvitation,
     user?.assignedTrainerId,
     user?.coachIntake?.coachId,
     user?.coachIntake?.status,
@@ -661,6 +668,7 @@ function App() {
   useEffect(() => {
     if (
       !isAuthenticated ||
+      loading ||
       user?.role !== "Cliente" ||
       activePage === "invitation" ||
       acceptingInvitationRef.current
@@ -674,11 +682,11 @@ function App() {
       .acceptCoachInvitation(invitationToken)
       .then(async (result) => {
         clearCoachInvitation();
-        await refreshUser({ force: true });
+        const connectedUser = await refreshUser({ force: true });
         toast.success("Ya estás conectado con tu coach", {
           description: `${result.coach?.name || "Tu coach"} ya puede preparar tu seguimiento.`,
         });
-        handleNavigate("dashboard", { replace: true });
+        handleNavigate(needsOnboarding(connectedUser) ? "onboarding" : "dashboard", { replace: true });
       })
       .catch((error) => {
         if (error.code === "COACH_TRANSFER_CONFIRMATION_REQUIRED") {
@@ -690,6 +698,7 @@ function App() {
           toast.error("El enlace ya no está disponible", {
             description: "Pídele a tu coach que te envíe una nueva invitación.",
           });
+          handleNavigate(getUserHome(user), { replace: true });
           return;
         }
         handleNavigate("invitation", { replace: true });
@@ -699,7 +708,7 @@ function App() {
       });
     // La aceptación debe ejecutarse una sola vez al completar el acceso.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePage, isAuthenticated, user?.id, user?.role]);
+  }, [activePage, isAuthenticated, loading, user?.id, user?.role]);
 
   const pageEntry = useMemo(
     () => PAGES[activePage] || PAGES.dashboard,
@@ -750,6 +759,10 @@ function App() {
         description="Estamos verificando tu sesion y preparando la aplicacion."
       />
     );
+  }
+
+  if (pendingAthleteInvitation) {
+    return <OperationLoader active delayMs={0} mode="screen" title="Vinculando tu invitación" />;
   }
 
   if (!isAuthenticated) {

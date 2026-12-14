@@ -4,6 +4,28 @@ import { describe, expect, it, vi } from "vitest";
 import CoachIntakeQuestionnaire from "./CoachIntakeQuestionnaire";
 
 describe("CoachIntakeQuestionnaire", () => {
+  it("permite elegir varias preferencias o indicar que no tiene ninguna", () => {
+    const questions = [{ key: "preferences", label: "¿Qué ejercicios disfrutas?", type: "multiple_choice",
+      options: ["Cardio", "Máquinas", "Sin preferencias"], exclusiveOptions: ["Sin preferencias"] }];
+    function Form() {
+      const [answers, setAnswers] = useState({});
+      return <CoachIntakeQuestionnaire questions={questions} answers={answers} onAnswersChange={setAnswers} />;
+    }
+    render(<Form />);
+    const cardio = screen.getByRole("button", { name: "Cardio" });
+    const machines = screen.getByRole("button", { name: "Máquinas" });
+    const none = screen.getByRole("button", { name: "Sin preferencias" });
+    fireEvent.click(cardio);
+    fireEvent.click(machines);
+    expect(cardio).toHaveAttribute("aria-pressed", "true");
+    expect(machines).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(none);
+    expect(cardio).toHaveAttribute("aria-pressed", "false");
+    expect(machines).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(machines);
+    expect(none).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("impide avanzar una pregunta obligatoria vacía", () => {
     const onComplete = vi.fn();
     render(

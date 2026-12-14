@@ -11,7 +11,13 @@ import {
   UserMinus,
 } from "lucide-react";
 import ProfileAvatar from "../profile/ProfileAvatar";
-import CoachFollowUpDetail from "./CoachFollowUpDetail";
+import CoachFollowUpDetail, {
+  followUpAssessmentPlan,
+  followUpCountLabel,
+  followUpMeasurementHighlight,
+  followUpPhotoView,
+  followUpReadinessLabel,
+} from "./CoachFollowUpDetail";
 import "./coachAthleteProfile.css";
 
 const dateKey = (value = new Date()) => {
@@ -45,6 +51,8 @@ export function AthletePhotoCard({
   children,
   className = "",
   actionLabel,
+  imageWidth = 512,
+  imageHeight = 512,
 }) {
   return (
     <button
@@ -53,7 +61,7 @@ export function AthletePhotoCard({
       className={`athlete-photo-card ${className}`}
       aria-label={actionLabel}
     >
-      <img src={image} alt="" width={512} height={512} loading="lazy" />
+      <img src={image} alt="" width={imageWidth} height={imageHeight} loading="lazy" />
       <span className="athlete-photo-card__copy">
         {eyebrow && <small>{eyebrow}</small>}
         <strong>{title}</strong>
@@ -68,26 +76,20 @@ export function AthletePhotoCard({
 export function CoachAthleteHeader({
   athlete,
   goal,
-  lastTraining,
   activeSession,
   title,
   planDetail,
   onBack,
+  backLabel = "Volver a alumnos",
   onMessage,
   onEditPlan,
   onRelease,
   planActionLabel,
-  hideMobilePlanAction,
 }) {
-  const activity = lastTraining
-    ? dateKey(lastTraining) === getLocalPlanDate()
-      ? "Entrenó hoy"
-      : `Última sesión · ${formatDate(lastTraining)}`
-    : "Alumno vinculado";
   return (
     <div className="athlete-profile-header">
       <header className="athlete-profile-header__nav app-detail-header">
-        <button type="button" onClick={onBack} aria-label="Volver a alumnos">
+        <button type="button" onClick={onBack} aria-label={backLabel}>
           <ArrowLeft size={22} />
         </button>
         <h1 className="app-detail-title">{title}</h1>
@@ -99,6 +101,7 @@ export function CoachAthleteHeader({
             <MoreHorizontal size={23} />
           </summary>
           <div className="overflow-menu-panel absolute right-0 top-12 z-30 w-56">
+            {athlete.email && <p className="athlete-profile-header__email">{athlete.email}</p>}
             <button
               type="button"
               disabled={Boolean(activeSession)}
@@ -117,13 +120,6 @@ export function CoachAthleteHeader({
         className="athlete-profile-header__hero"
         aria-label="Ficha del alumno"
       >
-        <img
-          className="athlete-profile-header__background"
-          src="/images/daily-planning-card.webp"
-          alt=""
-          width={512}
-          height={512}
-        />
         <div className="athlete-profile-header__identity">
           <ProfileAvatar
             photoId={athlete.profile?.avatarPhotoId}
@@ -133,23 +129,19 @@ export function CoachAthleteHeader({
             className="athlete-profile-header__avatar"
           />
           <div>
-            <small>{goal}</small>
             <h2>{athlete.name}</h2>
-            <p>{athlete.email}</p>
+            {goal && <p>{goal}</p>}
           </div>
         </div>
-        <div className="athlete-profile-header__footer">
-          <span>{activity}</span>
-          <div>
-            <button type="button" onClick={onMessage}>
-              <MessageCircle size={16} /> Mensaje
+        <div className="athlete-profile-header__actions">
+          {!planDetail && onEditPlan && (
+            <button type="button" onClick={onEditPlan} className="is-primary max-lg:!hidden">
+              {planActionLabel}
             </button>
-            {!planDetail && onEditPlan && (
-              <button type="button" onClick={onEditPlan} className={`is-primary ${hideMobilePlanAction ? "max-lg:!hidden" : ""}`}>
-                {planActionLabel}
-              </button>
-            )}
-          </div>
+          )}
+          <button type="button" onClick={onMessage} className="athlete-profile-header__message" aria-label="Mensaje" title="Enviar mensaje">
+            <MessageCircle size={19} aria-hidden="true" />
+          </button>
         </div>
       </section>
     </div>
@@ -223,7 +215,13 @@ export function CoachAthleteSummary({
         ),
       )
     : 1;
-  const assessment = overview.followUpRecords?.latestAssessment;
+  const showActivity = Boolean(todayTraining || trainings.length || plannedName || restDay);
+  const showCheckIn = Boolean(latestCheckIn || ["completed", "pending"].includes(overview.checkInStatus));
+  const weeklyMetrics = [
+    [weekly.length, "Entrenos"],
+    adherence === null ? null : [`${adherence}%`, "Adherencia"],
+    totalSeconds > 0 ? [duration(totalSeconds / weekly.length), "Promedio"] : null,
+  ].filter(Boolean);
   const statuses = {
     draft: "Borrador",
     scheduled: "Programado",
@@ -237,7 +235,9 @@ export function CoachAthleteSummary({
       <div className="athlete-overview__features">
         <AthletePhotoCard
           className="athlete-photo-card--plan"
-          image="/images/daily-plan-ready-card.webp"
+          image="/images/coach-athlete-plan-cover.jpg"
+          imageWidth={1200}
+          imageHeight={600}
           eyebrow={
             activePlan
               ? live
@@ -279,27 +279,24 @@ export function CoachAthleteSummary({
         </AthletePhotoCard>
         <div className="athlete-overview__shortcuts">
           <AthletePhotoCard
+            className="athlete-photo-card--shortcut"
             image="/images/daily-checkin-card.webp"
             title="Evaluación inicial"
-            description={
-              intakeSubmitted
-                ? "Completada · Ver respuestas"
-                : "Pendiente del alumno"
-            }
-            onClick={onReviewIntake}
+            description={intakeSubmitted ? "Completada" : "Pendiente"}
             actionLabel={intakeSubmitted ? "Ver evaluación del alumno" : "Ver estado de la evaluación del alumno"}
+            onClick={onReviewIntake}
           />
           <AthletePhotoCard
+            className="athlete-photo-card--shortcut"
             image="/images/nutrition/lunch.webp"
             title="Alimentación"
-            description="Plan y cumplimiento"
-            onClick={onOpenNutrition}
             actionLabel="Ver alimentación del alumno"
+            onClick={onOpenNutrition}
           />
         </div>
       </div>
-      <div className="athlete-overview__data">
-        <section
+      {(weekly.length > 0 || adherence !== null || showActivity || showCheckIn) && <div className="athlete-overview__data">
+        {(weekly.length > 0 || adherence !== null) && <section
           className="athlete-profile-panel"
           aria-label="Actividad de la semana"
         >
@@ -309,23 +306,8 @@ export function CoachAthleteSummary({
               {formatDate(week[0])} – {formatDate(week[6])}
             </small>
           </header>
-          <div className="athlete-overview__metrics">
-            <div>
-              <strong>
-                {weekly.length}
-              </strong>
-              <span>Entrenos</span>
-            </div>
-            <div>
-              <strong>{adherence === null ? "—" : `${adherence}%`}</strong>
-              <span>Adherencia</span>
-            </div>
-            <div>
-              <strong>
-                {weekly.length ? duration(totalSeconds / weekly.length) : "—"}
-              </strong>
-              <span>Promedio</span>
-            </div>
+          <div className="athlete-overview__metrics" style={{ "--athlete-metric-count": weeklyMetrics.length }}>
+            {weeklyMetrics.map(([value, label]) => <div key={label}><strong>{value}</strong><span>{label}</span></div>)}
           </div>
           <div
             className="athlete-overview__week"
@@ -343,18 +325,15 @@ export function CoachAthleteSummary({
               </span>
             ))}
           </div>
-        </section>
-        <section
+        </section>}
+        {(showActivity || showCheckIn) && <section
           className="athlete-profile-panel"
           aria-label="Última actividad del alumno"
         >
           <header>
             <h3>{live ? "Hoy" : "Actividad reciente"}</h3>
-            <button type="button" onClick={onOpenHistory}>
-              Historial <ChevronRight size={14} />
-            </button>
           </header>
-          <button
+          {showActivity && <button
             className="athlete-activity-preview"
             type="button"
             onClick={onOpenHistory}
@@ -392,8 +371,8 @@ export function CoachAthleteSummary({
               </small>
             </span>
             <ChevronRight size={16} />
-          </button>
-          <div className="athlete-activity-preview">
+          </button>}
+          {showCheckIn && <div className="athlete-activity-preview">
             <img
               src="/images/daily-checkin-wellness.webp"
               alt=""
@@ -411,48 +390,16 @@ export function CoachAthleteSummary({
             <small>
               {overview.checkInStatus === "completed" ? "Registrado"
                 : overview.checkInStatus === "pending" ? "Pendiente hoy"
-                  : "Sin tarea hoy"}
+                  : ""}
             </small>
-          </div>
-        </section>
-      </div>
-      {assessment && (
-        <section className="athlete-profile-panel athlete-overview__assessment">
-          <img
-            src="/images/daily-final-assessment-card.webp"
-            alt=""
-            width={56}
-            height={56}
-          />
-          <div>
-            <small>Evaluación final · {formatDate(assessment.dateKey)}</small>
-            <h3>Progreso {assessment.answers?.progress ?? "—"}/5</h3>
-            <p>
-              {assessment.answers?.goalReached === "yes"
-                ? "Objetivo alcanzado"
-                : assessment.answers?.goalReached === "partly"
-                  ? "Objetivo alcanzado en parte"
-                  : "Objetivo pendiente"}
-            </p>
-            {(assessment.answers?.pain || assessment.answers?.feedback) && (
-              <details>
-                <summary>Ver respuestas</summary>
-                {assessment.answers.pain && (
-                  <p>Molestias: {assessment.answers.pain}</p>
-                )}
-                {assessment.answers.feedback && (
-                  <p>{assessment.answers.feedback}</p>
-                )}
-              </details>
-            )}
-          </div>
-        </section>
-      )}
+          </div>}
+        </section>}
+      </div>}
     </div>
   );
 }
 
-export function CoachAthleteFollowUp({ overview, latestCheckIn, requestedDetail, onCloseRequestedDetail }) {
+export function CoachAthleteFollowUp({ overview, latestCheckIn, requestedDetail, onOpenDetail, onCloseRequestedDetail }) {
   const [detailType, setDetailType] = useState("");
   const openedDetailType = requestedDetail?.type || detailType;
   const records = overview.followUpRecords || {};
@@ -500,7 +447,8 @@ export function CoachAthleteFollowUp({ overview, latestCheckIn, requestedDetail,
       type: "checkIns",
       image: "daily-checkin-wellness.webp",
       record: checkIn,
-      value: checkIn ? `${checkIn.readinessScore ?? "—"}/100` : "—",
+      value: checkIn?.readinessScore != null ? `${checkIn.readinessScore}/100` : "",
+      context: checkIn && followUpReadinessLabel(checkIn),
       count: records.counts?.checkIns ?? checkIns.length,
     },
     {
@@ -508,7 +456,7 @@ export function CoachAthleteFollowUp({ overview, latestCheckIn, requestedDetail,
       type: "weights",
       image: "daily-weight-card.webp",
       record: weight,
-      value: weight ? `${weight.weightKg} kg` : "—",
+      value: weight ? `${weight.weightKg} kg` : "",
       count: records.counts?.weights ?? weights.length,
     },
     {
@@ -516,9 +464,7 @@ export function CoachAthleteFollowUp({ overview, latestCheckIn, requestedDetail,
       type: "measurements",
       image: "daily-measurements-card.webp",
       record: measurement,
-      value: measurement
-        ? `${Object.values(measurement.values || {}).filter((value) => value != null).length} medidas`
-        : "—",
+      value: measurement ? followUpMeasurementHighlight(measurement) : "",
       count: records.counts?.measurements ?? measurements.length,
     },
     {
@@ -526,14 +472,7 @@ export function CoachAthleteFollowUp({ overview, latestCheckIn, requestedDetail,
       type: "photos",
       image: "daily-progress-photos-card.webp",
       record: photos[0],
-      value: photos[0]
-        ? {
-            front: "Frontal",
-            side: "Lateral",
-            back: "Posterior",
-            other: "Otra vista",
-          }[photos[0].view] || "Foto reciente"
-        : "—",
+      value: photos[0] ? followUpPhotoView(photos[0]) : "",
       count: records.counts?.photos ?? photos.length,
     },
     {
@@ -541,7 +480,7 @@ export function CoachAthleteFollowUp({ overview, latestCheckIn, requestedDetail,
       type: "assessments",
       image: "daily-final-assessment-card.webp",
       record: assessment,
-      value: assessment ? `${assessment.answers?.progress ?? "—"}/5` : "—",
+      value: assessment ? followUpAssessmentPlan(assessment, overview.plans) : "",
       count: records.counts?.assessments ?? assessments.length,
     },
   ];
@@ -567,14 +506,7 @@ export function CoachAthleteFollowUp({ overview, latestCheckIn, requestedDetail,
   return (
     <section className="athlete-followup" aria-label="Seguimiento del alumno">
       <header>
-        <div>
-          <small>REGISTROS DEL ALUMNO</small>
-          <h2>Su evolución</h2>
-        </div>
-        <span>
-          {items.reduce((total, item) => total + item.count, 0)} registros{" "}
-          {records.counts ? "en total" : "disponibles"}
-        </span>
+        <h2>Su evolución</h2>
       </header>
       <div className="athlete-followup__grid">
         {items.map((item) => (
@@ -582,7 +514,7 @@ export function CoachAthleteFollowUp({ overview, latestCheckIn, requestedDetail,
             type="button"
             className="athlete-followup__card"
             key={item.type}
-            onClick={() => setDetailType(item.type)}
+            onClick={() => onOpenDetail ? onOpenDetail(item.type) : setDetailType(item.type)}
             aria-label={`Ver historial de ${item.label.toLowerCase()}`}
             aria-haspopup="dialog"
           >
@@ -595,22 +527,14 @@ export function CoachAthleteFollowUp({ overview, latestCheckIn, requestedDetail,
             />
             <div className="athlete-followup__card-copy">
               <small>{item.label}</small>
-              <strong>{item.value}</strong>
-              <span>
-                {item.record
-                  ? `Último: ${formatDate(item.record.dateKey || item.record.date)}`
-                  : "Sin registro"}
-              </span>
+              <strong>{item.value || (item.record
+                ? formatDate(item.record.dateKey || item.record.date) : item.count ? "Ver historial" : "Sin registro")}</strong>
+              {item.value && item.record && <span>
+                {item.context || `Último: ${formatDate(item.record.dateKey || item.record.date)}`}
+              </span>}
               <span className="athlete-followup__card-meta">
                 <span>
-                  {item.count}{" "}
-                  {item.type === "photos"
-                    ? item.count === 1
-                      ? "foto"
-                      : "fotos"
-                    : item.count === 1
-                      ? "registro"
-                      : "registros"}
+                  {item.count > 0 && followUpCountLabel(item.type, item.count)}
                 </span>
                 <ArrowUpRight size={15} aria-hidden="true" />
               </span>

@@ -1,11 +1,11 @@
 import { Check } from "lucide-react";
-import IllustratedIcon from "./IllustratedIcon";
+import QuestionnaireIcon from "./QuestionnaireIcon";
 import "./questionnaire.css";
 
-export default function QuestionnaireOption({ icon, label, detail, selected, multiple }) {
+export default function QuestionnaireOption({ icon, iconValue, label, detail, selected, multiple }) {
   return (
     <>
-      {icon && <IllustratedIcon name={icon} className="questionnaire-option__icon" />}
+      {icon && <QuestionnaireIcon name={icon} value={iconValue} className="questionnaire-option__icon" />}
       <span className="questionnaire-option__copy">
         <span>{label}</span>
         {detail && <small>{detail}</small>}

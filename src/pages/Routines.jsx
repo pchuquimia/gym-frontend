@@ -6360,12 +6360,12 @@ function Routines({
               className="training-plan-list-header"
               onBack={() => onNavigate?.("registrar")}
             />
+            {planDraftCards}
             {!isManagedClient && workspaceReady && visibleTrainingPlans.length > 0 && (
               <div className="training-workspace__create-row">
                 <TrainingWorkspaceCreateButton view="plans" onClick={openNewPlan} />
               </div>
             )}
-            {planDraftCards}
           </>
         )}
         {!activePlan && !isCoach && !planListFromTraining && (
@@ -6519,6 +6519,8 @@ function Routines({
           />
         )}
 
+        {!activePlan && !planListFromTraining && planDraftCards}
+
         {!activePlan && !planListFromTraining ? (
           <div
             className={`routines-workspace-tabs grid gap-1 rounded-full bg-[#f0eef2] p-1 dark:bg-[#1b1b1b] ${isCoach ? "grid-cols-3" : "grid-cols-2"}`}
@@ -6605,8 +6607,6 @@ function Routines({
             }
           />
         )}
-
-        {!activePlan && !planListFromTraining && workspaceView === "plans" && planDraftCards}
 
         {!activePlan && workspaceLoading ? (
           <div className="min-h-52 border-y border-[color:var(--border)]">

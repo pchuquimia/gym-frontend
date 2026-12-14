@@ -98,8 +98,14 @@ async function setup(page, initialPage, fixtures = {}) {
     }
     else if (path === "/api/trainings" && fixtures.overview)
       body = fixtures.overview.recentTrainings;
-    else if (path === "/api/check-ins" && fixtures.overview)
-      body = { checkIns: fixtures.overview.followUpRecords.checkIns };
+    else if (path === "/api/check-ins" && fixtures.overview) {
+      const { searchParams } = new URL(route.request().url());
+      const from = searchParams.get("from");
+      const to = searchParams.get("to");
+      body = { checkIns: fixtures.overview.followUpRecords.checkIns.filter(({ dateKey }) =>
+        (!from || dateKey >= from) && (!to || dateKey <= to),
+      ) };
+    }
     else if (path === "/api/coach/notifications/read") {
       notifications = notifications.map((item) => ({
         ...item,
@@ -190,10 +196,23 @@ test("la ficha permite gestionar sus planes, guardar un borrador y resolver avis
   const profile = page.locator(".coach-athlete-profile");
   const tab = (name) => profile.getByRole("tab", { name, exact: true });
   const alerts = profile.getByRole("region", { name: "Por revisar" });
+  const expandAlerts = async () => {
+    const details = alerts.locator("details");
+    if (await details.getAttribute("open") === null) await details.locator("summary").click();
+  };
+  await expect(alerts.getByLabel("3 avisos")).toBeVisible();
+  await expect(alerts.getByText("3 días restantes")).toBeHidden();
+  expect((await alerts.boundingBox()).height).toBeLessThan(60);
+  await expandAlerts();
   await expect(alerts.getByText("3 días restantes")).toBeVisible();
   await alerts.getByRole("button", { name: /finaliza pronto/ }).click();
   await expect(tab("Plan")).toHaveAttribute("aria-selected", "true");
   await expect(profile.getByText(active.name, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  if (mobile) {
+    const week = profile.locator(".athlete-plan-week");
+    await expect(week).toContainText("Semana 1 de 1");
+    expect((await week.boundingBox()).height).toBeLessThan(42);
+  }
   await profile.getByLabel("Opciones del plan").filter({ visible: true }).click();
   await expect(profile.getByRole("button", { name: "Desactivar planificación" })).toBeVisible();
   await noOverflow(page);
@@ -231,10 +250,12 @@ test("la ficha permite gestionar sus planes, guardar un borrador y resolver avis
   await expect(profile.getByText("Borrador de diciembre", { exact: true }).filter({ visible: true }).first()).toBeVisible();
 
   await tab("Resumen").click();
+  await expandAlerts();
   await alerts.getByRole("button", { name: /Adherencia semanal/ }).click();
   await expect(tab("Seguimiento")).toHaveAttribute("aria-selected", "true");
   await expect(profile.getByRole("region", { name: "Sesiones sin registrar" })).toContainText("Torso");
   await tab("Resumen").click();
+  await expandAlerts();
   const conversation = page.waitForRequest((request) => request.url().includes("/api/messages/athlete-1"));
   await alerts.getByRole("button", { name: /Sin sesiones registradas/ }).click();
   await conversation;
@@ -529,8 +550,7 @@ test("crear planificación ofrece dos entradas visuales y permite personalizar u
     .first()
     .click();
   await page
-    .getByRole("region", { name: "Ficha del alumno" })
-    .getByRole("button", { name: "Crear plan", exact: true })
+    .getByRole("button", { name: "Crear plan del alumno", exact: true })
     .click();
   const dialog = page.getByRole("dialog", {
     name: "Crear planificación",
@@ -822,6 +842,13 @@ test("el inicio del coach mantiene veinte alumnos en una lista compacta, paginad
       animations: "disabled",
     });
   }
+  await roster.locator(".coach-athlete-row").first().click();
+  const profile = page.locator(".coach-athlete-profile");
+  await profile.getByRole("tab", { name: "Seguimiento" }).click();
+  await profile.getByRole("button", { name: "Volver a la vista anterior" }).click();
+  await expect(profile.getByRole("tab", { name: "Resumen" })).toHaveAttribute("aria-selected", "true");
+  await profile.getByRole("button", { name: "Volver al inicio del coach" }).click();
+  await expect(roster).toBeVisible();
   await roster.getByRole("button", { name: "Ver todos", exact: true }).click();
   await expect(page.locator(".coach-directory")).toBeVisible();
 });
@@ -876,8 +903,8 @@ test("el listado completo pagina veinte alumnos y permite abrir al último desde
     page.getByRole("heading", { name: "Algo salió mal" }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("region", { name: "Ficha del alumno" }),
-  ).toContainText("athlete20@example.invalid");
+    page.getByRole("region", { name: "Ficha del alumno" }).getByRole("heading", { name: "Alumno 20" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Ver estado de la evaluación del alumno" }),
   ).toBeVisible();
@@ -997,8 +1024,16 @@ test("cada tarjeta de evolución abre registros en filas y columnas", async ({
     exact: true,
   });
   await expect(weightCard).toContainText("74 kg");
-  await expect(weightCard).toContainText("8 registros");
+  await expect(weightCard).toContainText("8 pesajes");
   await expect(weightCard).toContainText("Último:");
+  for (const [category, highlight] of [
+    ["check-in", "Listo para entrenar"],
+    ["medidas", "Cintura · 80 cm"],
+    ["fotos de progreso", "1 foto compartida"],
+    ["evaluación final", "Fuerza base"],
+  ]) {
+    await expect(page.getByRole("button", { name: `Ver historial de ${category}`, exact: true })).toContainText(highlight);
+  }
   await expect(weightCard.locator("p, .athlete-followup__open")).toHaveCount(0);
   const cardHeight = (await weightCard.boundingBox()).height;
   expect(cardHeight).toBeLessThanOrEqual(165);
@@ -1124,7 +1159,7 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
       focus: "Torso A",
     })),
   };
-  const recentTrainings = [today, "2026-10-27"].map((date, index) => ({
+  const recentTrainings = [today, today, "2026-10-27"].map((date, index) => ({
     _id: `session-${index}`,
     ownerId: "athlete-20",
     date,
@@ -1157,6 +1192,8 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
   const overview = {
     athlete: {
       ...athletes[19],
+      profile: { ...athletes[19].profile, gender: "female", bodyBuild: "medium", birthDate: "1998-04-02", height: 170,
+        weight: 68, dailyLifestyle: "non_sedentary", activityLevel: "3-4" },
       coachIntake: {
         status: "submitted",
         submittedAt: `${today}T10:00:00Z`,
@@ -1165,6 +1202,7 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
             key: "equipment",
             label: "Equipamiento",
             value: "Gimnasio completo",
+            detail: "Tiene discos fraccionados y una estación de poleas.",
           },
         ],
       },
@@ -1173,7 +1211,7 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
     routines: [{ _id: "upper", name: "Torso A", exercises: [] }],
     recentTrainings,
     followUpRecords: {
-      checkIns: [checkIn],
+      checkIns: [checkIn, { ...checkIn, _id: "checkin-before-range", dateKey: "2026-10-01" }],
       latestAssessment: assessment,
       assessments: [assessment],
       weights: [74.8, 75.2, 75.5].map((weightKg, index) => ({
@@ -1198,18 +1236,37 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
     .first()
     .click();
   const profile = page.locator(".coach-athlete-profile");
-  await expect(
-    profile.getByRole("region", { name: "Ficha del alumno" }),
-  ).toContainText("athlete20@example.invalid");
+  const identity = profile.getByRole("region", { name: "Ficha del alumno" });
+  await expect(identity.getByRole("heading", { name: "Alumno 20" })).toBeVisible();
+  await expect(identity.getByText("athlete20@example.invalid")).toHaveCount(0);
+  const options = profile.getByLabel("Opciones del alumno");
+  await options.click();
+  await expect(profile.getByText("athlete20@example.invalid")).toBeVisible();
+  await options.click();
   expect(
     (await profile.locator(".athlete-profile-header__hero").boundingBox())
       .height,
-  ).toBeLessThan(165);
+  ).toBeLessThan(100);
   await expect(
     profile.getByRole("button", { name: "Elegir entrenamiento", exact: true }),
   ).toHaveCount(0);
   const tabs = profile.getByRole("tablist");
   await expect(tabs.getByRole("tab")).toHaveCount(4);
+  await expect(profile.locator(".athlete-profile-header__hero > img")).toHaveCount(0);
+  const shortcuts = profile.locator(".athlete-overview__shortcuts");
+  await expect(shortcuts.locator(".athlete-photo-card")).toHaveCount(2);
+  for (const image of await shortcuts.locator("img").all()) {
+    await expect.poll(() => image.evaluate((element) => element.naturalWidth)).toBeGreaterThan(0);
+  }
+  const [planBounds, shortcutBounds] = await Promise.all([
+    profile.locator(".athlete-photo-card--plan").boundingBox(),
+    shortcuts.boundingBox(),
+  ]);
+  expect(shortcutBounds.y).toBeGreaterThanOrEqual(planBounds.y + planBounds.height);
+  const planCover = profile.locator(".athlete-photo-card--plan > img");
+  await expect(planCover).toHaveAttribute("src", "/images/coach-athlete-plan-cover.jpg");
+  await expect.poll(() => planCover.evaluate((img) => img.naturalWidth)).toBe(1200);
+  await expect(profile.getByRole("button", { name: "Editar plan", exact: true })).toHaveCount(0);
   await expect(
     profile.getByRole("button", { name: "Ver plan del alumno", exact: true }),
   ).toContainText(plan.name);
@@ -1219,13 +1276,66 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
   await expect(
     page.getByRole("heading", { name: /Evaluación de Alumno/ }),
   ).toBeVisible();
-  await expect(
-    page.getByText("Gimnasio completo", { exact: true }).first(),
-  ).toBeVisible();
+  const summary = page.getByRole("region", { name: "Resumen de condición física" });
+  const keyFacts = page.locator(".coach-intake-review__details");
+  await expect(keyFacts.getByText("Objetivo", { exact: true })).toBeInViewport();
+  await expect(keyFacts.getByText("Gimnasio completo", { exact: true })).toBeInViewport();
+  const [factsBounds, summaryBounds] = await Promise.all([keyFacts.boundingBox(), summary.boundingBox()]);
+  if (testInfo.project.name.includes("mobile")) {
+    expect(factsBounds.y + factsBounds.height).toBeLessThan(summaryBounds.y);
+  } else {
+    expect(factsBounds.x + factsBounds.width).toBeLessThan(summaryBounds.x);
+  }
+  await expect(page.getByRole("button", { name: "Resumen", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".coach-intake-review")).toHaveCSS("background-color", "rgb(251, 248, 240)");
+  await expect(summary.getByText("Mesomorfo", { exact: true })).toBeVisible();
+  await expect(summary.getByText("23,53", { exact: true })).toBeVisible();
+  await expect(summary.getByText("No sedentario", { exact: true })).toBeVisible();
+  await expect(summary.getByText("3–4 por semana", { exact: true })).toBeVisible();
+  const portrait = summary.locator(".onboarding-summary__portrait img");
+  await expect(portrait).toHaveAttribute("src", "/images/avatars/rirfit-build-female-medium.webp");
+  await expect.poll(() => portrait.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  expect(await summary.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("evaluacion-inicial-coach.png"), animations: "disabled" });
+  await page.getByRole("button", { name: "Respuestas (1)", exact: true }).click();
+  const responses = page.getByRole("region", { name: "Respuestas del formulario" });
+  await expect(responses).toBeInViewport();
+  const equipmentResponse = responses.getByText("Equipamiento", { exact: true });
+  const equipmentDetail = responses.getByText(/Tiene discos fraccionados/);
+  await expect(equipmentDetail).toBeHidden();
+  await equipmentResponse.click();
+  await expect(equipmentDetail).toBeVisible();
+  await page.getByRole("button", { name: "Resumen", exact: true }).click();
+  await expect(summary).toBeVisible();
   await page
     .getByRole("button", { name: /Volver al perfil/ })
     .first()
     .click();
+  await expect(summary).toHaveCount(0);
+  await tabs.getByRole("tab", { name: "Seguimiento" }).click();
+  await profile.getByRole("button", { name: "Ver historial de peso", exact: true }).click();
+  const weightHistory = page.getByRole("dialog", { name: "Peso", exact: true });
+  await expect(weightHistory).toBeVisible();
+  await page.goBack();
+  await expect(weightHistory).toHaveCount(0);
+  await expect(tabs.getByRole("tab", { name: "Seguimiento" })).toHaveAttribute("aria-selected", "true");
+  await tabs.getByRole("tab", { name: "Historial" }).click();
+  const back = profile.getByRole("button", { name: "Volver a la vista anterior" });
+  await back.click();
+  await expect(tabs.getByRole("tab", { name: "Seguimiento" })).toHaveAttribute("aria-selected", "true");
+  await page.goForward();
+  await expect(tabs.getByRole("tab", { name: "Historial" })).toHaveAttribute("aria-selected", "true");
+  await profile.getByRole("button", { name: "Mensaje", exact: true }).click();
+  await expect(page.locator('[data-page-view="coach_messages"]')).toBeVisible();
+  await page.goBack();
+  await expect(tabs.getByRole("tab", { name: "Historial" })).toHaveAttribute("aria-selected", "true");
+  await page.goBack();
+  await expect(tabs.getByRole("tab", { name: "Seguimiento" })).toHaveAttribute("aria-selected", "true");
+  await back.click();
+  await expect(tabs.getByRole("tab", { name: "Resumen" })).toHaveAttribute("aria-selected", "true");
+  await back.click();
+  await expect(profile).toHaveCount(0);
+  await page.locator(".coach-directory .coach-athlete-row").filter({ visible: true }).first().click();
   for (const [name, file] of [
     ["Resumen", "summary"],
     ["Plan", "plan"],
@@ -1237,6 +1347,9 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
       "aria-selected",
       "true",
     );
+    if (name === "Seguimiento" || name === "Historial") {
+      await expect(identity.getByRole("button", { name: /^(Editar|Crear) plan$/ })).toHaveCount(0);
+    }
     if (name === "Seguimiento") {
       await expect(profile.getByText("82/100", { exact: true })).toBeVisible();
       await expect(
@@ -1248,10 +1361,18 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
         }),
       ).toBeVisible();
     }
-    if (name === "Historial")
+    if (name === "Historial") {
       await expect(profile.locator(".athlete-history")).toContainText(
         "Torso A",
       );
+      const chart = profile.getByRole("img", { name: /^Actividad semanal/ });
+      await expect(chart.locator("svg")).toBeVisible();
+      await expect(chart.locator("svg")).toContainText("23 oct");
+      await expect(chart.locator('svg text').filter({ hasText: /^2$/ })).toHaveCount(2);
+      await expect(chart.locator("svg text").filter({ hasText: /^7$/ })).toBeVisible();
+      await expect(profile.locator(".athlete-history__weekly-total")).toHaveText("2de 28 días");
+      await expect(chart.locator("..").locator("figcaption")).toContainText("23 oct: 2");
+    }
     for (const theme of ["light", "dark"]) {
       await page.evaluate((dark) => {
         document.documentElement.classList.toggle("dark", dark);
@@ -1286,7 +1407,7 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
   await tabs.getByRole("tab", { name: "Resumen" }).click();
   await tabs.getByRole("tab", { name: "Historial" }).click();
   await expect(history.getByRole("alert")).toHaveText("No se pudieron cargar los entrenamientos.");
-  await expect(history).toContainText("1 check-ins registrados");
+  await expect(history).toContainText("1 check-in registrado");
   await page.unroute("**/api/trainings?**", rejectHistoryRequest);
 
   await page.route("**/api/check-ins?**", rejectHistoryRequest);
@@ -1295,7 +1416,20 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
   await expect(history).toContainText("Torso A");
   await page.unroute("**/api/check-ins?**", rejectHistoryRequest);
   await history.getByRole("button", { name: "Reintentar" }).click();
-  await expect(history).toContainText("1 check-ins registrados");
+  await expect(history).toContainText("1 check-in registrado");
+  await expect(history.getByRole("button", { name: "Ver todas" })).toHaveCount(0);
+  const session = recentTrainings[0];
+  await page.route(`**/api/trainings/${session._id}`, (route) => route.fulfill({ json: session }));
+  const sessionRequest = page.waitForRequest(`**/api/trainings/${session._id}`);
+  await history.getByRole("button", { name: /Torso A/ }).first().click();
+  await sessionRequest;
+  await expect(page.locator('[data-page-view="registrar"]')).toBeVisible();
+  const returnToHistory = testInfo.project.name.includes("mobile")
+    ? page.getByRole("button", { name: "Volver al historial" })
+    : page.getByRole("button", { name: "Historial", exact: true });
+  await returnToHistory.click();
+  await expect(tabs.getByRole("tab", { name: "Historial" })).toHaveAttribute("aria-selected", "true");
+  await expect(history.getByRole("img", { name: /^Actividad semanal/ })).toBeVisible();
   await tabs.getByRole("tab", { name: "Resumen", exact: true }).click();
   await profile
     .getByRole("button", { name: "Ver alimentación del alumno" })

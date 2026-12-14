@@ -200,7 +200,7 @@ test("el enlace de la cuenta de prueba abre el inicio de sesión manual", async 
     return route.fulfill({ status: 403, json: { error: "Acceso automático" } });
   });
   await page.goto("/?signin=manual");
-  await expect(page.getByRole("textbox", { name: "Correo o usuario" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Correo electrónico" })).toBeVisible();
   expect(automaticLogins).toBe(0);
 });
 
@@ -758,6 +758,29 @@ test("la evaluación enviada se puede volver a consultar aunque el próximo plan
   await reopen.click();
   await expect(page.getByRole("heading", { name: "Bloque de fuerza" })).toBeVisible();
   await expect(page.getByText("4/5", { exact: true })).toBeVisible();
+});
+
+test("después de la evaluación inicial el atleta ve el estado y puede ir a su conversación", async ({ page }, info) => {
+  if (info.project.name.includes("mobile")) await page.setViewportSize({ width: 320, height: 700 });
+  const snapshot = await openDashboard(page, []);
+  snapshot.activePlan = null;
+  snapshot.planning = { status: "awaiting_plan" };
+  await page.route("**/api/messages", (route) => route.fulfill({ json: {
+    conversations: [{ peer: { id: "coach", name: "Coach" }, unread: 0 }],
+  } }));
+  await page.route("**/api/messages/coach", (route) => route.fulfill({ json: { messages: [] } }));
+  await page.reload();
+  const card = page.getByRole("region", { name: "Estado de tu plan" });
+  await expect(card.getByRole("heading", { name: "Tu coach está preparando tu plan" })).toBeVisible();
+  await expect(card.getByText("Evaluación enviada")).toBeVisible();
+  await expect.poll(() => card.locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  const messages = page.getByRole("button", { name: /Mensaje a tu coach/ });
+  await expect(messages).toBeInViewport();
+  expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("despues-de-la-evaluacion.png"), animations: "disabled" });
+  await messages.click();
+  await expect(page.getByRole("heading", { name: "Mensajes", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /Escribe/ })).toBeVisible();
 });
 
 test("Hidratación mantiene visible cada cantidad al recorrer el selector con Tab", async ({ page }) => {

@@ -1,0 +1,38 @@
+.planning-typography {
+  --plan-section-size: clamp(1.0625rem, 3.8vw, 1.25rem);
+  --plan-title-size: clamp(1.25rem, 4.5vw, 1.5rem);
+  --plan-value-size: 0.9375rem;
+  --plan-label-size: 0.8125rem;
+  font-family: var(--app-font-family);
+}
+
+.planning-typography .plan-type-title {
+  font-size: var(--plan-title-size);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-transform: none;
+}
+
+.planning-typography .plan-type-section {
+  font-size: var(--plan-section-size);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-transform: none;
+}
+
+.planning-typography .plan-type-value {
+  font-size: var(--plan-value-size);
+  font-weight: 600;
+  line-height: 1.3;
+  text-transform: none;
+}
+
+.planning-typography .plan-type-label {
+  font-size: var(--plan-label-size);
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-transform: none;
+}

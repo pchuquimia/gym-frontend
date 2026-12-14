@@ -8,6 +8,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
+import { needsOnboarding } from "../utils/userFlow";
 import {
   clearCoachInvitation,
   storeCoachInvitation,
@@ -76,8 +77,8 @@ export default function CoachInvitation({ token, onNavigate = () => {} }) {
     try {
       await api.acceptCoachInvitation(token, confirmTransfer);
       clearCoachInvitation();
-      await refreshUser({ force: true });
-      onNavigate("dashboard", { replace: true });
+      const connectedUser = await refreshUser({ force: true });
+      onNavigate(needsOnboarding(connectedUser) ? "onboarding" : "dashboard", { replace: true });
     } catch (requestError) {
       if (requestError.code === "COACH_TRANSFER_CONFIRMATION_REQUIRED") {
         setTransferRequired(true);

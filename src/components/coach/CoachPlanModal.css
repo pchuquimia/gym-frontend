@@ -195,13 +195,14 @@
 }
 
 .plan-editor #plan-tab-content h1 {
-  font-size: 20px;
-  line-height: 1.3;
-  letter-spacing: -0.025em;
+  font-size: var(--plan-title-size);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
 }
 
 .plan-editor #plan-tab-content .plan-editor__followup h1 {
-  font-size: 18px;
+  font-size: var(--plan-title-size);
   letter-spacing: -0.025em;
   text-transform: none;
   color: var(--text);
@@ -209,7 +210,7 @@
 
 .plan-editor .plan-editor__general > header p,
 .plan-editor .plan-editor__week > header p {
-  font-size: 13px;
+  font-size: var(--plan-label-size);
   line-height: 1.5;
 }
 

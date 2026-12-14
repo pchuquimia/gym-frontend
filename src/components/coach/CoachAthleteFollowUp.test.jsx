@@ -48,7 +48,7 @@ describe("detalle de la evolución del alumno", () => {
       name: "Ver historial de peso",
     });
     expect(summary).toHaveTextContent("77 kg");
-    expect(summary).toHaveTextContent("108 registros");
+    expect(summary).toHaveTextContent("108 pesajes");
     expect(summary).toHaveTextContent("Último:");
     expect(summary.querySelector("p")).toBeNull();
     await userEvent.click(
@@ -56,7 +56,7 @@ describe("detalle de la evolución del alumno", () => {
     );
     const dialog = screen.getByRole("dialog", { name: "Peso", exact: true });
     let table = await within(dialog).findByRole("table");
-    expect(within(dialog).getByText("8 registros")).toBeVisible();
+    expect(within(dialog).getByText("8 pesajes")).toBeVisible();
     expect(within(table).getAllByRole("row")).toHaveLength(7);
     expect(within(table).getAllByRole("row")[1]).toHaveTextContent("77 kg");
     expect(within(table).getAllByRole("row")[1]).toHaveTextContent("+1 kg");
@@ -142,6 +142,7 @@ describe("detalle de la evolución del alumno", () => {
         },
       ],
     });
+    expect(screen.getByRole("button", { name: "Ver historial de medidas" })).toHaveTextContent("Cintura · 80 cm");
     await userEvent.click(
       screen.getByRole("button", { name: "Ver historial de medidas" }),
     );

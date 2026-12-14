@@ -42,6 +42,11 @@ const READY = {
   adjust: "Conviene ajustar",
   recover: "Requiere recuperación",
 };
+export const followUpReadinessLabel = (record) => READY[record.readinessState];
+export const followUpMeasurementHighlight = (record) => {
+  const measure = MEASURES.find(([key]) => record.values?.[key] != null);
+  return measure ? `${measure[1]} · ${number(record.values[measure[0]], " cm")}` : "";
+};
 const TITLES = {
   checkIns: "Check-in",
   weights: "Peso",
@@ -50,6 +55,20 @@ const TITLES = {
   assessments: "Evaluación final",
 };
 const GOALS = { yes: "Sí", partly: "Parcialmente", no: "No" };
+const typeLabels = {
+  checkIns: ["check-in", "check-ins"],
+  weights: ["pesaje", "pesajes"],
+  measurements: ["registro de medidas", "registros de medidas"],
+  photos: ["foto compartida", "fotos compartidas"],
+  assessments: ["evaluación", "evaluaciones"],
+};
+export const followUpCountLabel = (type, count) =>
+  `${count} ${typeLabels[type][count === 1 ? 0 : 1]}`;
+export const followUpAssessmentPlan = (record, plans = []) =>
+  record.planName || plans.find(
+    (plan) => String(plan._id || plan.id) === String(record.planId),
+  )?.name;
+export const followUpPhotoView = (record) => VIEWS[record.view] || "Otra vista";
 const keyDate = (record) =>
   String(record.dateKey || record.date || "").slice(0, 10);
 const recordKey = (record, index) =>
@@ -102,7 +121,7 @@ function SharedPhoto({ photo, large = false }) {
   if (!source || query.isError || failed || photo.contentStatus === "missing") {
     return (
       <span className={`followup-photo-placeholder ${large ? "is-large" : ""}`}>
-        {query.isLoading && photo.contentStatus !== "missing"
+        {id && !failed && !query.isError && photo.contentStatus !== "missing"
           ? "Cargando…"
           : "Imagen no disponible"}
       </span>
@@ -156,9 +175,7 @@ function RecordDetails({ type, record, plans }) {
     fields = [
       [
         "Planificación",
-        record.planName || plans.find(
-          (plan) => String(plan._id || plan.id) === String(record.planId),
-        )?.name || "Planificación anterior",
+        followUpAssessmentPlan(record, plans) || "Planificación anterior",
       ],
       ["Progreso percibido", score(record.answers?.progress)],
       [
@@ -208,9 +225,9 @@ export default function CoachFollowUpDetail({
     ...(source[type]?.length ? source[type] : fallback ? [fallback] : []),
   ].sort((a, b) => keyDate(b).localeCompare(keyDate(a)));
   const athleteId = overview.athlete?.id || overview.athlete?._id;
-  const [compact, setCompact] = useState(() => window.matchMedia?.("(max-width: 639px)")?.matches ?? false);
+  const [compact, setCompact] = useState(() => window.matchMedia?.("(max-width: 767px)")?.matches ?? false);
   useEffect(() => {
-    const media = window.matchMedia?.("(max-width: 639px)");
+    const media = window.matchMedia?.("(max-width: 767px)");
     if (!media) return;
     const update = () => setCompact(media.matches);
     media.addEventListener?.("change", update);
@@ -238,9 +255,10 @@ export default function CoachFollowUpDetail({
   });
   const records = history.data?.items || (athleteId ? [] : recentRecords);
   const totalCount = history.data?.total ?? records.length;
-  const pages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  const currentPage = Math.min(page, pages);
-  const visible = athleteId ? records : records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageSize = history.data?.limit > 0 ? history.data.limit : PAGE_SIZE;
+  const pages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = page;
+  const visible = athleteId ? records : records.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const title = TITLES[type];
   const changeRange = (setter, value) => {
     setter(value);
@@ -266,12 +284,11 @@ export default function CoachFollowUpDetail({
         score(record.stress),
       ];
     if (type === "weights") {
-      const index = records.indexOf(record);
-      const previous = records[index + 1];
+      const previous = records[records.indexOf(record) + 1];
+      const previousWeight = record.previousWeightKg === undefined ? previous?.weightKg : record.previousWeightKg;
       const change =
-        record.weightKg != null &&
-        (record.previousWeightKg ?? previous?.weightKg) != null
-          ? Number(record.weightKg) - Number(record.previousWeightKg ?? previous.weightKg)
+        record.weightKg != null && previousWeight != null
+          ? Math.round((Number(record.weightKg) - Number(previousWeight)) * 100) / 100
           : null;
       return [
         date,
@@ -291,14 +308,12 @@ export default function CoachFollowUpDetail({
       return [
         <SharedPhoto key={record._id || record.id} photo={record} />,
         date,
-        VIEWS[record.view] || "Otra",
+        followUpPhotoView(record),
         record.label || "Sin nota",
       ];
     return [
       date,
-      record.planName || overview.plans?.find(
-        (plan) => String(plan._id || plan.id) === String(record.planId),
-      )?.name || "Planificación anterior",
+      followUpAssessmentPlan(record, overview.plans) || "Planificación anterior",
       score(record.answers?.progress),
       GOALS[record.answers?.goalReached] || "Sin respuesta",
     ];
@@ -306,7 +321,7 @@ export default function CoachFollowUpDetail({
   return (
     <Modal
       title={title}
-      subtitle={`${overview.athlete?.name || "Atleta"} · Registros disponibles`}
+      subtitle={overview.athlete?.name}
       onClose={onClose}
       mobilePage
       portal
@@ -337,7 +352,7 @@ export default function CoachFollowUpDetail({
               </div>
               <div>
                 <dt>Vista</dt>
-                <dd>{VIEWS[selectedPhoto.view] || "Otra"}</dd>
+                <dd>{followUpPhotoView(selectedPhoto)}</dd>
               </div>
               <div>
                 <dt>Nota del atleta</dt>
@@ -347,61 +362,57 @@ export default function CoachFollowUpDetail({
           </div>
         ) : (
           <>
-            <header className="followup-detail-summary">
-              <div>
-                <small>{overview.athlete?.name || "Atleta"}</small>
-                <h4>Historial de registros</h4>
-              </div>
-              <span>
-                {totalCount} {totalCount === 1 ? "registro" : "registros"}
-              </span>
-            </header>
             {recordId && (
               <button type="button" className="followup-detail-link" onClick={() => changeRange(setRecordId, "")}>
                 Ver todo el historial
               </button>
             )}
-            <details className="followup-filter-disclosure">
-              <summary>
-                Filtrar registros
-                {from || to ? <span>Fechas aplicadas</span> : null}
-                <ChevronDown size={15} aria-hidden="true" />
-              </summary>
-              <div className="followup-detail-filters">
-                <label>
-                  Desde
-                  <input
-                    type="date"
-                    value={from}
-                    max={to || undefined}
-                    onChange={(event) => changeRange(setFrom, event.target.value)}
-                  />
-                </label>
-                <label>
-                  Hasta
-                  <input
-                    type="date"
-                    value={to}
-                    min={from || undefined}
-                    onChange={(event) => changeRange(setTo, event.target.value)}
-                  />
-                </label>
-                {(from || to) && (
-                  <button
-                    type="button"
-                    className="followup-detail-link"
-                    onClick={() => {
-                      setFrom("");
-                      setTo("");
-                      setPage(1);
-                      setExpanded("");
-                    }}
-                  >
-                    Quitar filtros
-                  </button>
-                )}
-              </div>
-            </details>
+            <div className="followup-detail-summary">
+              <span aria-live="polite">
+                {(history.isFetching && !history.data) || history.isError
+                  ? "Historial"
+                  : followUpCountLabel(type, totalCount)}
+              </span>
+              <details className="followup-filter-disclosure">
+                <summary>
+                  Filtrar registros
+                  {from || to ? <span>Fechas aplicadas</span> : null}
+                  <ChevronDown size={15} aria-hidden="true" />
+                </summary>
+                <div className="followup-detail-filters">
+                  <label>
+                    Desde
+                    <input
+                      type="date"
+                      value={from}
+                      max={to || undefined}
+                      onChange={(event) => changeRange(setFrom, event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Hasta
+                    <input
+                      type="date"
+                      value={to}
+                      min={from || undefined}
+                      onChange={(event) => changeRange(setTo, event.target.value)}
+                    />
+                  </label>
+                  {(from || to) && (
+                    <button
+                      type="button"
+                      className="followup-detail-link"
+                      onClick={() => {
+                        setFrom("");
+                        changeRange(setTo, "");
+                      }}
+                    >
+                      Quitar filtros
+                    </button>
+                  )}
+                </div>
+              </details>
+            </div>
             {history.isFetching && !history.data ? (
               <p role="status" className="followup-detail-hint">Cargando registros…</p>
             ) : history.isError ? (
@@ -412,18 +423,15 @@ export default function CoachFollowUpDetail({
             ) : !visible.length ? (
               <div className="followup-detail-empty">
                 <h4>{recordId ? "El registro ya no está disponible" : from || to ? "No hay registros en estas fechas" : "Todavía no hay registros"}</h4>
-                <p>{from || to ? "Prueba con otro intervalo de fechas." : "Los registros que comparta el alumno aparecerán aquí."}</p>
+                {!recordId && <p>{from || to ? "Prueba con otro intervalo de fechas." : "Los registros que comparta el alumno aparecerán aquí."}</p>}
+                {page > 1 && totalCount > 0 && (
+                  <button type="button" className="followup-detail-link" onClick={() => setPage(1)}>
+                    Volver a la primera página
+                  </button>
+                )}
               </div>
             ) : (
               <>
-                <p className="followup-detail-hint">
-                  {type === "measurements"
-                    ? "Medidas en centímetros. "
-                    : type === "weights"
-                      ? "Variación respecto al registro anterior disponible. "
-                      : ""}
-                  {!compact && "Desliza la tabla para ver todas las columnas."}
-                </p>
                 {compact ? <ul className="space-y-2" aria-label={`Registros de ${title.toLowerCase()}`}>
                   {visible.map((record, index) => {
                     const id = recordKey(record, index);
@@ -434,10 +442,15 @@ export default function CoachFollowUpDetail({
                         .map(([key, label]) => `${label} ${number(record.values[key], " cm")}`)
                       : [];
                     const primary = type === "photos" ? cells[2] : type === "measurements" ? measures[0] || "—" : cells[1];
-                    const secondary = type === "measurements" ? measures[1]
-                      : type === "assessments" ? cells[2] : type === "checkIns" ? READY[record.readinessState] : "";
+                    const secondary = {
+                      measurements: measures[1],
+                      assessments: cells[2] === "—" ? "" : `Progreso ${cells[2]}`,
+                      checkIns: READY[record.readinessState],
+                      weights: cells[2] === "—" ? "" : `${cells[2]} respecto al anterior`,
+                      photos: record.label,
+                    }[type];
                     return (
-                      <li key={id} className="overflow-hidden rounded-xl border border-[color:var(--border)]">
+                      <li key={id} className="followup-detail-list-row">
                         <button
                           type="button"
                           className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-2 text-left"
@@ -448,9 +461,9 @@ export default function CoachFollowUpDetail({
                           <span className="flex min-w-0 items-center gap-3">
                             {type === "photos" && cells[0]}
                             <span className="grid min-w-0 gap-0.5">
-                            <small className="text-[color:var(--text-muted)]">{formatDate(keyDate(record))}</small>
-                            <strong className="break-words text-sm">{primary}</strong>
-                            {secondary && <small className="text-[color:var(--text-muted)]">{secondary}</small>}
+                              <small className="text-[color:var(--text-muted)]">{formatDate(keyDate(record))}</small>
+                              <strong className="break-words text-sm">{primary}</strong>
+                              {secondary && <small className="line-clamp-2 break-words text-[color:var(--text-muted)]">{secondary}</small>}
                             </span>
                           </span>
                           {type === "photos" ? <ArrowUpRight size={17} /> : <ChevronDown size={17} className={open ? "rotate-180" : ""} />}
@@ -539,8 +552,8 @@ export default function CoachFollowUpDetail({
                 </div>}
                 {totalCount > PAGE_SIZE && <footer className="followup-detail-pagination">
                   <span>
-                    {(currentPage - 1) * PAGE_SIZE + 1}–
-                    {Math.min(currentPage * PAGE_SIZE, totalCount)} de{" "}
+                    {(currentPage - 1) * pageSize + 1}–
+                    {Math.min(currentPage * pageSize, totalCount)} de{" "}
                     {totalCount}
                   </span>
                   <div>
@@ -557,7 +570,7 @@ export default function CoachFollowUpDetail({
                     </button>
                     <button
                       type="button"
-                      disabled={currentPage === pages}
+                    disabled={currentPage >= pages}
                       aria-label="Más registros"
                       onClick={() => {
                         setPage(currentPage + 1);

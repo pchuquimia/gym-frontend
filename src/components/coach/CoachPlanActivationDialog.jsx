@@ -1,5 +1,6 @@
 import { formatPlanStartDate } from "../../utils/trainingPlanDates";
 import { getLocalPlanDate } from "../../utils/quickPlan";
+import { formatIntakeAnswer } from "../../utils/coachIntakeQuestions";
 import Modal from "../shared/Modal";
 import Button from "../ui/button";
 
@@ -63,8 +64,7 @@ export default function CoachPlanActivationDialog({
                 <div key={answer.key}>
                   <dt className="font-medium">{answer.label || answer.key}</dt>
                   <dd className="text-[color:var(--text-muted)]">
-                    {Array.isArray(answer.value) ? answer.value.join(", ") : String(answer.value ?? "Sin respuesta")}
-                    {answer.detail ? ` · ${answer.detail}` : ""}
+                    {formatIntakeAnswer(answer.value, answer.detail) || "Sin respuesta"}
                   </dd>
                 </div>
               ))}

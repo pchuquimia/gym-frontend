@@ -33,14 +33,6 @@
   width: 2.5rem;
   height: 2.5rem;
   place-items: center;
-  border-radius: 50%;
-  background: var(--question-icon);
-  color: var(--question-accent);
-}
-
-.is-selected .onboarding-habits__symbol {
-  background: var(--question-action);
-  color: var(--question-action-ink);
 }
 
 .independent-questionnaire .onboarding-habits {

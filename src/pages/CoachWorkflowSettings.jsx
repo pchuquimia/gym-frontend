@@ -460,8 +460,6 @@ function QuestionCard({ question, index, onChange, onDelete }) {
               {question.label || "Pregunta sin título"}
             </span>
             <span className="mt-1.5 block text-xs text-[color:var(--text-muted)]">
-              {question.required ? "Obligatoria" : "Opcional"}
-              <span className="mx-2 text-[color:var(--text-subtle)]">·</span>
               {typeLabel}
             </span>
           </span>
@@ -508,8 +506,8 @@ function QuestionCard({ question, index, onChange, onDelete }) {
                         )
                           ? question.options
                           : [],
-                        detailPrompt:
-                          value === "yes_no" ? question.detailPrompt || "" : "",
+                        detailPrompt: ["yes_no", "single_choice", "multiple_choice"].includes(value)
+                          ? question.detailPrompt || "" : "",
                         detailRequired:
                           value === "yes_no"
                             ? Boolean(question.detailRequired)
@@ -531,7 +529,7 @@ function QuestionCard({ question, index, onChange, onDelete }) {
                 Opciones
               </span>
               <input
-                value={(question.options || []).join(", ")}
+                defaultValue={(question.options || []).join(", ")}
                 onChange={(event) =>
                   onChange({
                     options: event.target.value
@@ -545,6 +543,21 @@ function QuestionCard({ question, index, onChange, onDelete }) {
               />
             </label>
           ) : null}
+
+          {choiceQuestion && (
+            <label className="mt-4 block">
+              <span className="text-xs font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
+                Texto para pedir un detalle opcional
+              </span>
+              <input
+                value={question.detailPrompt || ""}
+                onChange={(event) => onChange({ detailPrompt: event.target.value })}
+                maxLength={180}
+                placeholder="Ej. Cuéntanos qué ejercicios prefieres evitar"
+                className={fieldClass}
+              />
+            </label>
+          )}
 
           {question.type === "yes_no" ? (
             <div className="mt-4 rounded-2xl border border-[color:var(--detail-module-border)] bg-[color:var(--surface-subtle)] p-4">
@@ -586,22 +599,6 @@ function QuestionCard({ question, index, onChange, onDelete }) {
               ) : null}
             </div>
           ) : null}
-
-          <div className="mt-5 flex items-center justify-between gap-4 rounded-2xl bg-[color:var(--surface-subtle)] p-4">
-            <div>
-              <p className="text-sm font-semibold text-[color:var(--text)]">
-                Obligatoria
-              </p>
-              <p className="mt-0.5 text-xs text-[color:var(--text-muted)]">
-                El atleta no puede saltársela
-              </p>
-            </div>
-            <Toggle
-              checked={question.required}
-              onChange={(required) => onChange({ required })}
-              label={`Marcar pregunta ${index + 1} como obligatoria`}
-            />
-          </div>
 
           <div className="mt-4 flex justify-end">
             <button
@@ -718,8 +715,8 @@ export default function CoachWorkflowSettings({ onBack, onNavigate }) {
         {
           key: `custom_${Date.now().toString(36)}`,
           label: "",
-          type: "long_text",
-          required: false,
+          type: "single_choice",
+          required: true,
           enabled: true,
           options: [],
           detailPrompt: "",

@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import QuestionnaireOption from "../shared/QuestionnaireOption";
+import IntakeReviewContent from "./IntakeReviewContent";
 import { QuestionnaireHeader, QuestionnaireNextButton } from "../shared/QuestionnaireNavigation";
-import { visibleIntakeQuestions } from "../../utils/coachIntakeQuestions";
+import { intakeChoiceValue, toggleIntakeChoice, visibleIntakeQuestions } from "../../utils/coachIntakeQuestions";
 import { weeklyFrequencyOptions } from "../../utils/weeklyFrequencyOptions";
 
 const emptyIntakeAnswer = (question) =>
@@ -12,15 +13,16 @@ const emptyIntakeAnswer = (question) =>
       : "";
 
 const intakeAnswerError = (question, answer) => {
-  const primaryValue =
-    question?.type === "yes_no" && answer && typeof answer === "object"
-      ? answer.value
-      : answer;
+  const primaryValue = intakeChoiceValue(answer);
   const isEmpty = Array.isArray(primaryValue)
     ? primaryValue.length === 0
     : String(primaryValue ?? "").trim() === "";
 
-  if (question?.required && isEmpty) return "Esta respuesta es obligatoria.";
+  if (isEmpty) return "Esta respuesta es obligatoria.";
+  if (Array.isArray(primaryValue) && primaryValue.length > 1 &&
+    primaryValue.some((value) => question.exclusiveOptions?.includes(value))) {
+    return "Elige esa opción sola o selecciona las alternativas que aplican.";
+  }
   if (
     question?.type === "yes_no" &&
     question.detailRequired &&
@@ -42,10 +44,33 @@ const iconsByOption = {
   "Bandas elásticas": "bands",
   "Otro equipo": "weights",
   "Aún no lo sé": "unsure",
+  "Ganar fuerza": "strength",
+  Fuerza: "strength",
+  Resistencia: "activity",
+  "Ganar masa muscular": "weights",
+  "Reducir grasa corporal": "definition",
+  "Mejorar resistencia": "activity",
+  "Moverme con más facilidad": "mobility",
+  "Crear el hábito de entrenar": "calendar",
+  "Fuerza con pesas": "weights",
+  "Ejercicios con mi peso corporal": "strength",
+  Cardio: "activity",
+  Deportes: "sports",
+  "Movilidad o clases dirigidas": "mobility",
+  "No he entrenado con regularidad": "rest",
+  "Pesas libres": "weights",
+  Máquinas: "machine",
+  Movilidad: "mobility",
+  "Sin preferencias": "unsure",
+  Sedentaria: "desk",
+  Ligera: "walk",
+  Moderada: "activity",
+  Alta: "runner",
 };
 
 const iconsByQuestion = {
   specific_goal: "goal",
+  recent_training: "weights",
   weekly_availability: "calendar",
   session_duration: "duration",
   equipment: "location",
@@ -53,12 +78,15 @@ const iconsByQuestion = {
   recovery_quality: "rest",
   stress_level: "level",
   daily_activity: "activity",
+  preferences: "weights",
 };
 
-function AnswerOption({ label, icon, detail, selected, multiple, compact, onClick }) {
+const affirmativeIcons = { injuries: "injury", medical_conditions: "health", medications: "medication" };
+
+function AnswerOption({ label, icon, iconValue, detail, selected, multiple, compact, onClick }) {
   return (
     <button type="button" aria-label={detail ? label : undefined} className={`questionnaire-option ${icon ? "" : "questionnaire-option--text-only"} ${compact ? "questionnaire-option--compact" : ""}`} aria-pressed={selected} onClick={onClick}>
-      <QuestionnaireOption icon={icon} label={label} detail={detail} selected={selected} multiple={multiple} />
+      <QuestionnaireOption icon={icon} iconValue={iconValue} label={label} detail={detail} selected={selected} multiple={multiple} />
     </button>
   );
 }
@@ -66,9 +94,14 @@ function AnswerOption({ label, icon, detail, selected, multiple, compact, onClic
 function IntakeQuestion({ question, answer, onAnswer, error, headingRef, disabled }) {
   const titleId = useId();
   const errorId = useId();
+  const detailId = useId();
+  const [addingDetail, setAddingDetail] = useState(false);
   const options = Array.isArray(question.options) ? question.options : [];
   const multiple = question.type === "multiple_choice";
   const hasOptions = multiple || question.type === "single_choice";
+  const primary = intakeChoiceValue(answer);
+  const values = Array.isArray(primary) ? primary : [];
+  const detail = answer?.detail || "";
   const frequency = question.key === "weekly_availability";
   const fieldClass =
     "w-full rounded-control border border-[color:var(--question-line)] bg-[color:var(--question-card)] px-4 text-base text-[color:var(--question-ink)] outline-none transition focus:border-[color:var(--question-accent)] focus:ring-1 focus:ring-[color:var(--question-accent)]";
@@ -122,7 +155,7 @@ function IntakeQuestion({ question, answer, onAnswer, error, headingRef, disable
       {question.type === "yes_no" ? (
         <div className="questionnaire-answers">
           <div className="grid gap-2.5">
-            {[["Sí", "yes"], ["No", "no"]].map(([option, icon]) => (
+            {[["Sí", Object.hasOwn(affirmativeIcons, question.key) ? affirmativeIcons[question.key] : "yes"], ["No", "no"]].map(([option, icon]) => (
               <AnswerOption
                 key={option}
                 label={option}
@@ -161,27 +194,52 @@ function IntakeQuestion({ question, answer, onAnswer, error, headingRef, disable
       {hasOptions && options.length > 0 && (
         <div className="questionnaire-answers grid gap-2.5">
           {options.map((option) => {
-            const values = Array.isArray(answer) ? answer : [];
-            const selected = multiple ? values.includes(option) : answer === option;
-            const days = frequency && /^([1-7]) días?(?: o más)?$/.exec(option)?.[1];
+            const selected = multiple ? values.includes(option) : primary === option;
+            const days = frequency && (option === "Todos los días" ? 7 : /^([1-7]) días?(?: o más)?$/.exec(option)?.[1]);
             const presentation = weeklyFrequencyOptions.find(({ id }) => id === Number(days));
+            const iconValue = days || (question.key === "stress_level" ? /^([1-5]) ·/.exec(option)?.[1] : undefined);
             return (
               <AnswerOption
                 key={option}
                 label={option}
                 detail={presentation?.detail}
                 compact={frequency}
-                icon={presentation?.icon || (Object.hasOwn(iconsByOption, option)
+                icon={presentation ? "calendar" : (Object.hasOwn(iconsByOption, option)
                   ? iconsByOption[option]
                   : Object.hasOwn(iconsByQuestion, question.key) ? iconsByQuestion[question.key] : undefined)}
+                iconValue={iconValue || undefined}
                 selected={selected}
                 multiple={multiple}
-                onClick={() => onAnswer(multiple
-                  ? selected ? values.filter((item) => item !== option) : [...values, option]
-                  : option)}
+                onClick={() => {
+                  const value = multiple
+                    ? toggleIntakeChoice(values, option, question.exclusiveOptions)
+                    : option;
+                  onAnswer(detail ? { value, detail } : value);
+                }}
               />
             );
           })}
+          {question.detailPrompt && (
+            <div>
+              <button type="button" aria-expanded={addingDetail || Boolean(detail)}
+                className="min-h-11 text-left text-sm font-semibold text-[color:var(--question-accent)]"
+                onClick={() => {
+                  const expanded = addingDetail || Boolean(detail);
+                  if (expanded && detail) onAnswer(primary);
+                  setAddingDetail(!expanded);
+                }}>
+                {addingDetail || detail ? "Quitar detalle" : "Añadir detalle opcional"}
+              </button>
+              {(addingDetail || detail) && (
+                <label className="block" htmlFor={detailId}>
+                  <span className="text-sm text-[color:var(--question-muted)]">{question.detailPrompt}</span>
+                  <textarea id={detailId} rows={3} maxLength={1000} value={detail}
+                    onChange={(event) => onAnswer({ value: primary, detail: event.target.value })}
+                    className={`${fieldClass} mt-2 resize-y py-3`} />
+                </label>
+              )}
+            </div>
+          )}
         </div>
       )}
       {hasOptions && options.length === 0 ? (
@@ -211,12 +269,6 @@ const questionSections = {
   home_equipment: "Entrenamiento",
 };
 
-const displayAnswer = (answer) => {
-  if (Array.isArray(answer)) return answer.join(", ");
-  if (answer && typeof answer === "object") return [answer.value, answer.detail].filter(Boolean).join(" · ");
-  return String(answer ?? "").trim();
-};
-
 export default function CoachIntakeQuestionnaire({
   questions,
   answers = {},
@@ -225,6 +277,8 @@ export default function CoachIntakeQuestionnaire({
   onBack,
   submitting = false,
   submitLabel = "Enviar evaluación",
+  reviewSummary,
+  progressOffset = 0,
   initialIndex = 0,
   onIndexChange,
   draftSaved = false,
@@ -247,12 +301,13 @@ export default function CoachIntakeQuestionnaire({
   const [editingReview, setEditingReview] = useState(false);
   const visibleIndex = Math.min(currentIndex, safeQuestions.length);
   const reviewing = visibleIndex === safeQuestions.length;
+  const totalSteps = progressOffset + safeQuestions.length;
   const question = safeQuestions[visibleIndex];
-  const selectedAnswer = question && answers[question.key];
-  const awaitingChoice = question?.required && (
+  const selectedAnswer = question && intakeChoiceValue(answers[question.key]);
+  const awaitingChoice = question && (
     (question.type === "single_choice" && !selectedAnswer) ||
     (question.type === "multiple_choice" && !selectedAnswer?.length) ||
-    (question.type === "yes_no" && !selectedAnswer?.value)
+    (question.type === "yes_no" && !selectedAnswer)
   );
   const questionHeading = useRef(null);
   const focusNextQuestion = useRef(false);
@@ -321,11 +376,6 @@ export default function CoachIntakeQuestionnaire({
     setIndex(nextIndex);
   };
 
-  const skip = () => {
-    if (submitting) return;
-    goForward();
-  };
-
   if (!safeQuestions.length) {
     return (
       <section className="mx-auto max-w-sm px-5 py-8">
@@ -342,12 +392,14 @@ export default function CoachIntakeQuestionnaire({
         event.preventDefault();
         goForward();
       }}
-      className="questionnaire-screen flex min-h-full w-full flex-col"
+      className={`questionnaire-screen flex min-h-full w-full flex-col${reviewing && reviewSummary ? " independent-questionnaire independent-questionnaire--summary" : ""}`}
     >
       <QuestionnaireHeader
         title="Evaluación inicial"
-        current={Math.min(visibleIndex + 1, safeQuestions.length)}
-        total={safeQuestions.length}
+        segmented={!reviewing}
+        segmentCount={Math.min(totalSteps, 5)}
+        current={Math.min(progressOffset + visibleIndex + 1, totalSteps)}
+        total={totalSteps}
         progressLabel="Avance de la evaluación"
         progressText={reviewing ? "Revisión" : undefined}
         onBack={goBack}
@@ -367,34 +419,19 @@ export default function CoachIntakeQuestionnaire({
             <h2 ref={questionHeading} tabIndex={-1} className="questionnaire-title scroll-mt-28 outline-none">
               Revisa tus respuestas
             </h2>
-            <ul className="mt-6 divide-y divide-[color:var(--question-line)] rounded-2xl border border-[color:var(--question-line)] bg-[color:var(--question-card)] px-3">
-              {safeQuestions.map((item, index) => (
-                <li key={item.key} className="flex items-start justify-between gap-4 py-3">
-                  <div className="min-w-0 break-words">
-                    <p className="text-sm font-medium">{item.label}</p>
-                    <p className="mt-1 whitespace-pre-wrap text-sm text-[color:var(--text-muted)]">
-                      {displayAnswer(answers[item.key]) || "Sin responder"}
-                    </p>
-                  </div>
-                  <button type="button" disabled={submitting}
-                    aria-label={`Editar: ${item.label}`}
-                    className="min-h-11 shrink-0 px-2 text-sm font-semibold"
-                    onClick={() => { setEditingReview(true); setIndex(index); }}>
-                    Editar
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <IntakeReviewContent summary={reviewSummary} disabled={submitting}
+              answers={safeQuestions.map(({ key, label }) => ({ key, label, value: intakeChoiceValue(answers[key]), detail: answers[key]?.detail }))}
+              onEdit={(index) => { setEditingReview(true); setIndex(index); }} />
           </>
         ) : (
           <>
-            {(questionSections[question.key] || !question.required) && (
+            {questionSections[question.key] && (
               <p className="mb-2 flex items-center justify-center gap-2 text-sm font-medium text-[color:var(--question-accent)] dark:justify-start">
                 {questionSections[question.key]}
-                {!question.required && <span className="text-xs font-normal text-[color:var(--question-muted)]">Opcional</span>}
               </p>
             )}
             <IntakeQuestion
+              key={question.key}
               question={question}
               answer={answers[question.key] ?? emptyIntakeAnswer(question)}
               onAnswer={updateAnswer}
@@ -421,16 +458,6 @@ export default function CoachIntakeQuestionnaire({
                 ? submitLabel
                 : lastQuestion || editingReview ? "Revisar respuestas" : "Continuar"}
           </QuestionnaireNextButton>
-          {question && !question.required && !lastQuestion && !editingReview && !answers[question.key] ? (
-            <button
-              type="button"
-              onClick={skip}
-              disabled={submitting}
-              className="mt-1 min-h-11 w-full text-center text-sm text-[color:var(--question-muted)] disabled:opacity-50"
-            >
-              Omitir pregunta
-            </button>
-          ) : null}
         </div>
       </footer>
     </form>

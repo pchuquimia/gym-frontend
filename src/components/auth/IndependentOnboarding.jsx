@@ -1,9 +1,10 @@
-import { Check, X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import OperationLoader from "../system/OperationLoader";
 import QuestionnaireOption from "../shared/QuestionnaireOption";
+import QuestionnaireIcon from "../shared/QuestionnaireIcon";
 import MusclePriorityQuestion from "./MusclePriorityQuestion";
 import BodyBuildQuestion from "./BodyBuildQuestion";
+import OnboardingProfileField from "./OnboardingProfileField";
 import OnboardingSummary from "./OnboardingSummary";
 import WeightPicker, { BirthDatePicker, HeightPicker } from "./WeightPicker";
 import { QuestionnaireHeader, QuestionnaireNextButton } from "../shared/QuestionnaireNavigation";
@@ -30,6 +31,7 @@ const steps = [
   { field: "name", title: "¿Cómo te llamas?" },
   { summary: true, title: "Resumen de tu condición física" },
 ];
+export const athleteProfileFields = steps.filter(({ field }) => field).map(({ field }) => field);
 
 const sexOptions = [
   { id: "male", title: "Masculino", icon: "male" },
@@ -42,7 +44,7 @@ const sessionDurationOptions = [
   { id: 60, title: "60 minutos", detail: "Larga" },
   { id: 90, title: "90 minutos o más", detail: "Extendida" },
 ];
-function Choice({ group, value, selected, onChange, label, icon, detail, compact }) {
+function Choice({ group, value, selected, onChange, label, icon, iconValue, detail, compact }) {
   return (
     <label className="relative block min-w-0">
       <input
@@ -55,47 +57,9 @@ function Choice({ group, value, selected, onChange, label, icon, detail, compact
         className="peer sr-only"
       />
       <span className={`questionnaire-option ${selected ? "is-selected" : ""} ${compact ? "questionnaire-option--compact" : ""} ${icon ? "" : "questionnaire-option--text-only"}`}>
-        <QuestionnaireOption icon={icon} label={label} detail={detail} selected={selected} />
+        <QuestionnaireOption icon={icon} iconValue={iconValue} label={label} detail={detail} selected={selected} />
       </span>
     </label>
-  );
-}
-
-function ProfileField({
-  name,
-  label,
-  value,
-  error,
-  onChange,
-  minimal,
-  ...props
-}) {
-  const fieldId = `onboarding-${name}`;
-  const errorId = `onboarding-${name}-error`;
-  return (
-    <div className="min-w-0">
-      <label htmlFor={fieldId} className={minimal ? "sr-only" : "mb-1.5 block text-sm font-semibold"}>
-        {label}
-      </label>
-      <input
-        {...props}
-        id={fieldId}
-        name={name}
-        value={value}
-        onChange={(event) => onChange(name, event.target.value)}
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? errorId : undefined}
-        className={minimal ? "min-h-14 w-full border-b border-[color:var(--question-line)] bg-transparent px-3 text-center text-2xl font-medium focus-visible:!outline-none focus-visible:border-[color:var(--question-accent)] focus-visible:shadow-[0_1px_0_var(--question-accent)]" : `min-h-12 w-full rounded-xl border bg-[color:var(--question-card)] px-3 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--question-accent)] ${error ? "border-[color:var(--danger)]" : "border-[color:var(--question-line)]"}`}
-      />
-      {error && (
-        <span
-          id={errorId}
-          className="mt-1.5 block text-sm text-[color:var(--danger)]"
-        >
-          {error}
-        </span>
-      )}
-    </div>
   );
 }
 
@@ -112,11 +76,17 @@ export default function IndependentOnboarding({
   onBack,
   onExit,
   onFinish,
+  managedFields,
+  questionCount = 0,
+  onSaveAndExit,
 }) {
   const formRef = useRef(null);
   const scrollRef = useRef(null);
   const headingRef = useRef(null);
-  const { field, label, summary, title } = steps[step];
+  const flow = managedFields
+    ? managedFields.map((key) => steps.find(({ field }) => field === key))
+    : steps;
+  const { field, label, summary, title } = flow[step];
   const profileStep = field === "name";
   const muscleStep = field === "musclePriorities";
   const lifestyleStep = field === "dailyLifestyle";
@@ -171,19 +141,19 @@ export default function IndependentOnboarding({
         className="flex min-h-full w-full flex-col"
       >
         <QuestionnaireHeader
-          title={summary ? "Ya casi" : habitsStep ? "Hábitos" : "Sobre ti"}
+          title={managedFields ? "Evaluación inicial" : summary ? "Ya casi" : habitsStep ? "Hábitos" : "Sobre ti"}
           current={step + 1}
-          total={steps.length}
+          total={flow.length + questionCount}
           progressLabel="Avance de la configuración"
           onBack={step > 0 ? onBack : onExit}
           backLabel={step > 0 ? "Pregunta anterior" : "Volver al inicio de sesión"}
           disabled={saving}
           segmented
           segmentCount={5}
-          action={step > 0 && !profileStep && !summary && (
-            <button type="button" onClick={onExit} disabled={saving}
+          action={(onSaveAndExit || (step > 0 && !profileStep && !summary)) && (
+            <button type="button" onClick={onSaveAndExit || onExit} disabled={saving}
               className="min-h-11 shrink-0 rounded-xl px-2 text-sm font-semibold text-[color:var(--question-accent)] hover:bg-[color:var(--question-icon)]">
-              Salir
+              {onSaveAndExit ? "Guardar y salir" : "Salir"}
             </button>
           )}
         />
@@ -193,13 +163,14 @@ export default function IndependentOnboarding({
             <OnboardingSummary form={form} />
           ) : profileStep ? (
             <fieldset disabled={saving} className="my-auto space-y-4 py-8">
-              <ProfileField
+              <OnboardingProfileField
                 name="name"
                 label="Nombre para tu perfil"
                 value={form.name}
                 error={errors.name}
                 onChange={onChange}
                 autoComplete="name"
+                placeholder="Ej. Alex García"
                 minimal
                 maxLength={80}
                 required
@@ -218,14 +189,13 @@ export default function IndependentOnboarding({
           ) : lifestyleStep ? (
             <fieldset disabled={saving} aria-label={label} className="questionnaire-answers onboarding-habits onboarding-habits--binary">
               {lifestyleOptions.map(({ id, title: optionTitle }) => {
-                const Icon = id === "sedentary" ? Check : X;
                 const selected = form[field] === id;
                 return (
                   <label key={id} className="relative block min-w-0">
                     <input type="radio" name={field} value={id} checked={selected} className="peer sr-only"
                       onChange={() => onChange(field, id)} />
                     <span className={`questionnaire-option onboarding-habits__tile${selected ? " is-selected" : ""}`}>
-                      <span className="onboarding-habits__symbol"><Icon size={20} aria-hidden="true" /></span>
+                      <QuestionnaireIcon name={id === "sedentary" ? "desk" : "walk"} className="onboarding-habits__symbol" />
                       {optionTitle}
                     </span>
                   </label>
@@ -239,13 +209,16 @@ export default function IndependentOnboarding({
             </>
           ) : (
             <fieldset disabled={saving} aria-label={label} className={`questionnaire-answers grid min-w-0 gap-2.5${habitsStep ? " onboarding-habits" : ""}`}>
-              {options.map((option) => (
+              {options.map((option, index) => (
                 <Choice
                   key={option.id}
                   group={field}
                   value={option.id}
                   label={option.title}
-                  icon={option.icon}
+                  icon={field === "weeklyFrequency" ? "calendar"
+                    : field === "preferredSessionMinutes" ? "duration"
+                      : field === "activityLevel" ? ["rest", "walk", "runner", "weights"][index] : option.icon}
+                  iconValue={field === "weeklyFrequency" ? option.id : option.iconValue}
                   detail={option.detail}
                   selected={String(form[field]) === String(option.id)}
                   compact={compactOptions}

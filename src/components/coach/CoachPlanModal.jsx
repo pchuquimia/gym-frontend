@@ -32,7 +32,9 @@ import Button from "../ui/button";
 import ProfileAvatar from "../profile/ProfileAvatar";
 import PhotoViewSelector from "../shared/PhotoViewSelector";
 import { api } from "../../services/api";
+import { formatIntakeAnswer } from "../../utils/coachIntakeQuestions";
 import "./CoachPlanModal.css";
+import "../training/planning-typography.css";
 
 const DAY_NAMES = [
   "Lunes",
@@ -202,10 +204,7 @@ const dateLabel = (value) => {
 
 const localDateInputValue = getLocalPlanDate;
 
-const answerValue = (answer) =>
-  Array.isArray(answer?.value)
-    ? answer.value.join(", ")
-    : String(answer?.value || "").trim();
+const answerValue = (answer) => formatIntakeAnswer(answer?.value, answer?.detail);
 
 const intakeWarning = (athlete) => {
   const answers = athlete?.coachIntake?.answers || [];
@@ -326,7 +325,7 @@ function FrequencyEditor({ value, onChange, showWeekday = false }) {
     <div
       className={`mt-3 grid grid-cols-2 gap-2 ${showWeekday && (value.frequencyUnit || "week") === "week" ? "sm:grid-cols-3" : ""}`}
     >
-      <label className="text-[11px] text-[color:var(--text-muted)]">
+      <label className="plan-type-label text-[color:var(--text-muted)]">
         Cada
         <input
           type="number"
@@ -366,7 +365,7 @@ function FrequencyEditor({ value, onChange, showWeekday = false }) {
           Introduce una frecuencia entre 1 y 90, sin decimales.
         </p>
       ) : null}
-      <label className="text-[11px] text-[color:var(--text-muted)]">
+      <label className="plan-type-label text-[color:var(--text-muted)]">
         Periodo
         <select
           value={value.frequencyUnit || "week"}
@@ -392,7 +391,7 @@ function FrequencyEditor({ value, onChange, showWeekday = false }) {
         </select>
       </label>
       {showWeekday && (value.frequencyUnit || "week") === "week" ? (
-        <label className="col-span-2 text-[11px] text-[color:var(--text-muted)] sm:col-span-1">
+        <label className="col-span-2 plan-type-label text-[color:var(--text-muted)] sm:col-span-1">
           Día
           <select
             value={value.weekday || 1}
@@ -1334,7 +1333,7 @@ export default function CoachPlanModal({
         </div>
       ) : null}
       <header>
-        <h1 className="text-xl font-semibold tracking-[-0.03em]">
+        <h1 className="plan-type-title">
           Datos del plan
         </h1>
         <p className="mt-1 text-sm text-[color:var(--text-muted)]">
@@ -1365,7 +1364,7 @@ export default function CoachPlanModal({
         </span>
       </label>
       <fieldset>
-        <legend className="text-sm font-semibold">Objetivo</legend>
+        <legend className="plan-type-section">Objetivo</legend>
         <div className="mt-2 grid grid-cols-2 gap-2">
           {GOALS.map(([value, label], index) => {
             const GoalIcon = [
@@ -1400,7 +1399,7 @@ export default function CoachPlanModal({
         </div>
       </fieldset>
       <fieldset>
-        <legend className="text-sm font-semibold">Nivel</legend>
+        <legend className="plan-type-section">Nivel</legend>
         <div className="plan-editor__segmented mt-2 grid grid-cols-3 rounded-[14px] bg-[color:var(--surface-subtle)] p-1">
           {LEVELS.map(([value, label]) => (
             <button
@@ -1418,7 +1417,7 @@ export default function CoachPlanModal({
       <section className="plan-editor__dates rounded-[20px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
         <h2 className="sr-only">Fechas y duración</h2>
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <label className="rounded-[14px] bg-[color:var(--surface-subtle)] p-3 text-[11px] text-[color:var(--text-muted)]">
+          <label className="rounded-[14px] bg-[color:var(--surface-subtle)] p-3 plan-type-label text-[color:var(--text-muted)]">
             Inicio
             <input
               type="date"
@@ -1427,7 +1426,7 @@ export default function CoachPlanModal({
               className="mt-1 block w-full bg-transparent text-sm font-medium text-[color:var(--text)] outline-none"
             />
           </label>
-          <label className="rounded-[14px] bg-[color:var(--surface-subtle)] p-3 text-[11px] text-[color:var(--text-muted)]">
+          <label className="rounded-[14px] bg-[color:var(--surface-subtle)] p-3 plan-type-label text-[color:var(--text-muted)]">
             Duración
             <span className="mt-1 flex items-center gap-2">
               <input
@@ -1900,7 +1899,7 @@ export default function CoachPlanModal({
               onEnabled={(enabled) => updateFollowUp("review", { enabled })}
             >
               <div className="grid grid-cols-2 gap-2">
-                <label className="text-[11px] text-[color:var(--text-muted)]">
+                <label className="plan-type-label text-[color:var(--text-muted)]">
                   Revisar cada (semanas)
                   <input
                     type="number"
@@ -1915,7 +1914,7 @@ export default function CoachPlanModal({
                     className="mt-1 min-h-11 w-full rounded-xl bg-[color:var(--surface-subtle)] px-3 text-sm text-[color:var(--text)]"
                   />
                 </label>
-                <label className="text-[11px] text-[color:var(--text-muted)]">
+                <label className="plan-type-label text-[color:var(--text-muted)]">
                   Avisarme antes (días)
                   <input
                     type="number"
@@ -1982,7 +1981,7 @@ export default function CoachPlanModal({
         </div>
       </section>
       <section>
-        <h2 className="px-0.5 text-xs font-bold uppercase tracking-[0.08em] text-[color:var(--text-muted)]">
+        <h2 className="px-0.5 plan-type-section">
           Seguimiento
         </h2>
         <button
@@ -2030,7 +2029,7 @@ export default function CoachPlanModal({
       </section>
       {!isEditing ? (
         <section>
-          <h2 className="text-xl font-semibold tracking-[-0.03em]">
+          <h2 className="plan-type-title">
             Inicio del plan
           </h2>
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -2108,7 +2107,7 @@ export default function CoachPlanModal({
 
   return (
     <div
-      className={`coach-plan-page routines-shell plan-editor fixed inset-0 z-[90] bg-[color:var(--bg)]`}
+      className="coach-plan-page routines-shell plan-editor planning-typography fixed inset-0 z-[90] bg-[color:var(--bg)]"
     >
       <div
         ref={dialogRef}

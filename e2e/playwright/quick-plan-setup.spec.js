@@ -214,11 +214,18 @@ test("los encabezados comparten la escala y los márgenes de Tu día", async ({ 
 
 test("Rutinas alinea el título, las pestañas y el contenido en móvil y escritorio", async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    localStorage.setItem("rirfit_quick_plan_independent-athlete", JSON.stringify({
+      name: "Mi borrador de fuerza",
+      dayRoutines: { 1: "lower" },
+    }));
+  });
   await openPlanner(page, { library: true });
   const shell = page.locator(".routines-shell--library");
   const title = shell.getByRole("heading", { level: 1 });
   const tabs = shell.getByRole("tablist", { name: "Gestionar rutinas y planificaciones" });
-  await expect(shell.getByText("Borrador de fuerza", { exact: true })).toBeVisible();
+  const planDraft = shell.locator("aside").filter({ hasText: "Borrador de planificación" });
+  await expect(planDraft).toContainText("Mi borrador de fuerza");
 
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 820 });
@@ -252,6 +259,8 @@ test("Rutinas alinea el título, las pestañas y el contenido en móvil y escrit
         });
       }
       await tabs.getByRole("tab", { name: "Rutinas", exact: true }).click();
+      const draftBounds = await planDraft.boundingBox();
+      expect(draftBounds.y + draftBounds.height).toBeLessThan(strip.y);
       const newRoutine = shell.getByRole("button", { name: "Nueva rutina", exact: true });
       await expect(newRoutine).toBeInViewport({ ratio: 1 });
       await expect(newRoutine).toHaveText("Nueva rutina");
@@ -657,12 +666,13 @@ test("Ver planificaciones abre una vista propia y el calendario no cubre el avis
   const savedDraft = page.locator("aside").filter({ hasText: "Borrador de planificación" });
   await expect(savedDraft).toContainText("Mi borrador de fuerza");
   await expect(savedDraft.getByRole("button", { name: "Continuar", exact: true })).toBeVisible();
-  const [titleBounds, backBounds, actionBounds] = await Promise.all(
-    [title, page.getByRole("button", { name: "Volver", exact: true }), newPlan]
+  const [titleBounds, backBounds, actionBounds, draftBounds] = await Promise.all(
+    [title, page.getByRole("button", { name: "Volver", exact: true }), newPlan, savedDraft]
       .map((element) => element.boundingBox()),
   );
   expect(backBounds.x + backBounds.width).toBeLessThanOrEqual(titleBounds.x);
-  expect(actionBounds.y).toBeGreaterThan(titleBounds.y + titleBounds.height);
+  expect(draftBounds.y).toBeGreaterThan(titleBounds.y + titleBounds.height);
+  expect(actionBounds.y).toBeGreaterThan(draftBounds.y + draftBounds.height);
   expect(actionBounds.height).toBeGreaterThanOrEqual(44);
   if (info.project.name.includes("mobile")) {
     expect(actionBounds.x).toBeCloseTo(backBounds.x, 0);

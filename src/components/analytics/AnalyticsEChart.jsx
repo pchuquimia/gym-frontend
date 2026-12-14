@@ -17,8 +17,10 @@ export default function AnalyticsEChart({
   height = 240,
   min = 0,
   max = null,
+  axisInterval,
   baseline = null,
   context = [],
+  showBarValues = false,
 }) {
   const containerRef = useRef(null);
   const descriptionId = useId();
@@ -105,6 +107,7 @@ export default function AnalyticsEChart({
                 type: "value",
                 min,
                 ...(Number.isFinite(max) ? { max } : {}),
+                ...(axisInterval ? { interval: axisInterval } : {}),
                 splitNumber: 4,
                 axisTick: { show: false },
                 axisLine: { show: false },
@@ -143,7 +146,17 @@ export default function AnalyticsEChart({
                   },
                   areaStyle:
                     item.area && !isBar ? { opacity: 0.1, color } : undefined,
-                  barMaxWidth: 30,
+                  barMaxWidth: isBar && showBarValues ? 44 : 30,
+                  label: isBar && showBarValues
+                    ? {
+                        show: true,
+                        position: "top",
+                        distance: 5,
+                        color: text,
+                        fontWeight: 600,
+                        fontSize: 12,
+                      }
+                    : undefined,
                   itemStyle: isBar
                     ? { borderRadius: [5, 5, 1, 1] }
                     : { borderWidth: 2, borderColor: token("--card") },
@@ -198,7 +211,7 @@ export default function AnalyticsEChart({
       disposed = true;
       cleanup();
     };
-  }, [baseline, context, description, labels, max, min, series, title, unit]);
+  }, [axisInterval, baseline, context, description, labels, max, min, series, showBarValues, title, unit]);
 
   return (
     <figure aria-labelledby={descriptionId} className="relative min-w-0">
@@ -249,6 +262,8 @@ AnalyticsEChart.propTypes = {
   height: PropTypes.number,
   min: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
   max: PropTypes.number,
+  axisInterval: PropTypes.number,
   baseline: PropTypes.number,
   context: PropTypes.arrayOf(PropTypes.string),
+  showBarValues: PropTypes.bool,
 };

@@ -29,7 +29,7 @@ test("el login es visible y no desborda el viewport", async ({ page }) => {
   await page.goto("/");
 
   await expect(
-    page.getByRole("textbox", { name: "Correo o usuario" }),
+    page.getByRole("textbox", { name: "Correo electrónico" }),
   ).toBeVisible();
   await expect(page.locator('input[name="password"]')).toBeVisible();
   await expect(
@@ -95,7 +95,7 @@ test("un rechazo de autenticacion mantiene los datos y muestra feedback", async 
   await page.goto("/");
 
   await page
-    .getByRole("textbox", { name: "Correo o usuario" })
+    .getByRole("textbox", { name: "Correo electrónico" })
     .fill("usuario@prueba.com");
   await page
     .getByRole("textbox", { name: "Contraseña", exact: true })
@@ -103,10 +103,10 @@ test("un rechazo de autenticacion mantiene los datos y muestra feedback", async 
   await page.locator('button[type="submit"]').click();
 
   await expect(page.getByRole("alert")).toContainText(
-    "El correo, usuario o contraseña no son correctos.",
+    "El correo o la contraseña no son correctos.",
   );
   await expect(
-    page.getByRole("textbox", { name: "Correo o usuario" }),
+    page.getByRole("textbox", { name: "Correo electrónico" }),
   ).toHaveValue("usuario@prueba.com");
 });
 
@@ -140,15 +140,15 @@ test("el registro anuncia los errores y lleva el foco al campo que corresponde",
     await expect(createAccount).toBeInViewport();
   }
   await createAccount.press("Enter");
-  await expect(username).toBeFocused();
-  await expect(username).toHaveAccessibleDescription(
-    "Elige un nombre de usuario.",
+  await expect(username).toHaveCount(0);
+  await expect(email).toBeFocused();
+  await expect(email).toHaveAccessibleDescription(
+    "Ingresa tu correo electrónico.",
   );
   await expect(page.getByRole("alert")).toContainText(
-    "Revisa los 3 campos marcados",
+    "Revisa los 2 campos marcados",
   );
 
-  await username.fill("lucia_nueva");
   await email.fill("lucia@example.com");
   await page.locator("#register-password").fill("Rirfit1234");
   await page.locator("#register-confirmPassword").fill("Rirfit1234");
@@ -158,5 +158,4 @@ test("el registro anuncia los errores y lleva el foco al campo que corresponde",
     "Ya existe una cuenta con este correo.",
   );
   await expect(email).toHaveValue("lucia@example.com");
-  await expect(username).toHaveValue("lucia_nueva");
 });

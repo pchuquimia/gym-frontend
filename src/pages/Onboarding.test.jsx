@@ -74,6 +74,11 @@ describe("Onboarding managed evaluation", () => {
         goal: "mantenimiento",
         experienceLevel: "beginner",
         weeklyFrequency: 3,
+        gender: "female",
+        bodyBuild: "medium",
+        birthDate: "2000-02-29",
+        dailyLifestyle: "sedentary",
+        activityLevel: "1-2",
         height: 165,
         ...profile,
       },
@@ -84,22 +89,14 @@ describe("Onboarding managed evaluation", () => {
     );
   };
 
-  it("avisa y vuelve al perfil cuando faltan datos antes de enviar", async () => {
+  it("pide las medidas faltantes antes de abrir las preguntas del coach", async () => {
     setManagedUser({ weight: "" });
 
     render(<Onboarding />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: /revisar respuestas/i }),
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /enviar evaluación/i }));
-    expect(mocks.toastError).toHaveBeenCalledWith(
-      "Revisa los datos de tu perfil",
-      expect.any(Object),
-    );
     expect(
-      screen.getByRole("heading", { name: /completa tu perfil base/i }),
+      await screen.findByRole("heading", { name: /cuánto pesas actualmente/i }),
     ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
     expect(auth.completeOnboarding).not.toHaveBeenCalled();
   });
 
@@ -108,6 +105,7 @@ describe("Onboarding managed evaluation", () => {
     setManagedUser({ weight: 60 });
 
     render(<Onboarding onNavigate={onNavigate} />);
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Entreno temprano" } });
     fireEvent.click(
       await screen.findByRole("button", { name: /revisar respuestas/i }),
     );
@@ -350,9 +348,9 @@ describe("Onboarding account type", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     await waitFor(() => expect(auth.completeOnboarding).toHaveBeenCalled());
     const payload = auth.completeOnboarding.mock.calls[0][0];
+    expect(payload).not.toHaveProperty("username");
     expect(payload).toEqual(
       expect.objectContaining({
-        username: "liz",
         weight: 59,
         height: 164,
         targetWeight: 59,
@@ -411,41 +409,6 @@ describe("Onboarding account type", () => {
     fireEvent.click(screen.getByRole("radio", { name: "5–7 entrenamientos por semana" }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.getByRole("textbox", { name: "Nombre para tu perfil" })).toHaveValue("Lucía Nueva");
-  });
-
-  it("corrige un usuario ocupado desde el único campo de nombre", async () => {
-    const usernameTaken = Object.assign(new Error("Usuario en uso"), { code: "USERNAME_TAKEN" });
-    auth.completeOnboarding.mockRejectedValueOnce(usernameTaken);
-    window.localStorage.setItem("rirfit_onboarding_draft", JSON.stringify({
-      independentFlowVersion: 12,
-      step: 14,
-      name: "Lucía Nueva",
-      username: "temporal",
-      sex: "female",
-      preferredSessionMinutes: 45,
-      musclePriorities: ["legs"],
-      bodyBuild: "medium",
-      height: "176",
-      weight: "68.5",
-      targetWeight: "69.5",
-      birthDate: "2000-02-29",
-      dailyLifestyle: "sedentary",
-      activityLevel: "3-4",
-    }));
-
-    render(<Onboarding />);
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    const name = await screen.findByRole("textbox", { name: "Nombre para tu perfil" });
-    expect(name).toHaveFocus();
-    expect(screen.queryByRole("textbox", { name: "Nombre de usuario" })).toBeNull();
-    expect(screen.getByText(/ya está en uso/)).toBeVisible();
-    fireEvent.change(name, { target: { value: "Lucía Otra" } });
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    await waitFor(() => expect(auth.completeOnboarding).toHaveBeenLastCalledWith(expect.objectContaining({
-      name: "Lucía Otra",
-      username: "lucia_otra",
-    })));
   });
 
   it("conserva las selecciones de un borrador que estaba en el paso anterior de experiencia", () => {

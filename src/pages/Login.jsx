@@ -68,7 +68,7 @@ const loginErrorMessage = (error) => {
     return "No pudimos conectar con el servidor. Revisa tu conexión.";
   if (error.status >= 500)
     return "El servicio no está disponible temporalmente.";
-  return "El correo, usuario o contraseña no son correctos.";
+  return "El correo o la contraseña no son correctos.";
 };
 
 const googleRedirectErrorMessage = () => {
@@ -116,6 +116,7 @@ function LoginForm({ onNavigate }) {
   const [needsVerification, setNeedsVerification] = useState(false);
   const [resendingVerification, setResendingVerification] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
+  const [legacyLogin, setLegacyLogin] = useState(false);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -208,11 +209,11 @@ function LoginForm({ onNavigate }) {
         </div>
       ) : null}
       <div className="space-y-4">
-        <AuthField id="login-identifier" label="Correo o usuario">
+        <AuthField id="login-identifier" label={legacyLogin ? "Nombre de usuario anterior" : "Correo electrónico"}>
           <input
             id="login-identifier"
             name="identifier"
-            type="text"
+            type={legacyLogin ? "text" : "email"}
             autoComplete="username"
             required
             value={form.identifier}
@@ -225,10 +226,21 @@ function LoginForm({ onNavigate }) {
               setNeedsVerification(false);
               setVerificationSent(false);
             }}
-            placeholder="Tu correo o usuario"
+            placeholder={legacyLogin ? "Tu nombre de usuario anterior" : "nombre@correo.com"}
             className={inputClass}
           />
         </AuthField>
+        <button type="button" disabled={submitting || googleSubmitting}
+          className="text-sm text-[color:var(--auth-muted)] underline underline-offset-4"
+          onClick={() => {
+            setLegacyLogin((value) => !value);
+            setForm((previous) => ({ ...previous, identifier: "" }));
+            setError("");
+            setNeedsVerification(false);
+            setVerificationSent(false);
+          }}>
+          {legacyLogin ? "Ingresar con mi correo" : "Ingresar con un usuario anterior"}
+        </button>
         <AuthField id="login-password" icon={Lock} label="Contraseña">
           <input
             id="login-password"

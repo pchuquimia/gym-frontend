@@ -378,9 +378,12 @@ describe("MobileDailyPlan", () => {
     );
   });
 
-  it("confirma el envio mientras el coach prepara el plan", () => {
-    renderPlan({
+  it("confirma el envío y permite escribir al coach mientras prepara el plan", async () => {
+    const onOpenCoachMessages = vi.fn();
+    const { container } = renderPlan({
       journeyStage: "evaluation_submitted",
+      coach: { name: "Ana Rojas" },
+      onOpenCoachMessages,
       user: {
         name: "Pedro Invitado",
         onboarding: {
@@ -395,6 +398,10 @@ describe("MobileDailyPlan", () => {
     });
     expect(screen.getByText("Evaluación enviada")).toBeVisible();
     expect(screen.getByText("Tu coach está preparando tu plan")).toBeVisible();
+    expect(container.querySelector(".managed-start__photo")).toHaveAttribute("src", "/images/coach-dashboard.webp");
+    expect(screen.getByText(/Enviada el 9/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /Mensaje a tu coach.*Ana Rojas/ }));
+    expect(onOpenCoachMessages).toHaveBeenCalledOnce();
     expect(screen.queryByLabelText("Actividad semanal")).toBeNull();
     expect(screen.queryByText("Comenzar entrenamiento")).toBeNull();
   });

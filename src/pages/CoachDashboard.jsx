@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity,
   ArrowDown,
   ArrowLeft,
   AlertTriangle,
@@ -11,6 +10,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
   Copy,
   Dumbbell,
   FileText,
@@ -35,6 +35,13 @@ import Button from "../components/ui/button";
 import OperationLoader from "../components/system/OperationLoader";
 import Modal from "../components/shared/Modal";
 import ProfileAvatar from "../components/profile/ProfileAvatar";
+import AnalyticsEChart from "../components/analytics/AnalyticsEChart";
+import MobilePageHeader from "../components/layout/MobilePageHeader";
+import IntakeReviewContent from "../components/coach/IntakeReviewContent";
+import QuestionnaireIcon from "../components/shared/QuestionnaireIcon";
+import "../components/shared/questionnaire.css";
+import "../components/coach/coach-intake-review.css";
+import "../components/training/planning-typography.css";
 import CoachPlanModal from "../components/coach/CoachPlanModal";
 import CoachPlanActivationDialog from "../components/coach/CoachPlanActivationDialog";
 import { formatPlanStartDate } from "../utils/trainingPlanDates";
@@ -56,6 +63,7 @@ import { useAuth } from "../context/AuthContext";
 import { useUserProfile } from "../context/UserContext";
 import { useRoutines } from "../context/RoutineContext";
 import { api } from "../services/api";
+import { getAppHistoryPage } from "../utils/appNavigation";
 import {
   canAccessActiveTraining,
   readActiveTrainingSnapshot,
@@ -369,11 +377,6 @@ const activityImageFor = (routineName = "") => {
   return "/images/routine-lower-a.webp";
 };
 
-const intakeAnswerText = (answer) => {
-  if (Array.isArray(answer?.value)) return answer.value.join(", ");
-  return String(answer?.value || "").trim() || "Sin respuesta";
-};
-
 const experienceLabel = (value) =>
   ({
     beginner: "Principiante",
@@ -382,162 +385,115 @@ const experienceLabel = (value) =>
   })[value] || "Sin definir";
 
 function AthleteIntakeReview({ athlete, hasPlan, onBack, onCreatePlan }) {
-  const submitted = Boolean(
-    athlete?.coachIntake?.status === "submitted" &&
-    athlete?.coachIntake?.submittedAt,
-  );
-  const answers = athlete?.coachIntake?.answers || [];
-  const healthAnswers = answers.filter((answer) =>
-    /medical|condition|injur|lesi|dolor|salud/i.test(
-      `${answer.key} ${answer.label}`,
-    ),
-  );
-  const equipmentAnswers = answers.filter((answer) =>
-    /equipment|equipamiento|material|gimnasio/i.test(
-      `${answer.key} ${answer.label}`,
-    ),
-  );
-  const otherAnswers = answers.filter(
-    (answer) =>
-      !healthAnswers.includes(answer) && !equipmentAnswers.includes(answer),
-  );
-  const healthSummary =
-    athlete?.profile?.healthNotes ||
-    healthAnswers.map(intakeAnswerText).filter(Boolean).join(" · ") ||
-    (submitted ? "Sin restricciones declaradas" : "Por confirmar en la evaluación");
-  const equipmentSummary =
-    equipmentAnswers.map(intakeAnswerText).filter(Boolean).join(" · ") ||
-    "Por confirmar";
+  const [showAnswers, setShowAnswers] = useState(false);
+  const scrollRef = useRef(null);
+  const intake = athlete?.coachIntake;
+  const answers = intake?.answers || [];
+  const submitted = intake?.status === "submitted";
+  const profile = athlete?.profile || {};
+  const summary = {
+    ...profile,
+    sex: profile.gender,
+    ...intake?.summary,
+    ...athlete?.intakeSummary,
+  };
+  const availability = answers.find(({ key }) => key === "weekly_availability")?.value;
+  const duration = answers.find(({ key }) => key === "session_duration")?.value;
+  const equipment = answers.find(({ key }) => key === "equipment")?.value;
+  const level = { beginner: 1, intermediate: 3, advanced: 5 }[profile.experienceLevel];
+  const details = [
+    ["Experiencia", profile.experienceLevel && experienceLabel(profile.experienceLevel), "level", level],
+    ["Disponibilidad", availability || (profile.weeklyFrequency && `${profile.weeklyFrequency} ${profile.weeklyFrequency === 1 ? "día" : "días"} por semana`), "calendar"],
+    ["Duración por sesión", duration || (profile.preferredSessionMinutes && `${profile.preferredSessionMinutes} min`), "duration"],
+    ["Lugar de entrenamiento", equipment, "location"],
+  ].filter(([, value]) => value);
+  const measurements = [
+    [intake?.summary?.weight != null ? "Peso inicial" : "Peso registrado", summary.weight != null && `${summary.weight} kg`],
+    ["Altura", summary.height != null && `${summary.height} cm`],
+  ].filter(([, value]) => value);
 
   return (
-    <div className="fixed inset-0 z-[85] flex h-dvh flex-col overflow-hidden bg-[color:var(--bg)] text-[color:var(--text)]">
-      <header className="shrink-0 border-b border-[color:var(--border)]">
-        <div className="mx-auto grid min-h-16 w-full max-w-lg grid-cols-[48px_minmax(0,1fr)_48px] items-center px-5 sm:min-h-20">
-          <button
-            type="button"
-            onClick={onBack}
-            className="grid h-11 w-11 place-items-center rounded-full"
-            aria-label="Volver al perfil"
-          >
-            <ArrowLeft className="h-6 w-6" strokeWidth={1.8} />
-          </button>
-          <h1 className="truncate text-center text-lg font-semibold tracking-[-0.03em]">
-            Evaluación de {compactName(athlete?.name)}
-          </h1>
-          <span />
-        </div>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-lg space-y-5 px-5 py-5">
-          <div
-            className={`flex items-center justify-center gap-2 rounded-[16px] px-4 py-3 text-sm font-semibold ${submitted ? "bg-[#e9f7ec] text-[#2b7f43]" : "bg-amber-50 text-amber-800"}`}
-          >
-            {submitted ? (
-              <CheckCircle2 className="h-5 w-5" />
-            ) : (
-              <AlertTriangle className="h-5 w-5" />
-            )}
-            {submitted
-              ? "Evaluación inicial completada"
-              : "Evaluación pendiente"}
-          </div>
+    <div className="coach-intake-review questionnaire-screen independent-questionnaire independent-questionnaire--summary planning-typography fixed inset-0 z-[85] flex h-dvh flex-col">
+      <MobilePageHeader
+        title={`Evaluación de ${compactName(athlete?.name)}`}
+        variant="detail"
+        mobileOnly={false}
+        backLabel="Volver al perfil"
+        onBack={onBack}
+        className="coach-intake-review__header"
+      />
+      <main ref={scrollRef} className="coach-intake-review__scroll">
+        <div className="coach-intake-review__body">
+          <p className="coach-intake-review__status" data-submitted={submitted}>
+            {submitted ? <CheckCircle2 size={15} aria-hidden="true" /> : <AlertTriangle size={15} aria-hidden="true" />}
+            {submitted ? "Evaluación inicial completada" : "Evaluación pendiente"}
+          </p>
 
-          <header>
-            <h2 className="text-3xl font-semibold tracking-[-0.05em]">
-              Resumen para planificar
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-[color:var(--text-muted)]">
-              {submitted
-                ? "Datos base y respuestas proporcionadas por el alumno."
-                : "El alumno todavía no ha enviado sus respuestas. Los datos de su perfil están disponibles abajo."}
-            </p>
-          </header>
-
-          <section className="grid gap-2">
-            {[
-              [Target, "Objetivo", goalLabel(athlete?.profile?.goal)],
-              [
-                BarChart3,
-                "Experiencia",
-                experienceLabel(athlete?.profile?.experienceLevel),
-              ],
-              [
-                CalendarDays,
-                "Disponibilidad",
-                `${athlete?.profile?.weeklyFrequency || "—"} días por semana`,
-              ],
-              [Dumbbell, "Equipamiento", equipmentSummary],
-              [AlertTriangle, "Salud y restricciones", healthSummary],
-              [
-                Activity,
-                "Datos iniciales",
-                `${athlete?.profile?.weight || "—"} kg · ${athlete?.profile?.height || "—"} cm`,
-              ],
-            ].map(([Icon, label, value]) => (
-              <article
-                key={label}
-                className="flex min-h-20 items-center gap-3 rounded-[18px] border border-[color:var(--border)] bg-[color:var(--card)] p-4"
-              >
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[color:var(--surface-subtle)]">
-                  <Icon className="h-5 w-5" strokeWidth={1.8} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-[11px] text-[color:var(--text-muted)]">
-                    {label}
-                  </span>
-                  <strong className="mt-1 block text-sm font-semibold">
-                    {value}
-                  </strong>
-                </span>
-              </article>
-            ))}
-          </section>
-
-          {otherAnswers.length ? (
-            <section>
-              <h3 className="text-xl font-semibold tracking-[-0.03em]">
-                Respuestas del formulario
-              </h3>
-              <div className="mt-3 overflow-hidden rounded-[20px] border border-[color:var(--border)] bg-[color:var(--card)]">
-                {otherAnswers.map((answer) => (
-                  <article
-                    key={answer.key}
-                    className="border-b border-[color:var(--detail-row-divider)] p-4 last:border-b-0"
-                  >
-                    <p className="text-[11px] font-medium text-[color:var(--text-muted)]">
-                      {answer.label}
-                    </p>
-                    <p className="mt-1 text-sm font-medium leading-6">
-                      {intakeAnswerText(answer)}
-                    </p>
-                  </article>
-                ))}
-              </div>
-            </section>
-          ) : null}
-        </div>
-      </div>
-      <footer className="shrink-0 border-t border-[color:var(--border)] bg-[color:var(--bg)] px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
-        <div className="mx-auto w-full max-w-lg">
-          {!hasPlan && submitted ? (
-            <button
-              type="button"
-              onClick={onCreatePlan}
-              className="h-12 w-full rounded-[14px] bg-[#181918] text-sm font-semibold text-white dark:bg-[#eeeae2] dark:text-black"
-            >
-              Crear planificación desde la evaluación
-            </button>
+          {submitted ? (
+            <div>
+              {(answers.length > 0 || profile.healthNotes) && (
+                <nav className="coach-intake-review__switch" aria-label="Contenido de la evaluación">
+                  {[false, true].map((answersView) => (
+                    <button key={String(answersView)} type="button" aria-pressed={showAnswers === answersView}
+                      onClick={() => {
+                        setShowAnswers(answersView);
+                        scrollRef.current?.scrollTo({ top: 0 });
+                      }}>
+                      {answersView ? `Respuestas${answers.length ? ` (${answers.length})` : ""}` : "Resumen"}
+                    </button>
+                  ))}
+                </nav>
+              )}
+              {showAnswers ? (
+                <>
+                  <IntakeReviewContent answers={answers} coach />
+                  {profile.healthNotes && (
+                    <section className="mt-4" aria-label="Notas de salud del perfil">
+                      <h3 className="mb-1 text-sm font-semibold">Notas de salud del perfil</h3>
+                      <p className="coach-intake-review__note">{profile.healthNotes}</p>
+                    </section>
+                  )}
+                </>
+              ) : (
+                <div className="coach-intake-review__overview">
+                  {(profile.goal || details.length > 0 || measurements.length > 0) && (
+                    <section aria-label="Datos para planificar" className="coach-intake-review__facts">
+                      <h2>Datos para planificar</h2>
+                      <dl className="coach-intake-review__details">
+                        {profile.goal && (
+                          <div className="coach-intake-review__goal">
+                            <QuestionnaireIcon name="goal" />
+                            <dt>Objetivo</dt><dd>{goalLabel(profile.goal)}</dd>
+                          </div>
+                        )}
+                        {details.map(([label, value, icon, iconValue]) => (
+                          <div key={label} className="coach-intake-review__fact">
+                            <QuestionnaireIcon name={icon} value={iconValue} />
+                            <dt>{label}</dt><dd>{Array.isArray(value) ? value.join(", ") : value}</dd>
+                          </div>
+                        ))}
+                        {measurements.length > 0 && measurements.map(([label, value]) => (
+                          <div key={label} className="coach-intake-review__measurement"><dt>{label}</dt><dd>{value}</dd></div>
+                        ))}
+                      </dl>
+                    </section>
+                  )}
+                  <IntakeReviewContent summary={summary} answers={[]} coach />
+                </div>
+              )}
+            </div>
           ) : (
-            <button
-              type="button"
-              onClick={onBack}
-              className="h-12 w-full rounded-[14px] border border-[color:var(--border-strong)] text-sm font-semibold"
-            >
-              Volver al perfil
-            </button>
+            <p className="coach-intake-review__note">El alumno todavía no ha enviado sus respuestas.</p>
           )}
         </div>
-      </footer>
+      </main>
+      {!hasPlan && submitted && (
+        <footer className="coach-intake-review__footer">
+          <button type="button" className="questionnaire-action" onClick={onCreatePlan}>
+            Crear planificación desde la evaluación
+          </button>
+        </footer>
+      )}
     </div>
   );
 }
@@ -567,11 +523,12 @@ function MobileAthletePlanView({
   const planStart = activePlan?.startDate
     ? new Date(`${String(activePlan.startDate).slice(0, 10)}T12:00:00`)
     : null;
-  const currentWeek = planStart
+  const weekCount = Math.max(1, Number(activePlan?.durationWeeks || 1));
+  const currentWeek = planStart && Number.isFinite(planStart.getTime())
     ? Math.max(
         1,
         Math.min(
-          Number(activePlan?.durationWeeks || 1),
+          weekCount,
           Math.floor((today.getTime() - planStart.getTime()) / 604800000) + 1,
         ),
       )
@@ -610,12 +567,10 @@ function MobileAthletePlanView({
     );
     return { day, date, dateKey, routine, routineName, completed };
   });
-  const weekCount = Math.max(1, Number(activePlan?.durationWeeks || 1));
-
   if (!activePlan) {
     return (
-      <section className="pb-5 pt-5 lg:hidden">
-        <h2 className="text-[25px] font-bold tracking-[-0.05em]">
+      <section className="planning-typography pb-5 pt-5 lg:hidden">
+        <h2 className="plan-type-title">
           Plan actual
         </h2>
         <div className="athlete-plan-empty mt-4">
@@ -643,10 +598,10 @@ function MobileAthletePlanView({
   }
 
   return (
-    <div className={`pb-5 lg:hidden ${detailMode ? "pt-3" : "pt-5"}`}>
+    <div className={`planning-typography pb-5 lg:hidden ${detailMode ? "pt-3" : "pt-5"}`}>
       <section>
         {!detailMode ? (
-          <h2 className="text-[25px] font-bold tracking-[-0.05em]">
+          <h2 className="plan-type-title">
             {isLivePlan ? "Plan actual" : "Planificación"}
           </h2>
         ) : null}
@@ -660,15 +615,13 @@ function MobileAthletePlanView({
             height={512}
           />
           <span className="min-w-0 pr-4">
-            <strong className="block truncate text-[21px] font-semibold tracking-[-0.035em]">
+            <strong className="block truncate plan-type-title">
               {activePlan.name}
             </strong>
-            <span className="mt-1 block text-[14px] text-white/70">
-              {isLivePlan
-                ? `Semana ${currentWeek} de ${weekCount}`
-                : activePlan.status === "scheduled"
-                  ? `Comienza el ${shortPlanDate(activePlan.startDate)}`
-                  : planStatusLabel}
+            <span className="mt-1 block plan-type-label text-white/70">
+              {activePlan.status === "scheduled"
+                ? `Comienza el ${shortPlanDate(activePlan.startDate)}`
+                : planStatusLabel}
             </span>
             {isLivePlan ? (
               <span className="mt-3 flex items-center gap-3">
@@ -689,7 +642,7 @@ function MobileAthletePlanView({
           <span className="flex h-full flex-col items-center justify-center border-l border-white/15 pl-5 text-center">
             <strong className="text-2xl">{weekCount}</strong>
             <small>{weekCount === 1 ? "semana" : "semanas"}</small>
-            {endDate && <span className="mt-2 text-[14px] text-white/80">
+            {endDate && <span className="mt-2 plan-type-label text-white/80">
               Finaliza el {shortPlanDate(endDate)}
             </span>}
           </span>
@@ -698,49 +651,13 @@ function MobileAthletePlanView({
       {planControls}
 
       <section className="mt-4">
-        <h3 className="text-[22px] font-semibold tracking-[-0.04em]">
-          Semanas
-        </h3>
-        <div className="mt-4 flex items-center overflow-x-auto px-2 pb-1">
-          {Array.from({ length: weekCount }, (_, index) => index + 1).map(
-            (week, index) => {
-              const completed = week < currentWeek;
-              const current = week === currentWeek;
-              return (
-                <div key={week} className="flex min-w-0 flex-1 items-center">
-                  <span className="relative shrink-0">
-                    <span
-                      className={`grid h-11 w-11 place-items-center rounded-full text-[18px] ${
-                        current
-                          ? "bg-[#1b1c1b] font-semibold text-white"
-                          : completed
-                            ? "bg-[#dcefe1] text-[#152019]"
-                            : "bg-[color:var(--surface-subtle)] text-[color:var(--text)]"
-                      }`}
-                    >
-                      {week}
-                    </span>
-                    {completed ? (
-                      <span className="absolute -bottom-2 left-1/2 grid h-6 w-6 -translate-x-1/2 place-items-center rounded-full border-2 border-[color:var(--bg)] bg-[#181918] text-white dark:bg-[#eeeae2] dark:text-black">
-                        <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
-                      </span>
-                    ) : null}
-                  </span>
-                  {index < weekCount - 1 ? (
-                    <span className="mx-2 h-px min-w-5 flex-1 bg-[color:var(--border-strong)]" />
-                  ) : null}
-                </div>
-              );
-            },
+        <div className="athlete-plan-week">
+          <h3 className="plan-type-section">{isLivePlan ? "Esta semana" : "Semana del plan"}</h3>
+          {isLivePlan && (
+            <span className="athlete-plan-week__position">
+              Semana <strong>{currentWeek}</strong> de {weekCount}
+            </span>
           )}
-        </div>
-      </section>
-
-      <section className="mt-4">
-        <div className="flex items-center justify-between gap-4">
-          <h3 className="text-[24px] font-bold tracking-[-0.045em]">
-            {detailMode ? `Semana ${currentWeek}` : "Esta semana"}
-          </h3>
         </div>
         <div
           className={
@@ -779,21 +696,21 @@ function MobileAthletePlanView({
                   className="h-16 w-16 rounded-[12px] object-cover"
                 />
                 <span className="border-r border-[color:var(--border)] pr-3 text-center">
-                  <span className="block text-[11px] font-medium uppercase text-[color:var(--text-muted)]">
+                  <span className="block plan-type-label text-[color:var(--text-muted)]">
                     {date
                       .toLocaleDateString("es-ES", { weekday: "short" })
                       .replace(".", "")}
                   </span>
-                  <strong className="mt-0.5 block text-[19px] font-semibold">
+                  <strong className="mt-0.5 block plan-type-value">
                     {date.getDate()}
                   </strong>
                 </span>
                 <span className="min-w-0">
-                  <strong className="block truncate text-[18px] font-semibold uppercase tracking-[-0.02em]">
+                  <strong className="block truncate plan-type-value">
                     {routineName}
                   </strong>
                   <span
-                    className={`mt-1 block truncate text-[14px] ${completed ? "text-[color:var(--text)]" : "text-[color:var(--text-muted)]"}`}
+                    className={`mt-1 block truncate plan-type-label ${completed ? "text-[color:var(--text)]" : "text-[color:var(--text-muted)]"}`}
                   >
                     {completed
                       ? "Completado"
@@ -835,8 +752,8 @@ function MobileAthletePlanView({
           className="h-6 w-6 text-[color:var(--text-muted)]"
           strokeWidth={1.7}
         />
-        <span className="flex-1 text-[16px] font-medium">Próxima revisión</span>
-        <strong className="text-[16px] font-medium">
+        <span className="flex-1 plan-type-value">Próxima revisión</span>
+        <strong className="plan-type-value">
           {shortPlanDate(reviewDate)}
         </strong>
         {detailMode ? (
@@ -886,38 +803,39 @@ function MobileAthleteHistoryView({
       Number(training.durationOverrideSeconds ?? training.durationSeconds ?? 0),
     0,
   );
-  const today = new Date(`${getLocalPlanDate()}T12:00:00`);
-  const periodStart = new Date(today);
-  periodStart.setDate(today.getDate() - 27);
   const adherence = planAdherence?.percentage ?? null;
-  const weeklyCounts = [0, 0, 0, 0];
-  sortedTrainings.forEach((training) => {
-    const date = new Date(
-      `${String(training.date || training.createdAt || "").slice(0, 10)}T12:00:00`,
-    );
-    if (Number.isNaN(date.getTime())) return;
-    const elapsedDays = Math.floor(
-      (date.getTime() - periodStart.getTime()) / 86400000,
-    );
-    if (elapsedDays >= 0 && elapsedDays < 28) {
-      weeklyCounts[Math.floor(elapsedDays / 7)] += 1;
-    }
-  });
-  const chartMax = Math.max(6, Math.ceil(Math.max(...weeklyCounts, 0) / 2) * 2);
-  const chartTicks = [
-    chartMax,
-    Math.round((chartMax * 2) / 3),
-    Math.round(chartMax / 3),
-    0,
-  ];
-  const weekLabels = weeklyCounts.map((_, index) => {
-    const start = new Date(periodStart);
-    start.setDate(periodStart.getDate() + index * 7);
-    return start.toLocaleDateString("es-BO", {
-      day: "numeric",
-      month: "short",
+  const todayKey = getLocalPlanDate();
+  const weeklyChart = useMemo(() => {
+    const periodStart = new Date(`${todayKey}T00:00:00Z`);
+    periodStart.setUTCDate(periodStart.getUTCDate() - 27);
+    const counts = [0, 0, 0, 0];
+    const trainingDays = new Set(sortedTrainings.map((training) =>
+      String(training.date || training.createdAt || "").slice(0, 10),
+    ));
+    trainingDays.forEach((dateKey) => {
+      const elapsedDays = (Date.parse(`${dateKey}T00:00:00Z`) - periodStart.getTime()) / 86400000;
+      if (elapsedDays >= 0 && elapsedDays < 28) {
+        counts[Math.floor(elapsedDays / 7)] += 1;
+      }
     });
-  });
+    const labels = counts.map((_, index) => {
+      const start = new Date(periodStart);
+      start.setUTCDate(periodStart.getUTCDate() + index * 7);
+      return start.toLocaleDateString("es-BO", {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      });
+    });
+    return {
+      labels,
+      series: [{ name: "Días entrenados", type: "bar", values: counts, token: "--success" }],
+      total: counts.reduce((total, count) => total + count, 0),
+      description: `Días entrenados por semana en los últimos 28 días. ${labels
+        .map((label, index) => `${label}: ${counts[index]}`)
+        .join(", ")}.`,
+    };
+  }, [sortedTrainings, todayKey]);
   const visibleSessions = showAllSessions
     ? sortedTrainings
     : sortedTrainings.slice(0, 3);
@@ -980,51 +898,27 @@ function MobileAthleteHistoryView({
 
       {!trainingError && !loading && (
         <>
-          <section className="mt-4 border-t border-[color:var(--border)] pt-4">
-            <div className="flex items-center justify-between gap-4">
-              <h3 className="text-[23px] font-bold tracking-[-0.045em]">
-                Actividad semanal
-              </h3>
-              <span className="inline-flex items-center gap-2 text-[14px] text-[color:var(--text-muted)]">
-                <span className="h-3 w-3 rounded-full bg-[#181918] dark:bg-[#eeeae2]" />
-                Realizados
+          <section className="athlete-history__weekly">
+            <header className="athlete-history__weekly-header">
+              <div>
+                <h3>Actividad semanal</h3>
+                <p>Días entrenados por semana</p>
+              </div>
+              <span className="athlete-history__weekly-total">
+                <strong>{weeklyChart.total}</strong>
+                <span>de 28 días</span>
               </span>
-            </div>
-            <div className="mt-2 grid grid-cols-[24px_minmax(0,1fr)] gap-2">
-              <div className="flex h-[88px] flex-col justify-between text-[11px] text-[color:var(--text-muted)]">
-                {chartTicks.map((tick) => (
-                  <span key={tick}>{tick}</span>
-                ))}
-              </div>
-              <div className="relative h-[88px] border-b border-l border-[color:var(--border-strong)]">
-                {[0, 1, 2].map((line) => (
-                  <span
-                    key={line}
-                    className="absolute left-0 right-0 h-px bg-[color:var(--border)]"
-                    style={{ top: `${line * 33.333}%` }}
-                  />
-                ))}
-                <div className="absolute inset-x-0 bottom-0 top-0 flex items-end justify-around px-3">
-                  {weeklyCounts.map((count, index) => (
-                    <div
-                      key={index}
-                      className="relative flex h-full w-12 items-end justify-center"
-                      title={`${weekLabels[index]}: ${count} entrenamientos`}
-                    >
-                      <span
-                        className="w-9 rounded-t-[4px] bg-[#181918] dark:bg-[#eeeae2]"
-                        style={{
-                          height: `${count ? Math.max(8, (count / chartMax) * 68) : 0}px`,
-                        }}
-                      />
-                      <span className="absolute -bottom-5 text-[12px] text-[color:var(--text-muted)]">
-                        {weekLabels[index]}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            </header>
+            <AnalyticsEChart
+              title="Actividad semanal"
+              description={weeklyChart.description}
+              labels={weeklyChart.labels}
+              series={weeklyChart.series}
+              max={7}
+              axisInterval={1}
+              height={164}
+              showBarValues
+            />
           </section>
 
           <section className="mt-5 border-t border-[color:var(--border)] pt-3">
@@ -1032,19 +926,17 @@ function MobileAthleteHistoryView({
               <h3 className="text-[24px] font-bold tracking-[-0.045em]">
                 Sesiones
               </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  if (sortedTrainings.length > 3) {
-                    setShowAllSessions((current) => !current);
-                  }
-                }}
-                aria-disabled={sortedTrainings.length <= 3}
-                className="inline-flex h-10 items-center gap-1 text-[16px] font-medium"
-              >
-                {showAllSessions ? "Ver menos" : "Ver todas"}
-                <ChevronRight className="h-5 w-5" strokeWidth={1.8} />
-              </button>
+              {sortedTrainings.length > 3 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllSessions((current) => !current)}
+                  aria-expanded={showAllSessions}
+                  className="inline-flex h-10 items-center gap-1 text-[16px] font-medium"
+                >
+                  {showAllSessions ? "Ver menos" : "Ver todas"}
+                  <ChevronRight className="h-5 w-5" strokeWidth={1.8} />
+                </button>
+              )}
             </div>
             <div className="divide-y divide-[color:var(--border)] border-b border-[color:var(--border)]">
               {visibleSessions.map((training) => (
@@ -1102,7 +994,7 @@ function MobileAthleteHistoryView({
           ) : checkInsLoading ? (
             "Cargando check-ins…"
           ) : (
-            `${checkIns?.length || 0} check-ins registrados`
+            checkIns?.length === 1 ? "1 check-in registrado" : `${checkIns?.length || 0} check-ins registrados`
           )}
         </span>
         {checkInError && <Button variant="ghost" onClick={onRetry}>Reintentar</Button>}
@@ -1399,6 +1291,7 @@ function WeeklyReportPanel({
 
 export default function CoachDashboard({
   onNavigate = () => {},
+  onBack,
   onSelectCoachAthlete = () => {},
   coachAthlete = null,
   pageId = "trainer",
@@ -1442,14 +1335,22 @@ export default function CoachDashboard({
       : null;
   }, [coachAthlete, user]);
   const activeAthleteId = String(activeSession?.ownerId || "");
+  const coachId = String(user?.id || user?._id || "");
+  const [returnLocation] = useState(() => {
+    if (typeof window === "undefined" || pageId !== "coach_athletes") return null;
+    const saved = window.history.state?.coachAthleteLocation;
+    return saved?.coachId === coachId &&
+      (!activeAthleteId || saved.id === activeAthleteId) ? saved : null;
+  });
   const [selectedId, updateSelectedId] = useState(() => {
     if (activeSession) return activeAthleteId;
     if (pageId !== "coach_athletes" || typeof window === "undefined") {
       return "";
     }
-    return window.sessionStorage.getItem("rirfit_coach_selected_athlete") || "";
+    return window.sessionStorage.getItem("rirfit_coach_selected_athlete") || returnLocation?.id || "";
   });
   const selectedIdRef = useRef(selectedId);
+  const restoredLocation = returnLocation?.id === selectedId ? returnLocation : null;
   const pendingPlanRef = useRef(null);
   const [overviewError, setOverviewError] = useState("");
   const [overviewAttempt, setOverviewAttempt] = useState(0);
@@ -1464,10 +1365,11 @@ export default function CoachDashboard({
   const [creatingPlan, setCreatingPlan] = useState(false);
   const [initialPlanTemplateId, setInitialPlanTemplateId] = useState("");
   const [editingPlan, setEditingPlan] = useState(null);
-  const [selectedPlanId, setSelectedPlanId] = useState("");
+  const [selectedPlanId, setSelectedPlanId] = useState(restoredLocation?.planId || "");
   const [planActionId, setPlanActionId] = useState("");
-  const [athleteView, setAthleteView] = useState("summary");
-  const [planDetailMode, setPlanDetailMode] = useState(false);
+  const [athleteView, setAthleteView] = useState(restoredLocation?.view || "summary");
+  const [planDetailMode, setPlanDetailMode] = useState(Boolean(restoredLocation?.planDetailMode));
+  const [openedFromCoachHome, setOpenedFromCoachHome] = useState(Boolean(restoredLocation?.openedFromCoachHome));
   const [latestCheckIn, setLatestCheckIn] = useState(null);
   const [historyTrainings, setHistoryTrainings] = useState([]);
   const [historyCheckIns, setHistoryCheckIns] = useState([]);
@@ -1493,9 +1395,9 @@ export default function CoachDashboard({
   const [reportAttempt, setReportAttempt] = useState(0);
   const [draftLoading, setDraftLoading] = useState(false);
   const [planDraft, setPlanDraft] = useState(null);
-  const [intakeReviewOpen, setIntakeReviewOpen] = useState(false);
-  const [requestedFollowUp, setRequestedFollowUp] = useState(null);
-  const [adherenceRequested, setAdherenceRequested] = useState(false);
+  const [intakeReviewOpen, setIntakeReviewOpen] = useState(restoredLocation?.intake || "");
+  const [requestedFollowUp, setRequestedFollowUp] = useState(restoredLocation?.detail || null);
+  const [adherenceRequested, setAdherenceRequested] = useState(Boolean(restoredLocation?.adherence));
   const [reviewSaving, setReviewSaving] = useState(false);
   const [planAssignedNotice, setPlanAssignedNotice] = useState(null);
   const [planToActivate, setPlanToActivate] = useState(null);
@@ -1503,6 +1405,7 @@ export default function CoachDashboard({
   const [activatingPlan, setActivatingPlan] = useState(false);
   const [activationError, setActivationError] = useState("");
   const [planCreationSource, setPlanCreationSource] = useState("");
+  const [canGoBackInAthletes, setCanGoBackInAthletes] = useState(Boolean(restoredLocation?.canGoBack));
 
   const selectionVersion = useRef(0);
   const setSelectedId = useCallback((id) => {
@@ -1514,10 +1417,11 @@ export default function CoachDashboard({
     setEditingPlan(null);
     setPlanDraft(null);
     setDraftLoading(false);
-    setIntakeReviewOpen(false);
+    setIntakeReviewOpen("");
     setRequestedFollowUp(null);
     setAdherenceRequested(false);
     setPlanDetailMode(false);
+    setOpenedFromCoachHome(false);
     setInitialPlanTemplateId("");
     setPlanAssignedNotice(null);
     setPlanCreationSource("");
@@ -1528,24 +1432,125 @@ export default function CoachDashboard({
     setOverviewError("");
     setAthleteView("summary");
     setSelectedPlanId("");
+    setCanGoBackInAthletes(false);
     setReportResult(null);
     updateSelectedId(id);
   }, []);
+
+  const applyAthleteLocation = useCallback((location) => {
+    setSelectedId(location?.id || "");
+    setAthleteView(location?.view || "summary");
+    setSelectedPlanId(location?.planId || "");
+    setPlanDetailMode(Boolean(location?.planDetailMode));
+    setOpenedFromCoachHome(Boolean(location?.openedFromCoachHome));
+    setRequestedFollowUp(location?.detail || null);
+    setAdherenceRequested(Boolean(location?.adherence));
+    setIntakeReviewOpen(location?.intake || "");
+    setCanGoBackInAthletes(Boolean(location?.canGoBack));
+  }, [setSelectedId]);
+
+  useEffect(() => {
+    if (pageId !== "coach_athletes") return;
+    const handlePopState = ({ state }) => {
+      if (getAppHistoryPage(state) !== pageId) return;
+      const saved = state.coachAthleteLocation;
+      if (activeAthleteId && saved?.id && saved.id !== activeAthleteId) return;
+      applyAthleteLocation(saved?.coachId === coachId ? saved : null);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [activeAthleteId, applyAthleteLocation, coachId, pageId]);
+
+  const athleteLocation = useMemo(() => ({
+    coachId,
+    id: selectedId,
+    view: athleteView,
+    planId: selectedPlanId,
+    planDetailMode,
+    openedFromCoachHome,
+    detail: requestedFollowUp,
+    adherence: adherenceRequested,
+    intake: intakeReviewOpen,
+    canGoBack: canGoBackInAthletes,
+  }), [coachId, selectedId, athleteView, selectedPlanId, planDetailMode, openedFromCoachHome, requestedFollowUp,
+    adherenceRequested, intakeReviewOpen, canGoBackInAthletes]);
+
+  useEffect(() => {
+    if (pageId !== "coach_athletes" || getAppHistoryPage(window.history.state) !== pageId) return;
+    window.history.replaceState({ ...window.history.state, coachAthleteLocation: athleteLocation }, "");
+  }, [athleteLocation, pageId]);
+
+  const openAthleteLocation = (location) => {
+    const next = { coachId, canGoBack: true, ...location };
+    if (getAppHistoryPage(window.history.state) === "coach_athletes") {
+      // App owns the top-level page and its navigation index. Keep both on entries within the profile.
+      window.history.replaceState({ ...window.history.state, scrollY: window.scrollY, coachAthleteLocation: athleteLocation }, "");
+      window.history.pushState({ ...window.history.state, scrollY: 0, coachAthleteLocation: next }, "");
+    } else {
+      next.canGoBack = false;
+    }
+    applyAthleteLocation(next);
+  };
+
+  const openAthlete = (id) => {
+    const athleteId = String(id);
+    if (selectedId === athleteId || (activeAthleteId && athleteId !== activeAthleteId)) return;
+    openAthleteLocation({ id: athleteId });
+  };
+
+  const openAthleteView = (view, planId = "", options = {}) => {
+    if (view === athleteView && planId === selectedPlanId && !requestedFollowUp &&
+        !adherenceRequested && !options.detail && !options.adherence) return;
+    openAthleteLocation({ id: selectedId, view, planId, planDetailMode, openedFromCoachHome, ...options });
+  };
+
+  const openIntakeReview = () => {
+    openAthleteLocation({ ...athleteLocation, intake: "profile", canGoBack: true });
+  };
+
+  const closeIntakeReview = () => {
+    if (canGoBackInAthletes && intakeReviewOpen === "profile") window.history.back();
+    else setIntakeReviewOpen("");
+  };
+
+  const returnInsideAthlete = () => {
+    if (canGoBackInAthletes) {
+      window.history.back();
+    } else if (planDetailMode) {
+      setPlanDetailMode(false);
+      if (onBack) onBack("rutinas");
+      else onNavigate("rutinas");
+    } else if (openedFromCoachHome) {
+      if (onBack) onBack("trainer");
+      else onNavigate("trainer");
+    } else if (selectedPlanId && athleteView === "plan") {
+      setSelectedPlanId("");
+    } else if (athleteView !== "summary") {
+      setAthleteView("summary");
+      setSelectedPlanId("");
+      setRequestedFollowUp(null);
+      setAdherenceRequested(false);
+    } else {
+      applyAthleteLocation(null);
+      if (!activeSession) onSelectCoachAthlete(null);
+    }
+  };
 
   const openAthleteMessages = useCallback((id) => {
     window.sessionStorage.setItem("rirfit_message_peer", String(id));
     onNavigate("coach_messages");
   }, [onNavigate]);
 
-  const openFollowUpDestination = useCallback((destination, athleteId) => {
+  const openFollowUpDestination = useCallback((destination, athleteId, fromCoachHome) => {
     if (destination.view === "messages") {
       openAthleteMessages(athleteId);
       return;
     }
     setAthleteView(destination.view);
+    setOpenedFromCoachHome(fromCoachHome === true);
     setRequestedFollowUp(destination.detail || null);
     setAdherenceRequested(Boolean(destination.adherence));
-    if (destination.intake) setIntakeReviewOpen(true);
+    if (destination.intake) setIntakeReviewOpen("notice");
     if (destination.view === "plan") setSelectedPlanId(String(destination.planId || ""));
   }, [openAthleteMessages]);
 
@@ -1555,8 +1560,21 @@ export default function CoachDashboard({
       toast.info("Finaliza o cancela la sesión supervisada antes de abrir otro alumno.");
       return;
     }
-    setSelectedId(id);
-    openFollowUpDestination(followUpDestination(notice), id);
+    const destination = followUpDestination(notice);
+    if (destination.view === "messages") {
+      openAthleteMessages(id);
+    } else {
+      openAthleteLocation({
+        id,
+        view: destination.view,
+        planDetailMode: id === selectedId && planDetailMode,
+        openedFromCoachHome: id === selectedId && openedFromCoachHome,
+        planId: String(destination.planId || ""),
+        detail: destination.detail,
+        adherence: destination.adherence,
+      });
+      if (destination.intake) setIntakeReviewOpen("notice");
+    }
   };
 
   useEffect(() => {
@@ -1564,7 +1582,9 @@ export default function CoachDashboard({
     try {
       const pending = JSON.parse(window.sessionStorage.getItem(COACH_FOLLOW_UP_INTENT_KEY) || "null");
       window.sessionStorage.removeItem(COACH_FOLLOW_UP_INTENT_KEY);
-      if (pending?.athleteId === String(selectedId)) openFollowUpDestination(pending.destination, selectedId);
+      if (pending?.athleteId === String(selectedId)) {
+        openFollowUpDestination(pending.destination, selectedId, pending.fromCoachHome);
+      }
     } catch {
       // An invalid navigation intent can be ignored.
     }
@@ -1797,7 +1817,7 @@ export default function CoachDashboard({
     setSelectedId("");
     setOverview(null);
     onSelectCoachAthlete(null);
-  }, [athletes, loading, onSelectCoachAthlete, selectedId]);
+  }, [athletes, loading, onSelectCoachAthlete, selectedId, setSelectedId]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -1809,7 +1829,7 @@ export default function CoachDashboard({
       setLatestCheckIn(null);
       setHistoryTrainings([]);
       setHistoryCheckIns([]);
-      setIntakeReviewOpen(false);
+      setIntakeReviewOpen("");
       setPlanAssignedNotice(null);
       setPlanCreationSource("");
       return;
@@ -1886,12 +1906,14 @@ export default function CoachDashboard({
     setHistoryErrors({});
     setHistoryTrainings([]);
     setHistoryCheckIns([]);
+    const from = localDateKey(fromDate);
     api.getTrainings({
       athleteId: selectedId,
-      from: localDateKey(fromDate),
+      from,
       to,
       page: 1,
       limit: 90,
+      fields: "date,createdAt,routineName,durationSeconds,durationOverrideSeconds",
     })
       .then((response) => {
         if (!active) return;
@@ -1902,7 +1924,7 @@ export default function CoachDashboard({
       })
       .finally(() => active && setHistoryLoading(false));
 
-    api.getCheckIns(selectedId)
+    api.getCheckIns(selectedId, { from, to })
       .then((response) => {
         if (active) setHistoryCheckIns(response?.checkIns || []);
       })
@@ -2357,9 +2379,9 @@ export default function CoachDashboard({
       localStorage.removeItem("edit_training_id");
       localStorage.removeItem("edit_training_date");
       localStorage.setItem("view_training_id", trainingId);
-      if (training.date) {
-        localStorage.setItem("view_training_date", training.date);
-      }
+      const trainingDate = training.date || training.createdAt;
+      if (trainingDate) localStorage.setItem("view_training_date", String(trainingDate).slice(0, 10));
+      else localStorage.removeItem("view_training_date");
     }
     onNavigate("registrar", { trainingView: true });
   };
@@ -2471,7 +2493,7 @@ export default function CoachDashboard({
           }
           if (typeof window !== "undefined") {
             window.sessionStorage.setItem(COACH_FOLLOW_UP_INTENT_KEY, JSON.stringify({
-              athleteId: String(athleteId), destination,
+              athleteId: String(athleteId), destination, fromCoachHome: true,
             }));
             window.sessionStorage.setItem(
               "rirfit_coach_selected_athlete",
@@ -2757,7 +2779,7 @@ export default function CoachDashboard({
                           });
                           return;
                         }
-                        setSelectedId(id);
+                        openAthlete(id);
                       }}
                     />
                   );
@@ -2820,7 +2842,7 @@ export default function CoachDashboard({
                           });
                           return;
                         }
-                        setSelectedId(id);
+                        openAthlete(id);
                       }}
                     />
                   );
@@ -2847,12 +2869,12 @@ export default function CoachDashboard({
             <div className="hidden lg:block">
               <PortfolioOverview
                 portfolio={portfolio}
-                onSelectAthlete={setSelectedId}
+                onSelectAthlete={openAthlete}
               />
             </div>
           ) : overviewError && !loadingOverview ? (
             <div>
-              <Button variant="ghost" onClick={() => setSelectedId("")}>Volver a alumnos</Button>
+              <Button variant="ghost" onClick={returnInsideAthlete}>Volver</Button>
               <CoachDataError
                 message={overviewError}
                 onRetry={() => setOverviewAttempt((attempt) => attempt + 1)}
@@ -2872,29 +2894,19 @@ export default function CoachDashboard({
             <section className="coach-athlete-profile min-w-0">
               <CoachAthleteHeader
                 athlete={overview.athlete}
-                goal={goalLabel(overview.athlete.profile?.goal)}
-                lastTraining={
-                  overview.recentTrainings?.[0]?.date ||
-                  overview.athlete.lastTraining?.date
-                }
+                goal={overview.athlete.profile?.goal && goalLabel(overview.athlete.profile.goal)}
                 activeSession={activeSession}
                 title={planDetailMode ? "Plan del alumno" : "Perfil del alumno"}
                 planDetail={planDetailMode}
-                onBack={() => {
-                  if (planDetailMode) {
-                    setPlanDetailMode(false);
-                    onNavigate("rutinas");
-                  } else {
-                    setSelectedId("");
-                    if (!activeSession) onSelectCoachAthlete(null);
-                  }
-                }}
+                onBack={returnInsideAthlete}
+                backLabel={planDetailMode && !canGoBackInAthletes ? "Volver a planificaciones"
+                  : openedFromCoachHome && !canGoBackInAthletes ? "Volver al inicio del coach"
+                  : canGoBackInAthletes || athleteView !== "summary" ? "Volver a la vista anterior" : "Volver a alumnos"}
                 onMessage={() => openAthleteMessages(selectedId)}
-                onEditPlan={athleteView === "plan" && selectedPlan ? undefined : () => {
+                onEditPlan={athleteView === "plan" && !selectedPlan ? () => {
                   if (canEditCurrentPlan) setEditingPlan(activePlan);
                   else setCreatingPlan(true);
-                }}
-                hideMobilePlanAction={athleteView === "plan"}
+                } : undefined}
                 planActionLabel={canEditCurrentPlan ? "Editar plan" : "Crear plan"}
                 onRelease={releaseAthlete}
               />
@@ -2915,42 +2927,57 @@ export default function CoachDashboard({
                     role="tab"
                     key={item.id}
                     aria-selected={athleteView === item.id}
-                    onClick={() => {
-                      setAdherenceRequested(false);
-                      setAthleteView(item.id);
-                    }}
+                    onClick={() => openAthleteView(item.id, item.id === "plan" ? selectedPlanId : "")}
                   >
                     {item.label}
                   </button>
                 ))}
               </div>
 
-              {athleteView === "summary" && actionAlerts.length > 0 && (
-                <section aria-label="Por revisar" className="mt-4 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-4">
-                  <h2 className="text-base font-semibold">Por revisar</h2>
-                  <ul className="mt-2 divide-y divide-[color:var(--border)]">
-                    {actionAlerts.map((alert) => (
-                      <li key={`${alert.code || alert.title}-${alert.entityId || alert.planId || ""}`}>
-                        <button
-                          type="button"
-                          className="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left text-sm"
-                          onClick={() => {
-                            const destination = followUpDestination(alert);
-                            openFollowUpDestination(
-                              destination.view === "summary" && !destination.intake ? { view: "activity" } : destination,
-                              selectedId,
-                            );
-                          }}
-                        >
-                          <span className="min-w-0">
-                            <span className="block font-medium">{alert.title}</span>
-                            {alert.detail && <span className="mt-0.5 block text-xs text-[color:var(--text-muted)]">{alert.detail}</span>}
+              {actionAlerts.length > 0 && (
+                <section aria-label="Por revisar" className="athlete-review" hidden={athleteView !== "summary"}>
+                  <details>
+                    <summary className="athlete-review__summary">
+                      <span className="athlete-review__icon"><ClipboardList size={17} aria-hidden="true" /></span>
+                      <span className="athlete-review__heading">
+                        <span className="athlete-review__label">
+                          <strong>Por revisar</strong>
+                          <span className="athlete-review__count" aria-label={actionAlerts.length === 1 ? "1 aviso" : `${actionAlerts.length} avisos`}>
+                            {actionAlerts.length}
                           </span>
-                          <ChevronRight className="shrink-0" size={16} aria-hidden="true" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                        </span>
+                        {actionAlerts.length === 1 && (
+                          <small className="athlete-review__preview">{actionAlerts[0].title}</small>
+                        )}
+                      </span>
+                      <ChevronDown className="athlete-review__toggle" size={16} aria-hidden="true" />
+                    </summary>
+                    <ul className="athlete-review__list">
+                      {actionAlerts.map((alert) => (
+                        <li key={`${alert.code || alert.title}-${alert.entityId || alert.planId || ""}`}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const destination = followUpDestination(alert);
+                              if (destination.intake) openIntakeReview();
+                              else if (destination.view === "messages") openAthleteMessages(selectedId);
+                              else openAthleteView(
+                                destination.view === "summary" ? "activity" : destination.view,
+                                String(destination.planId || ""),
+                                { detail: destination.detail, adherence: destination.adherence },
+                              );
+                            }}
+                          >
+                            <span>
+                              <strong>{alert.title}</strong>
+                              {alert.detail && <small>{alert.detail}</small>}
+                            </span>
+                            <ChevronRight size={16} aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 </section>
               )}
 
@@ -2992,9 +3019,9 @@ export default function CoachDashboard({
                       });
                       onNavigate("nutricion");
                     }}
-                    onOpenPlan={() => setAthleteView("plan")}
-                    onOpenHistory={() => setAthleteView("activity")}
-                    onReviewIntake={() => setIntakeReviewOpen(true)}
+                    onOpenPlan={() => openAthleteView("plan")}
+                    onOpenHistory={() => openAthleteView("activity")}
+                    onReviewIntake={openIntakeReview}
                     onCreatePlan={() => setCreatingPlan(true)}
                   />
                 </>
@@ -3037,7 +3064,7 @@ export default function CoachDashboard({
                                 const isSelected = id === String(activePlan?._id || activePlan?.id || "");
                                 return (
                                   <li key={id}>
-                                    <button type="button" aria-current={isSelected ? "true" : undefined} onClick={() => setSelectedPlanId(id)} className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-sm ${isSelected ? "bg-[color:var(--surface-subtle)]" : ""}`}>
+                                    <button type="button" aria-current={isSelected ? "true" : undefined} onClick={() => openAthleteView("plan", id)} className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-sm ${isSelected ? "bg-[color:var(--surface-subtle)]" : ""}`}>
                                       <span className="min-w-0 break-words font-medium">{plan.name}</span>
                                       <Badge variant={plan.status}>{PLAN_STATUS_LABELS[plan.status] || plan.status}</Badge>
                                     </button>
@@ -3077,7 +3104,7 @@ export default function CoachDashboard({
                       {selectedPlanId ? (
                         <button
                           type="button"
-                          onClick={() => setSelectedPlanId("")}
+                          onClick={() => openAthleteView("plan")}
                           className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] px-3 text-xs font-black uppercase dark:rounded-[3px]"
                         >
                           <ArrowLeft className="h-4 w-4" /> Todas
@@ -3112,7 +3139,7 @@ export default function CoachDashboard({
                               }
                               title={plan.name}
                               description={`${plan.durationWeeks} semanas · ${configured}/${trainingDays.length} rutinas`}
-                              onClick={() => setSelectedPlanId(id)}
+                              onClick={() => openAthleteView("plan", id)}
                               className="athlete-plan-catalog-card"
                             >
                               <span
@@ -3371,7 +3398,14 @@ export default function CoachDashboard({
                       overview={overview}
                       latestCheckIn={latestCheckIn}
                       requestedDetail={requestedFollowUp}
-                      onCloseRequestedDetail={() => setRequestedFollowUp(null)}
+                      onOpenDetail={(type) => openAthleteView("insights", "", {
+                        adherence: adherenceRequested,
+                        detail: { type, fromCard: true },
+                      })}
+                      onCloseRequestedDetail={() => {
+                        if (requestedFollowUp?.fromCard) returnInsideAthlete();
+                        else setRequestedFollowUp(null);
+                      }}
                     />
                     {!adherenceRequested && reportPanel}
                   </>
@@ -3386,9 +3420,9 @@ export default function CoachDashboard({
         <AthleteIntakeReview
           athlete={overview.athlete}
           hasPlan={Boolean(activePlan)}
-          onBack={() => setIntakeReviewOpen(false)}
+          onBack={closeIntakeReview}
           onCreatePlan={() => {
-            setIntakeReviewOpen(false);
+            closeIntakeReview();
             setPlanCreationSource("evaluation");
             setCreatingPlan(true);
           }}

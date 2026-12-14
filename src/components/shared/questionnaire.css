@@ -127,7 +127,37 @@
 .questionnaire-option__icon {
   width: 2.35rem;
   height: 2.35rem;
+}
+
+.rirfit-question-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.rirfit-question-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
+}
+
+.rirfit-question-icon__badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  min-width: 0.95rem;
+  height: 0.95rem;
+  padding-inline: 0.1rem;
+  place-items: center;
+  border-radius: 0.35rem;
+  background: #403562;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .questionnaire-option__copy {

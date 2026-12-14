@@ -259,8 +259,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ frequency, today: getLocalPlanDate() }),
     }),
-  getCheckIns: (athleteId = "") =>
-    request(`/api/check-ins${athleteId ? `?athleteId=${athleteId}` : ""}`),
+  getCheckIns: (athleteId = "", { from, to } = {}) => {
+    const query = new URLSearchParams();
+    if (athleteId) query.set("athleteId", athleteId);
+    if (from) query.set("from", from);
+    if (to) query.set("to", to);
+    return request(`/api/check-ins${query.size ? `?${query}` : ""}`);
+  },
   getLatestCheckIn: (athleteId = "") =>
     request(
       `/api/check-ins/latest${athleteId ? `?athleteId=${athleteId}` : ""}`,

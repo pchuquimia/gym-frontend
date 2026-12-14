@@ -19,10 +19,8 @@ import { toast } from "../utils/toast";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
 import {
-  normalizeUsername,
   validateEmail,
   validatePassword,
-  validateUsername,
 } from "../utils/authValidation";
 import { getUserHome } from "../utils/userFlow";
 import { readCoachInvitation } from "../utils/coachInvitation";
@@ -31,7 +29,6 @@ const inputClass =
   "h-14 w-full border-0 border-b border-[color:var(--auth-control-border)] bg-transparent pl-4 pr-4 font-sans text-sm font-normal tracking-normal text-[#50524d] outline-none transition placeholder:font-normal placeholder:text-[color:var(--auth-muted)] placeholder:opacity-100 hover:border-[color:var(--auth-muted)] focus:border-[color:var(--auth-text)] focus:ring-0";
 
 const validateForm = (form) => ({
-  username: validateUsername(form.username),
   email: validateEmail(form.email),
   password: validatePassword(form.password),
   confirmPassword:
@@ -43,7 +40,6 @@ const validateForm = (form) => ({
 export default function Register({ onNavigate = () => {} }) {
   const { register, loginWithGoogle } = useAuth();
   const [form, setForm] = useState({
-    username: "",
     email: "",
     password: "",
     confirmPassword: "",
@@ -104,7 +100,6 @@ export default function Register({ onNavigate = () => {} }) {
     try {
       const result = await register({
         ...form,
-        username: normalizeUsername(form.username),
         email: form.email.trim(),
         coachInvitationToken: readCoachInvitation() || undefined,
       });
@@ -118,13 +113,7 @@ export default function Register({ onNavigate = () => {} }) {
       onNavigate("onboarding");
     } catch (error) {
       if (error.status === 409) {
-        const usernameTaken =
-          error.code === "USERNAME_TAKEN" || /usuario/i.test(error.message);
-        reportFieldErrors(
-          usernameTaken
-            ? { username: "Este nombre de usuario ya está en uso." }
-            : { email: "Ya existe una cuenta con este correo." },
-        );
+        reportFieldErrors({ email: "Ya existe una cuenta con este correo." });
       } else if (!error.status) {
         setRequestError(
           "No pudimos conectar con el servidor. Revisa tu conexión.",
@@ -267,33 +256,6 @@ export default function Register({ onNavigate = () => {} }) {
               : `Revisa los ${invalidCount} campos marcados para crear tu cuenta.`}
           </p>
         )}
-        <AuthField
-          id="register-username"
-          label="Nombre de usuario"
-          error={errors.username}
-        >
-          <input
-            id="register-username"
-            name="username"
-            type="text"
-            autoComplete="username"
-            inputMode="text"
-            maxLength={20}
-            value={form.username}
-            onChange={(event) => {
-              const value = event.target.value.toLowerCase();
-              setForm((previous) => ({ ...previous, username: value }));
-              if (errors.username) {
-                setErrors((previous) => ({ ...previous, username: "" }));
-              }
-              if (requestError) setRequestError("");
-            }}
-            onBlur={handleBlur("username")}
-            placeholder="usuario"
-            className={inputClass}
-            {...fieldProps("username")}
-          />
-        </AuthField>
         <AuthField
           id="register-email"
           icon={Mail}

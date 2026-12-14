@@ -1359,7 +1359,7 @@ function Dashboard({
     staleTime: 60 * 1000,
   });
   const managedCoach = managedAthleteStage
-    ? coachRelationshipQuery.data?.coach || { name: "Tu coach" }
+    ? coachRelationshipQuery.data?.coach ?? null
     : null;
 
   useEffect(() => {
@@ -2656,6 +2656,10 @@ function Dashboard({
         workoutSeries={workoutSeries}
         onOpenProfile={() => onNavigate("perfil")}
         onStartEvaluation={() => onNavigate("onboarding", { resumeIntake: hasSavedIntakeDraft(authUser) })}
+        onOpenCoachMessages={authUser?.assignedTrainerId ? () => {
+          sessionStorage.setItem("rirfit_message_peer", String(authUser.assignedTrainerId));
+          onNavigate("coach_messages");
+        } : undefined}
         onOpenScheduledPlan={(id) => onNavigate("plan_progreso", { progressPlanId: id })}
         onOpenPlan={() =>
           onNavigate("plan_progreso", {

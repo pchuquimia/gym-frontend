@@ -6,6 +6,7 @@ import {
   Check,
   ChevronRight,
   Clock3,
+  MessageCircle,
 } from "lucide-react";
 import WorkoutSeriesCard from "./WorkoutMuscleChart";
 import { buildWorkoutWeeks } from "../../utils/workoutMuscleSeries";
@@ -43,10 +44,11 @@ const formatHeaderDate = (value) => {
 
 const formatSubmittedAt = (value) => {
   const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return "Evaluación recibida";
+  if (!date || Number.isNaN(date.getTime())) return "";
   return `Enviada el ${date.toLocaleDateString("es-BO", {
     day: "numeric",
     month: "short",
+    timeZone: "America/La_Paz",
   })}`;
 };
 
@@ -117,7 +119,6 @@ function DashboardHeader({
 
 function ManagedOnboarding({
   stage,
-  coach,
   submittedAt,
   hasDraft,
   hasFinalReceipt,
@@ -127,6 +128,8 @@ function ManagedOnboarding({
 }) {
   const pending = stage === "evaluation_pending";
   const scheduled = stage === "plan_scheduled";
+  const awaitingFirstPlan = !pending && !scheduled && !hasFinalReceipt;
+  const receiptDate = awaitingFirstPlan ? formatSubmittedAt(submittedAt) : "";
   const title = pending
     ? "Tu evaluación inicial"
     : scheduled
@@ -140,16 +143,16 @@ function ManagedOnboarding({
       ? `${planning?.name || "Tu nueva planificación"} comenzará${planning?.startDate ? ` el ${new Date(planning.startDate).toLocaleDateString("es-BO", { day: "numeric", month: "long", timeZone: "UTC" })}` : " pronto"}.`
       : hasFinalReceipt
         ? "Cuando tu coach asigne tu siguiente plan, lo verás aquí."
-        : `${coach?.name || "Tu coach"} ya recibió tu evaluación y está definiendo tus entrenamientos.`;
+        : "Tu primera planificación aparecerá aquí cuando esté lista.";
   const thumbnail = pending
     ? DAILY_CARD_IMAGES.check_in
     : scheduled
       ? DAILY_CARD_IMAGES.ready
-      : DAILY_CARD_IMAGES.plan;
+      : awaitingFirstPlan ? "/images/coach-dashboard.webp" : DAILY_CARD_IMAGES.plan;
   return (
     <>
       <section
-        className={`managed-start ${pending ? "managed-start--pending" : ""}`}
+        className={`managed-start${pending ? " managed-start--pending" : ""}${awaitingFirstPlan ? " managed-start--receipt" : ""}`}
         aria-label={pending ? "Tu punto de partida" : "Estado de tu plan"}
       >
         <img
@@ -163,17 +166,19 @@ function ManagedOnboarding({
         <div className="managed-start__shade" />
         <div className="managed-start__content">
           <span className="managed-start__badge">
-            {pending ? "Tu punto de partida" : hasFinalReceipt ? "Próxima planificación" : "Evaluación enviada"}
+            {awaitingFirstPlan && <Check size={13} aria-hidden="true" />}
+            {pending ? "Tu punto de partida" : scheduled ? "Programada" : hasFinalReceipt ? "Próxima planificación" : "Evaluación enviada"}
           </span>
           <h2>{title}</h2>
           <p>
             {description}
           </p>
-          <div className="managed-start__footer">
-            {(pending || !hasFinalReceipt) && <small>
-              <Clock3 size={13} />
-              {pending ? (hasDraft ? "En curso" : "5–7 min") : formatSubmittedAt(submittedAt)}
+          {(pending || (scheduled && planning?.id && onOpenScheduledPlan) || receiptDate) && <div className="managed-start__footer">
+            {pending && <small>
+              <Clock3 size={13} aria-hidden="true" />
+              {hasDraft ? "En curso" : "5–7 min"}
             </small>}
+            {receiptDate && <small>{receiptDate}</small>}
             {scheduled && planning?.id && onOpenScheduledPlan && (
               <button type="button" className="managed-start__action"
                 onClick={() => onOpenScheduledPlan(planning.id)}>
@@ -189,10 +194,27 @@ function ManagedOnboarding({
                 {hasDraft ? "Continuar evaluación" : "Comenzar evaluación"} <ArrowRight size={16} />
               </button>
             )}
-          </div>
+          </div>}
         </div>
       </section>
     </>
+  );
+}
+
+function CoachConversation({ coach, onOpen }) {
+  return (
+    <button type="button" onClick={onOpen} className="managed-conversation">
+      <span className="managed-conversation__avatar" aria-hidden="true">
+        {coach?.name ? <ProfileAvatar avatarId={coach.profile?.avatarId} photoId={coach.profile?.avatarPhotoId}
+          gender={coach.profile?.gender} name={coach.name} className="h-full w-full" />
+          : <MessageCircle size={20} />}
+      </span>
+      <span className="managed-conversation__copy">
+        <strong>Mensaje a tu coach</strong>
+        {coach?.name && <small>{coach.name}</small>}
+      </span>
+      <ChevronRight size={18} aria-hidden="true" />
+    </button>
   );
 }
 
@@ -485,6 +507,7 @@ export default function MobileDailyPlan({
   readOnly = false,
   onOpenProfile,
   onStartEvaluation,
+  onOpenCoachMessages,
   onOpenScheduledPlan,
   onOpenPlan,
   onTryStarterRoutine,
@@ -634,10 +657,9 @@ export default function MobileDailyPlan({
         <div
           className={`managed-dashboard ${nutritionContent ? "has-meals" : ""}`}
         >
-          <div className={hasFinalReceipt ? "space-y-5" : undefined}>
+          <div className="managed-dashboard__main">
             <ManagedOnboarding
               stage={journeyStage}
-              coach={coach}
               submittedAt={user?.coachIntake?.submittedAt}
               hasDraft={journeyStage === "evaluation_pending" && hasSavedIntakeDraft(user)}
               hasFinalReceipt={hasFinalReceipt}
@@ -645,6 +667,9 @@ export default function MobileDailyPlan({
               onStartEvaluation={onStartEvaluation}
               onOpenScheduledPlan={onOpenScheduledPlan}
             />
+            {journeyStage !== "evaluation_pending" && !readOnly && onOpenCoachMessages && (
+              <CoachConversation coach={coach} onOpen={onOpenCoachMessages} />
+            )}
             {hasFinalReceipt && trackingSection}
           </div>
           {nutritionContent}

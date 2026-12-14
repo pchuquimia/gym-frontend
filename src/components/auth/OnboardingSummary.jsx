@@ -28,7 +28,7 @@ function scaleColorAt(position) {
   return `color-mix(in srgb, ${startColor} ${startShare}%, ${endColor})`;
 }
 
-export default function OnboardingSummary({ form }) {
+export default function OnboardingSummary({ form, audience = "athlete" }) {
   const bmi = calculateOnboardingBmi(form.height, form.weight);
   const birthDate = birthDateParts(form.birthDate);
   const [year, month, day] = getBirthDateLimits().today;
@@ -43,6 +43,8 @@ export default function OnboardingSummary({ form }) {
     { Icon: Activity, title: "Nivel de actividad", value: findHabitOption("activityLevel", form.activityLevel)?.summary || "Sin registrar" },
     { Icon: UserRound, title: "Tipo de cuerpo", value: bodyBuildLabel(form.bodyBuild) },
   ];
+  const hasSex = form.sex === "female" || form.sex === "male";
+  const portrait = hasSex && form.bodyBuild ? bodyBuildPortrait(form.sex, form.bodyBuild) : null;
 
   return (
     <div className="onboarding-summary" style={{ "--bmi-scale": scaleGradient }}>
@@ -56,7 +58,7 @@ export default function OnboardingSummary({ form }) {
           style={{ "--bmi-position": `${hasAdultRanges ? marker : 50}%` }}
         >
           <p className="onboarding-summary__indicator">
-            Tu IMC <strong>{bmi === null ? "—" : number.format(bmi)}</strong>
+            {audience === "coach" ? "IMC" : "Tu IMC"} <strong>{bmi === null ? "—" : number.format(bmi)}</strong>
           </p>
           <div className="onboarding-summary__scale" aria-hidden="true">
             {hasAdultRanges && <span className="onboarding-summary__marker" />}
@@ -78,9 +80,7 @@ export default function OnboardingSummary({ form }) {
             </div>
           ))}
         </dl>
-        <div className="onboarding-summary__portrait">
-          <img src={bodyBuildPortrait(form.sex, form.bodyBuild)} alt="" />
-        </div>
+        {portrait && <div className="onboarding-summary__portrait"><img src={portrait} alt="" /></div>}
       </div>
 
       {bmi !== null && (
@@ -94,9 +94,9 @@ export default function OnboardingSummary({ form }) {
             </span>
           )}
           <div>
-            <strong>{healthyRange ? "IMC en rango saludable" : adultReference ? "Tu IMC actual" : "Referencia de IMC"}</strong>
+            <strong>{healthyRange ? "IMC en rango saludable" : adultReference ? audience === "coach" ? "IMC inicial" : "Tu IMC actual" : "Referencia de IMC"}</strong>
             <p>{adultReference
-              ? "Calculado con tu altura y peso actuales."
+              ? audience === "coach" ? "Calculado con la altura y el peso registrados." : "Calculado con tu altura y peso actuales."
               : birthDate
                 ? "Antes de los 20 años, el IMC se interpreta según la edad y el sexo."
                 : "La escala de colores corresponde a personas de 20 años o más."}</p>

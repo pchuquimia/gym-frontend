@@ -21,10 +21,21 @@ test.each([true, false])("respeta la persistencia elegida al iniciar sesión: %s
     expect(checkbox).not.toBeChecked();
     expect(checkbox).toHaveAccessibleDescription(/Al volver a abrir el navegador/);
   }
-  fireEvent.change(screen.getByLabelText("Correo o usuario"), { target: { value: "atleta" } });
+  fireEvent.change(screen.getByLabelText("Correo electrónico"), { target: { value: "atleta@example.com" } });
   fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "test-password" } });
   fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
   await waitFor(() => expect(login).toHaveBeenCalledWith(
-    { identifier: "atleta", password: "test-password" }, { remember },
+    { identifier: "atleta@example.com", password: "test-password" }, { remember },
+  ));
+});
+
+test("permite iniciar sesión con un usuario anterior cuando se elige esa opción", async () => {
+  render(<Login onNavigate={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Ingresar con un usuario anterior" }));
+  fireEvent.change(screen.getByLabelText("Nombre de usuario anterior"), { target: { value: "atleta" } });
+  fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "test-password" } });
+  fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
+  await waitFor(() => expect(login).toHaveBeenCalledWith(
+    { identifier: "atleta", password: "test-password" }, { remember: true },
   ));
 });

@@ -1184,6 +1184,96 @@
   margin-top: auto;
   padding-top: 16px;
 }
+.managed-start--receipt .managed-start__content {
+  min-height: 148px;
+  padding: clamp(14px, 4vw, 22px);
+}
+.managed-start--receipt .managed-start__photo {
+  object-position: center 39%;
+}
+.managed-start--receipt .managed-start__shade {
+  background: linear-gradient(90deg, #151a17f5 0%, #151a17d9 42%, #151a1754 82%, #151a1726);
+}
+.managed-start--receipt .managed-start__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #233932;
+  border-color: #829d8970;
+  color: #d3f0df;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.managed-start--receipt h2 {
+  width: min(32ch, 85%);
+  margin-top: 8px;
+  font-size: clamp(21px, 5vw, 28px);
+  line-height: 1.13;
+  letter-spacing: -0.035em;
+  text-transform: none;
+}
+.managed-start--receipt .managed-start__content > p {
+  max-width: min(40ch, 86%);
+  font-size: 13px;
+  color: #fff;
+}
+.managed-start--receipt .managed-start__footer {
+  margin-top: 9px;
+}
+.managed-start--receipt .managed-start__footer > small {
+  font-size: 11px;
+}
+.managed-dashboard__main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.managed-conversation {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  text-align: left;
+}
+.managed-conversation:hover {
+  background: var(--surface-subtle);
+}
+.managed-conversation:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.managed-conversation__avatar {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+.managed-conversation__copy strong,
+.managed-conversation__copy small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.managed-conversation__copy strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+.managed-conversation__copy small,
+.managed-conversation > svg {
+  color: var(--text-muted);
+}
+.managed-conversation__copy small {
+  font-size: 12px;
+}
 .daily-workspace .managed-start + .mobile-daily-plan__coach-card {
   min-height: 49px;
   border: 0;

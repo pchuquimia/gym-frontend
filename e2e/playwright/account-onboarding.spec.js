@@ -7,11 +7,120 @@ const json = (route, body, status = 200) =>
     body: JSON.stringify(body),
   });
 
+test("la cuenta verificada con invitación completa solo el formulario del coach", async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 360, height: 760 });
+  const token = "i".repeat(43);
+  let user = { id: "invited-athlete", name: "Nombre del registro", username: "atleta_inv", role: "Cliente",
+    isActive: true, trainingMode: "independent", onboarding: { status: "pending" }, profile: {} };
+  let verified = false;
+  let submitted;
+  await page.addInitScript(() => sessionStorage.setItem("gym_dev_auto_login_disabled", "true"));
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/me") return verified ? json(route, { user }) : json(route, {}, 401);
+    if (path === "/api/auth/verify-email") {
+      verified = true;
+      return json(route, { user, token: "test-only" });
+    }
+    if (path === `/api/coach/invitations/${token}/accept`) {
+      user = { ...user, trainingMode: "coach_managed", assignedTrainerId: "coach",
+        coachIntake: { coachId: "coach", status: "pending" } };
+      return json(route, { connected: true, coach: { name: "Coach" } });
+    }
+    if (path === "/api/coach/intake-form") return json(route, { version: "1", questions: [
+      { key: "weekly_availability", label: "¿Cuántos días puedes entrenar?", type: "single_choice", options: ["2 días", "4 días"] },
+      { key: "session_duration", label: "¿Cuánto tiempo tienes por sesión?", type: "single_choice", options: ["45 minutos", "75 minutos"] },
+      { key: "daily_activity", label: "¿Cómo es tu actividad fuera del entrenamiento?", type: "single_choice", options: ["Sedentaria", "Ligera"] },
+      { key: "specific_goal", label: "¿Qué resultados quieres conseguir?", type: "multiple_choice", options: ["Fuerza", "Resistencia"], detailPrompt: "Añade una meta" },
+    ] });
+    if (path === "/api/auth/onboarding") {
+      submitted = route.request().postDataJSON();
+      user = { ...user, onboarding: { status: "complete" }, coachIntake: { ...user.coachIntake, status: "submitted", submittedAt: "2026-12-14" } };
+      return json(route, { user });
+    }
+    return json(route, {});
+  });
+  const next = page.getByRole("button", { name: "Continuar", exact: true });
+  await page.goto(`/verificar-correo?token=test-verification&invite=${token}`);
+  await page.getByText("Femenino", { exact: true }).click();
+  await next.click();
+  await expect(page.getByRole("heading", { name: "¿Cuál es tu objetivo principal?" })).toBeVisible();
+  await next.click();
+  await expect(page.getByRole("group", { name: "Días por semana" })).toHaveCount(0);
+  await next.click();
+  await page.getByRole("button", { name: "Piernas", exact: true }).click();
+  await next.click();
+  await page.getByText("Mesomorfo", { exact: true }).click();
+  await next.click();
+  await page.getByRole("spinbutton", { name: "Centímetros" }).press("Enter");
+  await next.click();
+  await page.getByRole("spinbutton", { name: "Kilogramos" }).press("Enter");
+  await next.click();
+  await expect(page.getByRole("heading", { name: "¿Cuál es tu peso objetivo?" })).toBeVisible();
+  await page.getByRole("spinbutton", { name: "Kilogramos" }).press("Enter");
+  await next.click();
+  await page.getByRole("spinbutton", { name: "Día", exact: true }).press("Enter");
+  await next.click();
+  await page.getByText("1–2 entrenamientos por semana", { exact: true }).click();
+  await next.click();
+  await expect(page.getByRole("heading", { name: "¿Cómo te llamas?" })).toBeVisible();
+  const name = page.getByRole("textbox", { name: "Nombre para tu perfil" });
+  await expect(name).toHaveValue("");
+  await expect(name).toHaveAttribute("placeholder", "Ej. Alex García");
+  await name.fill("Atleta Invitado");
+  await next.click();
+  await expect(next).toBeDisabled();
+  await expect(page.getByRole("button", { name: "4 días" }).locator(".rirfit-question-icon__badge")).toHaveText("4");
+  await page.getByRole("button", { name: "2 días" }).click();
+  await page.getByRole("button", { name: "4 días" }).click();
+  await expect(page.getByRole("button", { name: "2 días" })).toHaveAttribute("aria-pressed", "false");
+  await next.click();
+  await page.getByRole("button", { name: "75 minutos" }).click();
+  await next.click();
+  await page.getByRole("button", { name: "Ligera" }).click();
+  await next.click();
+  const review = page.getByRole("button", { name: "Revisar respuestas" });
+  await expect(review).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Omitir/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Fuerza" }).locator("img")).toHaveAttribute("src", "/icons/rirfit-questionnaire/strength.png");
+  await page.getByRole("button", { name: "Fuerza" }).click();
+  await page.getByRole("button", { name: "Resistencia" }).click();
+  await page.getByRole("button", { name: "Añadir detalle opcional" }).click();
+  await page.getByRole("textbox", { name: "Añade una meta" }).fill("Completar 5 km");
+  await review.click();
+  const summary = page.getByRole("region", { name: "Resumen de tu condición física" });
+  await expect(summary.getByText("No sedentario", { exact: true })).toBeVisible();
+  await expect(summary.getByText("1–2 por semana", { exact: true })).toBeVisible();
+  await expect(summary.getByText("Mesomorfo", { exact: true })).toBeVisible();
+  await expect(summary.getByRole("region", { name: "Índice de masa corporal" })).toBeVisible();
+  const model = summary.locator(".onboarding-summary__portrait img");
+  await expect(model).toHaveAttribute("src", "/images/avatars/rirfit-build-female-medium.webp");
+  await expect.poll(() => model.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(summary.getByRole("list", { name: "Rangos de referencia para adultos" })).toBeVisible();
+  const answer = page.getByText("Fuerza, Resistencia · Completar 5 km");
+  await expect(answer).toBeVisible();
+  const [summaryBox, answerBox] = await Promise.all([summary.boundingBox(), answer.boundingBox()]);
+  expect(answerBox.y).toBeGreaterThan(summaryBox.y + summaryBox.height);
+  await page.getByRole("button", { name: "Enviar evaluación" }).click();
+  await expect.poll(() => submitted).toMatchObject({ name: "Atleta Invitado", height: 170, weight: 70,
+    sex: "female", bodyBuild: "medium", dailyLifestyle: "non_sedentary", activityLevel: "1-2",
+    intakeAnswers: [
+      { key: "weekly_availability", value: "4 días" },
+      { key: "session_duration", value: "75 minutos" },
+      { key: "daily_activity", value: "Ligera" },
+      { key: "specific_goal", value: ["Fuerza", "Resistencia"], detail: "Completar 5 km" },
+    ],
+  });
+  expect(submitted).not.toHaveProperty("username");
+});
+
 test("el cuestionario del coach muestra opciones con iconos y conserva el borrador", async ({ page, isMobile }, info) => {
   if (isMobile) await page.setViewportSize({ width: 360, height: 780 });
-  const user = { id: "test-athlete", name: "Atleta", role: "Cliente", isActive: true,
+  const user = { id: "test-athlete", name: "Atleta", username: "atleta", role: "Cliente", isActive: true,
     assignedTrainerId: "test-coach", trainingMode: "coach_managed",
     onboarding: { status: "complete" }, coachIntake: { status: "pending" },
+    profile: { gender: "female", bodyBuild: "medium", birthDate: "1998-03-12", height: 170, weight: 70,
+      dailyLifestyle: "sedentary", activityLevel: "1-2" },
   };
   const questions = [
     { key: "equipment", label: "¿Dónde tienes pensado entrenar?", type: "single_choice", required: true,
@@ -34,7 +143,7 @@ test("el cuestionario del coach muestra opciones con iconos y conserva el borrad
   const continueButton = page.getByRole("button", { name: "Continuar", exact: true });
   const option = page.getByRole("button", { name: "En casa", exact: true });
   await expect(page.getByRole("button", { name: "Revisar respuestas", exact: true })).toBeDisabled();
-  await expect(option.locator("img")).toHaveAttribute("src", "/icons/fluent-emoji/home.png");
+  await expect(option.locator("img")).toHaveAttribute("src", "/icons/rirfit-questionnaire/home.png");
   await expect.poll(() => option.locator("img").evaluate((icon) => icon.naturalWidth)).toBeGreaterThan(0);
   await option.click();
   await expect(option).toHaveAttribute("aria-pressed", "true");
@@ -121,8 +230,7 @@ for (const nextStep of ["probar", "volver", "entrenar", "planificar"]) {
         const body = request.postDataJSON();
         currentUser = {
           id: "new-athlete",
-          name: body.username,
-          username: body.username,
+          name: "Atleta",
           email: body.email,
           role: "Cliente",
           trainingMode: "independent",
@@ -211,7 +319,7 @@ for (const nextStep of ["probar", "volver", "entrenar", "planificar"]) {
     });
 
     await page.goto("/registro", { waitUntil: "domcontentloaded" });
-    await page.getByLabel("Nombre de usuario").fill("lucia_nueva");
+    await expect(page.getByLabel("Nombre de usuario")).toHaveCount(0);
     await page
       .getByRole("textbox", { name: "Correo electrónico", exact: true })
       .fill("lucia@example.com");
@@ -233,7 +341,7 @@ for (const nextStep of ["probar", "volver", "entrenar", "planificar"]) {
     const sexLabel = sex === "male" ? "Masculino" : "Femenino";
     await page.getByText(sexLabel, { exact: true }).click();
     await expect(page.getByRole("radio", { name: sexLabel })).toBeChecked();
-    await expect(page.locator(".questionnaire-option.is-selected img")).toHaveAttribute("src", `/icons/fluent-emoji/${sex}.png`);
+    await expect(page.locator(".questionnaire-option.is-selected img")).toHaveAttribute("src", `/icons/rirfit-questionnaire/${sex}.png`);
     await expect(page.locator(".questionnaire-option.is-selected")).toHaveCSS("border-top-width", "0px");
     await expect(page.locator(".questionnaire-option:not(.is-selected)")).toHaveCSS("border-top-width", "0px");
     if (nextStep === "probar") {
@@ -266,7 +374,9 @@ for (const nextStep of ["probar", "volver", "entrenar", "planificar"]) {
     await expect(frequency.getByRole("radio")).toHaveCount(7);
     await expect(page.getByRole("tab")).toHaveCount(0);
     const frequencyIcons = await frequency.locator("img").evaluateAll((images) => images.map((image) => image.getAttribute("src")));
-    expect(new Set(frequencyIcons).size).toBe(7);
+    expect(frequencyIcons).toEqual(Array(7).fill("/icons/rirfit-questionnaire/calendar.png"));
+    const calendarBadges = await frequency.locator(".rirfit-question-icon__badge").allTextContents();
+    expect(calendarBadges).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
     expect(frequencyIcons.filter((icon) => [...goalIcons, ...experienceIcons].includes(icon))).toEqual([]);
     await expect.poll(() => frequency.locator("img").evaluateAll((images) => images.filter((image) => image.naturalWidth > 0).length)).toBe(7);
     await frequency.getByText("4 días", { exact: true }).click();
@@ -469,7 +579,6 @@ for (const nextStep of ["probar", "volver", "entrenar", "planificar"]) {
     expect(onboardingPayload).toEqual({
       sex,
       name: "Lucía Nueva",
-      username: "lucia_nueva",
       goal: "volumen",
       experienceLevel: "intermediate",
       weeklyFrequency: 4,
