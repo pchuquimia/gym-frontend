@@ -18,6 +18,7 @@ async function openTraining(
     sameDay = null,
     draftConflict = false,
     delayedDraft = false,
+    completedCopy = false,
     accountRestMode,
     includeRow = false,
     includeCurl = false,
@@ -338,7 +339,7 @@ async function openTraining(
   const firstArchivedRequest = new Promise((resolve) => {
     releaseArchivedRequest = resolve;
   });
-  await page.route("**/api/**", (route) => {
+  await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname: path, searchParams } = new URL(request.url());
     const json = (body, status = 200) =>
@@ -511,6 +512,15 @@ async function openTraining(
         draftDeletions.push(request.url());
         accountDraft.updatedAt = null;
         return json({ ok: true });
+      }
+      if (completedCopy && request.method() === "GET") {
+        const query = new URL(request.url()).searchParams;
+        await draftLookupGate;
+        return json({
+          draft: null,
+          completedRequestId: query.get("startedAt") === snapshot.timeEvents[0].at
+            ? query.get("localRequestId") : null,
+        });
       }
       if (delayedDraft && request.method() === "GET") {
         return draftLookupGate.then(() => json({ draft: accountDraft }));
@@ -2479,3 +2489,16 @@ for (const resumeWithCurlActive of [false, true]) {
     await expect(cards.nth(1)).toHaveAttribute("data-exercise-id", "row");
   });
 }
+
+test("descarta una copia local ya finalizada al responder la cuenta", async ({ page }, testInfo) => {
+  const { releaseDraftLookup, attempts } = await openTraining(page, testInfo, {
+    editingSeries: true, completedCopy: true,
+  });
+  const exercise = page.getByRole("button", { name: "Expandir Sentadilla" }).first();
+  await expect(exercise).toBeVisible();
+  releaseDraftLookup();
+  await expect(exercise).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => localStorage.getItem("active_training_snapshot"))).toBeNull();
+  expect(attempts).toHaveLength(0);
+});

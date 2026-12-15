@@ -1,4 +1,10 @@
 import {
+  AnimatePresence,
+  motion,
+  useDragControls,
+  useReducedMotion,
+} from "framer-motion";
+import {
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -31,6 +37,8 @@ function MainLayout({
   const shellRef = useRef(null);
   const drawerTrigger = useRef(null);
   const pageStage = useRef(null);
+  const dragControls = useDragControls();
+  const reduceMotion = useReducedMotion();
   const [showDrawer, setShowDrawer] = useState(false);
   const { user } = useAuth();
   const messageUnread = useMessageNotifications(activePage, onNavigate);
@@ -185,9 +193,8 @@ function MainLayout({
     useProfileChrome ||
     useBodyTrackingChrome ||
     useSessionSummaryChrome;
-  const mobileContentSpacing = hideMobileNav || useOnboardingChrome
-    ? "max-lg:pb-4"
-    : "max-lg:pb-28";
+  const mobileContentSpacing =
+    hideMobileNav || useOnboardingChrome ? "max-lg:pb-4" : "max-lg:pb-28";
 
   return (
     <div
@@ -280,35 +287,61 @@ function MainLayout({
       </div>
 
       {/* Mobile navigation sheet */}
-      {showDrawer && (
-        <ModalSurface
-          title="Menu principal"
-          onClose={() => setShowDrawer(false)}
-          returnFocus={() =>
-            drawerTrigger.current?.getClientRects().length
-              ? drawerTrigger.current
-              : pageStage.current
-          }
-          dismissOnOutside
-          overlayClassName="mobile-drawer-overlay fixed inset-0 z-50 bg-[color:var(--overlay)] backdrop-blur-[3px] lg:hidden"
-        >
-          <div className="premium-drawer mobile-drawer-panel absolute inset-x-0 bottom-0 mx-auto flex max-h-[min(88dvh,46rem)] w-full max-w-xl overflow-hidden rounded-t-[1.75rem] border border-b-0 border-[color:var(--drawer-border)] shadow-drawer">
-            <Sidebar
-              forceVisible
-              hasNutritionPlan={hasNutritionPlan}
-              messageUnread={messageUnread}
-              onClose={() => setShowDrawer(false)}
-              activePage={activePage}
-              onNavigate={(id) => {
-                drawerTrigger.current = pageStage.current;
-                setShowDrawer(false);
-                handleNavigate(id);
+      <AnimatePresence>
+        {showDrawer && (
+          <ModalSurface
+            key="mobile-menu"
+            title="Menu principal"
+            onClose={() => setShowDrawer(false)}
+            returnFocus={() =>
+              drawerTrigger.current?.getClientRects().length
+                ? drawerTrigger.current
+                : pageStage.current
+            }
+            dismissOnOutside
+            overlayClassName="mobile-drawer-overlay fixed inset-0 z-50  lg:hidden"
+          >
+            <motion.div
+              initial={reduceMotion ? false : { x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{
+                x: "100%",
+                transition: {
+                  duration: reduceMotion ? 0 : 0.19,
+                  ease: "easeIn",
+                },
               }}
-            />
-          </div>
-        </ModalSurface>
-      )}
-
+              transition={{ type: "spring", stiffness: 360, damping: 36 }}
+              drag="x"
+              dragListener={false}
+              dragControls={dragControls}
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={{ left: 0, right: 0.85 }}
+              dragMomentum={false}
+              onDragEnd={(_, { offset, velocity }) => {
+                if (offset.x > 90 || (offset.x > 15 && velocity.x > 550))
+                  setShowDrawer(false);
+              }}
+              className="premium-drawer mobile-drawer-panel absolute inset-y-0 right-0 flex overflow-hidden shadow-drawer"
+            >
+              <Sidebar
+                forceVisible
+                showShortcuts={hideMobileNav}
+                onHandlePress={(event) => dragControls.start(event)}
+                hasNutritionPlan={hasNutritionPlan}
+                messageUnread={messageUnread}
+                onClose={() => setShowDrawer(false)}
+                activePage={activePage}
+                onNavigate={(id) => {
+                  drawerTrigger.current = pageStage.current;
+                  setShowDrawer(false);
+                  handleNavigate(id);
+                }}
+              />
+            </motion.div>
+          </ModalSurface>
+        )}
+      </AnimatePresence>
       {!useOnboardingChrome && !hideMobileNav ? (
         <div className="mobile-nav-slot fixed inset-x-0 bottom-0 z-40 lg:hidden">
           <MobileNav

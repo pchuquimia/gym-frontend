@@ -1,5 +1,22 @@
 import PropTypes from "prop-types";
 
+export function RirfitLogo({ symbolOnly = false }) {
+  return (
+    <span className="rirfit-logo" role="img" aria-label="RIRFIT">
+      <span className="rirfit-logo__mark" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      {!symbolOnly && <span className="rirfit-logo__name">RIRFIT</span>}
+    </span>
+  );
+}
+
+RirfitLogo.propTypes = {
+  symbolOnly: PropTypes.bool,
+};
+
 export function BrandMark({ className = "" }) {
   return (
     <svg

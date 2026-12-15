@@ -706,8 +706,19 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   deleteTraining: (id) => request(`/api/trainings/${id}`, { method: "DELETE" }),
-  getActiveTrainingDraft: (ownerId = "") => {
-    const query = new URLSearchParams({ ownerId }).toString();
+  getActiveTrainingDraft: (ownerId = "", local = null) => {
+    const query = new URLSearchParams({ ownerId });
+    if (local?.trainingRequestId) {
+      query.set("localRequestId", local.trainingRequestId);
+      const start = Array.isArray(local.timeEvents)
+        ? local.timeEvents.find(event => event?.type === "session_start")?.at
+        : null;
+      if (start && !local.replacementTraining) {
+        query.set("startedAt", start);
+        query.set("sessionDate", local.sessionDate);
+        query.set("routineId", local.selectedRoutineId);
+      }
+    }
     return request(`/api/training-drafts/active?${query}`, { timeout: 6_000 });
   },
   saveActiveTrainingDraft: (payload) =>

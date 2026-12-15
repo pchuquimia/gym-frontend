@@ -31,6 +31,7 @@ import { DashboardBootstrapProvider } from "./context/DashboardBootstrapContext"
 import {
   canAccessActiveTraining,
   clearActiveTrainingSnapshot,
+  clearCompletedLocalDraft,
   isActiveTrainingSnapshot,
   readActiveTrainingSnapshot,
 } from "./utils/activeTraining";
@@ -494,6 +495,30 @@ function App() {
       source: "fallback-return",
     });
   };
+
+  useEffect(() => {
+    if (!isAuthenticated || user?.isDemo || activePage === "registrar") return;
+    let active = true;
+    const verify = async () => {
+      const local = readActiveTrainingSnapshot();
+      if (!local?.trainingRequestId || !canAccessActiveTraining(local, user, coachAthlete)) return;
+      const actor = String(user.id || user._id);
+      try {
+        const result = await api.getActiveTrainingDraft(local.ownerId || actor, local);
+        if (active) clearCompletedLocalDraft(local, result, actor);
+      } catch {
+        // Offline sessions remain available until the server confirms completion.
+      }
+    };
+    verify();
+    window.addEventListener("focus", verify);
+    window.addEventListener("online", verify);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", verify);
+      window.removeEventListener("online", verify);
+    };
+  }, [activePage, isAuthenticated, user, coachAthlete]);
 
   useEffect(() => {
     if (!isAuthenticated || activePage !== "registrar") return;

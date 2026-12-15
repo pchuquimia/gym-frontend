@@ -6,21 +6,21 @@ import {
 } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
-  CalendarDays,
   Camera,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Columns2,
   ImagePlus,
+  Images,
   LoaderCircle,
   LockKeyhole,
   MoreVertical,
   Pencil,
-  Plus,
   RefreshCw,
   Trash2,
   UsersRound,
-  UserRound,
 } from "lucide-react";
 import { toast } from "../utils/toast";
 import ConfirmModal from "../components/library/ConfirmModal";
@@ -31,7 +31,6 @@ import Button from "../components/ui/button";
 import Skeleton from "../components/ui/skeleton";
 import { useAuth } from "../context/AuthContext";
 import { useTrainingData } from "../context/TrainingContext";
-import { useUserProfile } from "../context/UserContext";
 import { api } from "../services/api";
 import {
   canComparePhoto,
@@ -39,6 +38,7 @@ import {
   orderComparisonPhotos,
 } from "../utils/photoComparison";
 import { computePhotoAlignment } from "../utils/photoAlignment";
+import "./photosLibrary.css";
 
 const PAGE_SIZE = 12;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -60,9 +60,6 @@ const TYPE_OPTIONS = [
   { value: "home", label: "Progreso personal" },
   { value: "profile", label: "Perfil" },
 ];
-const PROGRESS_TYPE_OPTIONS = TYPE_OPTIONS.filter(
-  (option) => option.value !== "profile",
-);
 const CONTEXT_OPTIONS = TYPE_OPTIONS.filter(
   (option) => option.value === "gym" || option.value === "home",
 );
@@ -121,7 +118,7 @@ function AuthenticatedPhotoImage({
   const [resolvedSource, setResolvedSource] = useState("");
   const contentUrl = photo?.contentUrl || "";
   const contentQuery = useQuery({
-    queryKey: ["photo-content", photo?.id, width, height],
+    queryKey: ["photo-content", photo?.id, width, height, contentUrl],
     queryFn: () => api.getPhotoContent(contentUrl, { width, height }),
     enabled: Boolean(
       contentUrl && photo?.id && photo?.contentStatus !== "missing",
@@ -219,6 +216,7 @@ function SelectField({
         {label}
       </span>
       <select
+        aria-label={hideLabel ? label : undefined}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className="theme-accent-focus h-11 w-full rounded-[0.9rem] border border-[color:var(--border)] bg-[color:var(--card)] px-3 text-base font-medium text-[color:var(--text)] outline-none sm:text-sm"
@@ -277,72 +275,34 @@ function PhotoCard({
   label,
   selected,
   selectionMode,
-  ownerView = true,
+  disabled,
   onClick,
 }) {
-  const missing = photo.contentStatus === "missing";
   const viewLabel =
     VIEW_OPTIONS.find((option) => option.value === photo.view)?.label ||
     "Otra vista";
-  const sharedWithCoach = photo.visibility === "coach";
-  const accessLabel = sharedWithCoach
-    ? ownerView
-      ? "Compartida con tu coach"
-      : "Compartida contigo"
-    : "Solo para ti";
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={`${selectionMode ? "Seleccionar" : "Abrir"} foto: ${label}, ${formatDate(photo.date, { day: "2-digit", month: "long", year: "numeric" })}`}
       aria-pressed={selectionMode ? selected : undefined}
-      disabled={selectionMode && missing}
-      className={`group relative w-full overflow-hidden rounded-[1.15rem] border bg-[color:var(--card)] text-left shadow-[var(--shadow-xs)] transition-[transform,border-color,box-shadow] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)] ${
-        selected
-          ? "border-[color:var(--accent)] ring-2 ring-[color:var(--focus-ring)]"
-          : "border-[color:var(--border)] hover:border-[color:var(--border-strong)] hover:shadow-[var(--shadow-sm)]"
-      }`}
+      disabled={disabled}
+      className="photos-tile"
     >
-      <div className="relative aspect-[4/5] overflow-hidden bg-[color:var(--surface-subtle)]">
+      <div className="photos-tile__image">
         <AuthenticatedPhotoImage
           photo={photo}
           width={520}
           height={680}
           alt={label}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+          className="h-full w-full object-cover"
         />
-        <span className="absolute right-2 top-2 rounded-full border border-white/55 bg-white/85 px-2.5 py-1 text-[10px] font-semibold text-[#302d29] shadow-sm backdrop-blur-md">
-          {viewLabel}
-        </span>
       </div>
-      <div className="grid min-h-[4.4rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2.5">
-        <span className="min-w-0">
-          <strong className="block truncate text-[13px] font-semibold leading-tight text-[color:var(--text)]">
-            {label}
-          </strong>
-          <small className="mt-1 block text-[11px] font-medium text-[color:var(--text-muted)]">
-            {formatDate(photo.date, {
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-            })}
-          </small>
-        </span>
-        <span
-          className="inline-flex h-7 items-center gap-1 rounded-full bg-[color:var(--surface-subtle)] px-2 text-[color:var(--text-muted)]"
-          title={accessLabel}
-          aria-label={accessLabel}
-        >
-          {sharedWithCoach ? (
-            <UsersRound className="h-3 w-3" />
-          ) : (
-            <LockKeyhole className="h-3 w-3" />
-          )}
-          <span className="text-[9px] font-semibold">
-            {sharedWithCoach ? "Coach" : "Solo tú"}
-          </span>
-        </span>
-      </div>
+      <span className="photos-tile__caption">
+        <strong>{viewLabel}</strong>
+        <small>{formatDate(photo.date, { day: "numeric", month: "short" })}</small>
+      </span>
       {selectionMode ? (
         <span
           className={`absolute left-2 top-2 grid h-7 w-7 place-items-center rounded-full border ${
@@ -352,11 +312,6 @@ function PhotoCard({
           }`}
         >
           <Check className="h-4 w-4" />
-        </span>
-      ) : null}
-      {missing ? (
-        <span className="absolute left-2 top-2 rounded-full bg-[#fffaf4]/95 px-2.5 py-1 text-[10px] font-semibold text-[#6f625b] shadow-sm backdrop-blur dark:bg-black/80 dark:text-white/80">
-          Recuperar
         </span>
       ) : null}
     </button>
@@ -393,7 +348,7 @@ function RecoveryRow({ photo, label, ownerView, onClick }) {
   );
 }
 
-function PhotoActionsMenu({ onEdit, onSetAsAvatar, onDelete }) {
+function PhotoActionsMenu({ onEdit, onDelete }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -443,19 +398,6 @@ function PhotoActionsMenu({ onEdit, onSetAsAvatar, onDelete }) {
               className="flex w-full items-center gap-2 px-3 text-sm"
             >
               <Pencil className="h-4 w-4" /> Editar información
-            </button>
-          ) : null}
-          {onSetAsAvatar ? (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onSetAsAvatar();
-              }}
-              className="flex w-full items-center gap-2 px-3 text-sm"
-            >
-              <UserRound className="h-4 w-4" /> Usar como foto de perfil
             </button>
           ) : null}
           <button
@@ -558,7 +500,7 @@ function BeforeAfterSlider({ before, after, beforeLabel, afterLabel }) {
       className="mx-auto w-full max-w-[620px]"
       aria-busy={!comparisonReady && !imageFailed}
     >
-      <div className="relative aspect-[4/5] touch-pan-y overflow-hidden rounded-xl bg-black/5 shadow-sm dark:rounded-[4px] dark:bg-black/20 dark:shadow-none">
+      <div className="photos-compare__stage relative aspect-[4/5] touch-pan-y overflow-hidden rounded-xl bg-black/5 dark:bg-black/20">
         <AuthenticatedPhotoImage
           photo={after}
           width={1000}
@@ -662,7 +604,7 @@ function BeforeAfterSlider({ before, after, beforeLabel, afterLabel }) {
             type="button"
             onClick={() => setShowAdjustments((current) => !current)}
             aria-expanded={showAdjustments}
-            className="text-xs font-semibold text-[color:var(--text)] underline underline-offset-4"
+            className="min-h-11 text-xs font-semibold text-[color:var(--text)] underline underline-offset-4"
           >
             Ajustar encuadre
           </button>
@@ -754,9 +696,8 @@ function BeforeAfterSlider({ before, after, beforeLabel, afterLabel }) {
 }
 
 export default function PhotosLibrary({ onBack, onNavigate }) {
-  const { updateAccount, user } = useAuth();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
-  const { refreshProfile } = useUserProfile();
   const {
     addPhoto,
     updatePhoto,
@@ -768,7 +709,6 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
     user?.assignedTrainerId || user?.coachIntake?.coachId,
   );
   const [mode, setMode] = useState("history");
-  const [typeFilter, setTypeFilter] = useState("");
   const [viewFilter, setViewFilter] = useState("");
   const [uploadOpen, setUploadOpen] = useState(readPhotoCaptureIntent);
   useEffect(() => {
@@ -782,11 +722,11 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
   const [fileError, setFileError] = useState("");
   const [activePhoto, setActivePhoto] = useState(null);
   const [editing, setEditing] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [meta, setMeta] = useState({
     date: localDateString(),
-    type: "home",
     view: "front",
     sessionId: "",
     label: "",
@@ -798,19 +738,12 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
   const currentUserId = String(user?.id || user?._id || "");
   const canManage = !dataOwnerId || String(dataOwnerId) === currentUserId;
 
-  const summaryQuery = useQuery({
-    queryKey: ["photo-summary", dataOwnerId || "self"],
-    queryFn: () => api.getPhotoSummary(dataOwnerId),
-    staleTime: 2 * 60 * 1000,
-  });
-
   const photosQuery = useInfiniteQuery({
-    queryKey: ["photo-library", dataOwnerId || "self", typeFilter, viewFilter],
+    queryKey: ["photo-library", dataOwnerId || currentUserId, viewFilter],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       api.getPhotos({
         athleteId: dataOwnerId,
-        type: typeFilter,
         view: viewFilter,
         page: pageParam,
         limit: PAGE_SIZE,
@@ -831,14 +764,12 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
   const missingPhotos = photos.filter(
     (photo) => photo.contentStatus === "missing",
   );
-  const knownMissingCount = photos.filter(
-    (photo) => photo.contentStatus === "missing",
-  ).length;
-  const photoSummaryTotal = Number(summaryQuery.data?.total || 0);
-  const photoSummaryMissing = summaryQuery.data?.missing ?? knownMissingCount;
-  const photoSummaryAvailable =
-    summaryQuery.data?.available ??
-    Math.max(photoSummaryTotal - photoSummaryMissing, 0);
+  const galleryMonths = new Map();
+  for (const photo of availablePhotos) {
+    const month = String(photo.date || "").slice(0, 7);
+    if (!galleryMonths.has(month)) galleryMonths.set(month, []);
+    galleryMonths.get(month).push(photo);
+  }
   const trainingOptions = useMemo(
     () =>
       trainings
@@ -859,9 +790,9 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
     [trainingOptions],
   );
   const labelFor = (photo) =>
+    photo.label ||
     photo.routineName ||
     trainingMap.get(String(photo.sessionId || "")) ||
-    photo.label ||
     (photo.type === "home" ? "Progreso personal" : "Entrenamiento");
   const selectedPhotos = orderComparisonPhotos(
     selectedIds
@@ -869,10 +800,11 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
       .filter(Boolean),
   );
   const selectedView = selectedPhotos[0]?.view || "";
-
-  useEffect(() => {
+  const activeIndex = availablePhotos.findIndex((photo) => photo.id === activePhoto?.id);
+  const selectView = (view) => {
+    setViewFilter(view);
     setSelectedIds([]);
-  }, [typeFilter, viewFilter]);
+  };
 
   useEffect(
     () => () => {
@@ -901,7 +833,6 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
   const resetMeta = () =>
     setMeta({
       date: localDateString(),
-      type: "home",
       view: "front",
       sessionId: "",
       label: "",
@@ -951,7 +882,10 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
         await api.replacePhoto(activePhoto.id, form),
       );
       setActivePhoto(saved);
-      await invalidatePhotoQueries();
+      await Promise.all([
+        invalidatePhotoQueries(),
+        queryClient.invalidateQueries({ queryKey: ["photo-content", saved.id] }),
+      ]);
       toast.success("Imagen recuperada");
     } catch (error) {
       toast.error(error.message || "No se pudo reemplazar la imagen");
@@ -993,6 +927,8 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
         label: meta.label.trim() || routineName,
       });
       toast.success("Foto guardada");
+      selectView("");
+      setMode("history");
       closeUpload();
     } catch (error) {
       const message = error.message || "No se pudo subir la foto";
@@ -1008,9 +944,16 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
     setEditing(false);
   };
 
+  const cancelEdit = () => {
+    const original = photos.find((photo) => photo.id === activePhoto?.id);
+    setActivePhoto(original || null);
+    setEditing(false);
+  };
+
   const saveEdit = async () => {
-    if (!activePhoto) return;
+    if (!activePhoto || savingEdit || !activePhoto.date || activePhoto.date > localDateString()) return;
     const sessionId = activePhoto.sessionId || "";
+    setSavingEdit(true);
     try {
       const saved = await updatePhoto(activePhoto.id, {
         date: activePhoto.date,
@@ -1018,7 +961,7 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
         view: activePhoto.view,
         label: activePhoto.label || "",
         sessionId: sessionId || null,
-        routineName: sessionId ? trainingMap.get(sessionId) || "" : "",
+        routineName: sessionId ? trainingMap.get(sessionId) || activePhoto.routineName || "" : "",
         visibility: activePhoto.visibility || "private",
       });
       setActivePhoto(normalizePhoto(saved));
@@ -1026,18 +969,15 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
       toast.success("Datos actualizados");
     } catch (error) {
       toast.error(error.message || "No se pudo actualizar la foto");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
-  const setAsAvatar = async () => {
-    if (!activePhoto) return;
-    try {
-      await updateAccount({ avatarPhotoId: activePhoto.id });
-      await refreshProfile();
-      toast.success("Foto de perfil actualizada");
-    } catch (error) {
-      toast.error(error.message || "No se pudo actualizar el perfil");
-    }
+  const startComparison = () => {
+    setSelectedIds([activePhoto.id]);
+    setMode("compare");
+    setActivePhoto(null);
   };
 
   const handleReturn = () => {
@@ -1056,7 +996,6 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
           variant="detail"
           mobileOnly={false}
           onBack={handleReturn}
-          className="border-b border-[color:var(--detail-row-divider)]"
           actions={
             canManage ? (
               <button
@@ -1065,36 +1004,21 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
                 className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full bg-[color:var(--accent)] px-2 text-sm font-semibold text-[color:var(--accent-contrast)] transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)] md:px-4"
                 aria-label="Añadir foto de progreso"
               >
-                <Camera className="h-5 w-5" aria-hidden="true" />
+                <ImagePlus className="h-5 w-5" aria-hidden="true" />
                 <span className="hidden md:inline">Nueva foto</span>
               </button>
             ) : null
           }
         />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-medium text-[color:var(--text-muted)]">
-            {summaryQuery.isLoading
-              ? "Cargando..."
-              : photoSummaryMissing
-                ? `${photoSummaryAvailable} disponibles · ${photoSummaryMissing} por recuperar`
-                : `${photoSummaryAvailable} ${photoSummaryAvailable === 1 ? "foto guardada" : "fotos guardadas"}`}
-          </p>
-          {!canManage && (
-            <span className="inline-flex items-center gap-2 text-xs font-medium text-[color:var(--text-muted)]">
-              <UsersRound className="h-4 w-4" aria-hidden="true" />
-              Solo fotos compartidas contigo
-            </span>
-          )}
-        </div>
-
         {canManage && uploadOpen ? (
           <Modal
             title="Añadir foto"
-            subtitle="Crea un registro fácil de comparar."
             size="small"
             mobilePage
             portal
-            onClose={closeUpload}
+            onClose={() => {
+              if (!uploading) closeUpload();
+            }}
             contentClassName="sm:bg-[color:var(--surface-raised)]"
             footerClassName="max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
             footer={
@@ -1133,14 +1057,6 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
             }
           >
             <section className="space-y-5 sm:p-1">
-              <PhotoViewSelector
-                value={meta.view}
-                onChange={(view) =>
-                  setMeta((current) => ({ ...current, view }))
-                }
-                hint="Repite esta vista en futuras fotos para comparar mejor."
-              />
-
               {pendingFile ? (
                 <>
                   <figure className="space-y-2">
@@ -1150,11 +1066,6 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
                         alt="Vista previa de la foto seleccionada"
                         className="h-full w-full object-contain"
                       />
-                      <span className="absolute right-2.5 top-2.5 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-semibold text-[#302d29] shadow-sm backdrop-blur">
-                        {VIEW_OPTIONS.find(
-                          (option) => option.value === meta.view,
-                        )?.label || "Otra vista"}
-                      </span>
                     </div>
                     <figcaption className="flex items-center justify-center gap-2">
                       <button
@@ -1176,7 +1087,11 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
                       </button>
                     </figcaption>
                   </figure>
-
+                  <PhotoViewSelector
+                    value={meta.view}
+                    onChange={(view) => setMeta((current) => ({ ...current, view }))}
+                    hint="Elige la vista para comparar fotos tomadas en la misma postura."
+                  />
                   {hasAssignedCoach ? (
                     <div className="flex items-center gap-3 border-y border-[color:var(--border)] py-3.5">
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[color:var(--surface-subtle)] text-[color:var(--text-muted)]">
@@ -1247,7 +1162,6 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
                             setMeta((current) => ({
                               ...current,
                               sessionId,
-                              type: sessionId ? "gym" : "home",
                             }))
                           }
                           options={[
@@ -1280,16 +1194,15 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
                   </div>
                 </>
               ) : (
-                <div className="flex min-h-[15rem] flex-col items-center justify-center px-6 text-center">
+                <div className="flex min-h-[10rem] flex-col items-center justify-center px-4 text-center">
                   <span className="grid h-16 w-16 place-items-center rounded-full bg-[color:var(--surface-subtle)] text-[color:var(--text)]">
                     <Camera className="h-7 w-7" strokeWidth={1.6} />
                   </span>
                   <h4 className="mt-4 text-base font-semibold">
-                    Prepara tu foto de progreso
+                    Elige cómo añadir tu foto
                   </h4>
                   <p className="mt-1 max-w-xs text-sm leading-5 text-[color:var(--text-muted)]">
-                    Busca buena luz, encuadra el cuerpo y mantén la misma
-                    postura en cada registro.
+                    Usa la cámara o elige una imagen de tu galería.
                   </p>
                 </div>
               )}
@@ -1320,197 +1233,137 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
           </Modal>
         ) : null}
 
-        <div className="space-y-2.5 border-b border-[color:var(--border)] pb-3 sm:flex sm:items-center sm:justify-between sm:gap-3 sm:space-y-0">
-          <div
-            className="flex w-full rounded-[0.9rem] border border-[color:var(--border)] bg-[color:var(--card)] p-1 sm:w-auto"
-            role="tablist"
-            aria-label="Vista de fotos"
-          >
-            {[
-              ["history", CalendarDays, "Historial"],
-              ["compare", Columns2, "Comparar"],
-            ].map(([value, Icon, label]) => (
+        <div className="photos-toolbar">
+          <div className="photos-tabs" role="tablist" aria-label="Vista de fotos">
+            {[["history", Images, "Galería"], ["compare", Columns2, "Comparar"]].map(([value, Icon, label]) => (
               <button
                 key={value}
                 type="button"
                 role="tab"
                 aria-selected={mode === value}
-                onClick={() => setMode(value)}
-                className={`inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-[0.7rem] px-3 text-xs font-semibold transition-colors sm:flex-none ${mode === value ? "bg-[color:var(--accent)] text-[color:var(--accent-contrast)]" : "text-[color:var(--text-muted)] hover:text-[color:var(--text)]"}`}
+                onClick={() => {
+                  setMode(value);
+                  if (value === "history") setSelectedIds([]);
+                }}
               >
-                <Icon className="h-4 w-4" />
+                <Icon size={17} aria-hidden="true" />
                 {label}
               </button>
             ))}
           </div>
-          <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[360px]">
-            <SelectField
-              label="Contexto"
-              value={typeFilter}
-              onChange={setTypeFilter}
-              options={PROGRESS_TYPE_OPTIONS}
-              hideLabel
-            />
-            <SelectField
-              label="Vista"
-              value={viewFilter}
-              onChange={setViewFilter}
-              options={VIEW_OPTIONS}
-              hideLabel
-            />
-          </div>
+          <SelectField label="Vista" value={viewFilter} onChange={selectView} options={VIEW_OPTIONS} hideLabel />
         </div>
 
-        {mode === "compare" ? (
-          <section className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-medium text-[color:var(--text-muted)]">
-                {selectedIds.length
-                  ? `${selectedIds.length}/2${selectedView ? ` · ${VIEW_OPTIONS.find((option) => option.value === selectedView)?.label}` : ""}`
-                  : "Selecciona 2 fotos de la misma vista"}
-              </p>
-              {selectedIds.length ? (
-                <button
-                  type="button"
-                  onClick={() => setSelectedIds([])}
-                  className="text-xs font-semibold text-[color:var(--text)] underline-offset-4 hover:underline"
-                >
-                  Limpiar
-                </button>
-              ) : null}
-            </div>
-            {selectedPhotos.length === 2 ? (
-              <BeforeAfterSlider
-                key={`${selectedPhotos[0].id}:${selectedPhotos[1].id}`}
-                before={selectedPhotos[0]}
-                after={selectedPhotos[1]}
-                beforeLabel={labelFor(selectedPhotos[0])}
-                afterLabel={labelFor(selectedPhotos[1])}
-              />
-            ) : null}
-          </section>
-        ) : null}
+        {!canManage && <p className="photos-muted">Fotos compartidas contigo</p>}
 
-        {mode === "history" && missingPhotos.length ? (
-          <section
-            aria-labelledby="photos-recovery-title"
-            className="overflow-hidden rounded-[1rem] border border-[color:var(--border)] bg-[color:var(--card)]"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-[color:var(--border)] px-3 py-2.5">
-              <div className="min-w-0">
-                <h2
-                  id="photos-recovery-title"
-                  className="text-[13px] font-semibold text-[color:var(--text)]"
-                >
-                  Fotos por recuperar
-                </h2>
-                <p className="mt-0.5 text-[11px] text-[color:var(--text-muted)]">
-                  Conservan su fecha y sus datos.
+        {mode === "compare" && availablePhotos.length > 0 && (
+          <section className="photos-compare" aria-label="Comparación de fotos">
+            <div className="photos-compare__header">
+              <div aria-live="polite">
+                <h2>{selectedPhotos.length ? "Elige la segunda foto" : "Elige la primera foto"}</h2>
+                <p className="photos-muted">
+                  {selectedPhotos.length
+                      ? `1 de 2 · Elige otra foto de vista ${VIEW_OPTIONS.find((option) => option.value === selectedView)?.label.toLowerCase() || "similar"}.`
+                      : "Puedes comparar dos fotos de la misma vista."}
                 </p>
               </div>
-              <span className="rounded-full bg-[color:var(--surface-subtle)] px-2.5 py-1 text-[11px] font-semibold">
-                {missingPhotos.length}
-              </span>
-            </div>
-            <div className="divide-y divide-[color:var(--border)]">
-              {missingPhotos.map((photo) => (
-                <RecoveryRow
-                  key={photo.id}
-                  photo={photo}
-                  label={labelFor(photo)}
-                  ownerView={canManage}
-                  onClick={() => openPhoto(photo)}
-                />
-              ))}
+              {selectedIds.length > 0 && (
+                <button type="button" className="photos-text-action" onClick={() => setSelectedIds([])}>
+                  Reiniciar
+                </button>
+              )}
             </div>
           </section>
-        ) : null}
-
-        {photosQuery.isError ? (
-          <ErrorState onRetry={() => photosQuery.refetch()} />
-        ) : photosQuery.isLoading ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, index) => (
-              <Skeleton
-                key={index}
-                className="aspect-[4/5] rounded-[1.15rem]"
-              />
-            ))}
-          </div>
-        ) : photos.length === 0 ? (
-          <div className="rounded-[1.15rem] border border-dashed border-[color:var(--border-strong)] bg-[color:var(--card)] p-8 text-center shadow-[var(--shadow-xs)]">
-            <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[color:var(--surface-subtle)] text-[color:var(--text-muted)]">
-              <ImagePlus className="h-5 w-5" />
-            </span>
-            <p className="mt-3 font-semibold">Aún no hay fotos en esta vista</p>
-            <p className="mx-auto mt-1 max-w-sm text-sm leading-5 text-[color:var(--text-muted)]">
-              Registra una vista frontal, lateral o posterior para comenzar tu
-              historial visual.
-            </p>
-            {canManage ? (
-              <Button
-                className="mt-4 gap-2"
-                onClick={() => setUploadOpen(true)}
-              >
-                <Plus className="h-4 w-4" />
-                Agregar foto
-              </Button>
-            ) : null}
-          </div>
-        ) : availablePhotos.length === 0 ? (
-          <div className="py-8 text-center">
-            <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[color:var(--surface-subtle)] text-[color:var(--text-muted)]">
-              <ImagePlus className="h-5 w-5" />
-            </span>
-            <p className="mt-3 font-semibold">No hay fotos disponibles</p>
-            <p className="mx-auto mt-1 max-w-sm text-sm leading-5 text-[color:var(--text-muted)]">
-              {missingPhotos.length
-                ? "Recupera una imagen pendiente para volver a verla o compararla."
-                : "Prueba otra combinación de contexto y vista."}
-            </p>
-          </div>
-        ) : mode === "history" ? (
-          <section aria-label="Historial cronológico de fotos">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {availablePhotos.map((photo) => (
-                <PhotoCard
-                  key={photo.id}
-                  photo={photo}
-                  label={labelFor(photo)}
-                  ownerView={canManage}
-                  onClick={() => openPhoto(photo)}
-                />
-              ))}
-            </div>
-          </section>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {availablePhotos.map((photo) => (
-              <PhotoCard
-                key={photo.id}
-                photo={photo}
-                label={labelFor(photo)}
-                ownerView={canManage}
-                selectionMode
-                selected={selectedIds.includes(photo.id)}
-                onClick={() => toggleComparison(photo)}
-              />
-            ))}
-          </div>
         )}
 
-        {!photosQuery.isLoading && photos.length && photosQuery.hasNextPage ? (
-          <div className="flex justify-center pt-2">
-            <Button
-              variant="outline"
-              disabled={photosQuery.isFetchingNextPage}
-              onClick={() => photosQuery.fetchNextPage()}
-            >
-              {photosQuery.isFetchingNextPage ? "Cargando..." : "Cargar más"}
+        {photosQuery.isError && !photosQuery.data ? (
+          <ErrorState onRetry={() => photosQuery.refetch()} />
+        ) : photosQuery.isLoading ? (
+          <div className="photos-grid" role="status" aria-label="Cargando fotos">
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} className="aspect-[4/5] rounded-2xl" />
+            ))}
+          </div>
+        ) : !availablePhotos.length ? (
+          <section className="photos-empty">
+            <span className="photos-empty__icon"><ImagePlus size={22} aria-hidden="true" /></span>
+            <h2>{viewFilter ? "Sin fotos de esta vista" : missingPhotos.length ? "Imágenes pendientes de recuperar" : canManage ? "Tu progreso empieza con una foto" : "Sin fotos compartidas"}</h2>
+            {viewFilter ? (
+              <button type="button" className="photos-text-action" onClick={() => selectView("")}>Ver todas las vistas</button>
+            ) : !missingPhotos.length && canManage ? (
+              <p className="photos-muted">Añade una imagen frontal, lateral o posterior.</p>
+            ) : !canManage ? (
+              <p className="photos-muted">Aquí aparecerán las imágenes que el atleta comparta contigo.</p>
+            ) : null}
+          </section>
+        ) : (
+          <section className="photos-history" aria-label="Historial cronológico de fotos">
+            {Array.from(galleryMonths, ([month, entries]) => (
+              <section key={month} className="photos-month">
+                <h2>{formatDate(entries[0].date, { month: "long", year: "numeric" })}</h2>
+                <div className="photos-grid">
+                  {entries.map((photo) => (
+                    <PhotoCard
+                      key={photo.id}
+                      photo={photo}
+                      label={labelFor(photo)}
+                      selected={selectedIds.includes(photo.id)}
+                      selectionMode={mode === "compare"}
+                      disabled={mode === "compare" && Boolean(selectedView) && photo.view !== selectedView}
+                      onClick={() => mode === "compare" ? toggleComparison(photo) : openPhoto(photo)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </section>
+        )}
+
+        {mode === "history" && missingPhotos.length > 0 && (
+          <details className="photos-recovery" open={!availablePhotos.length ? true : undefined}>
+            <summary>
+              <RefreshCw size={16} aria-hidden="true" />
+              <span>{canManage ? "Fotos por recuperar" : "Fotos no disponibles"}</span>
+              <small>{missingPhotos.length}</small>
+              <ChevronDown size={16} aria-hidden="true" />
+            </summary>
+            <div className="divide-y divide-[color:var(--border)]">
+              {missingPhotos.map((photo) => (
+                <RecoveryRow key={photo.id} photo={photo} label={labelFor(photo)} ownerView={canManage} onClick={() => openPhoto(photo)} />
+              ))}
+            </div>
+          </details>
+        )}
+
+        {photosQuery.hasNextPage && (
+          <div className="photos-more">
+            {photosQuery.isFetchNextPageError && <p role="alert" className="photos-muted">No se pudieron cargar más fotos.</p>}
+            <Button variant="outline" disabled={photosQuery.isFetchingNextPage} onClick={() => photosQuery.fetchNextPage()}>
+              {photosQuery.isFetchingNextPage ? "Cargando…" : photosQuery.isFetchNextPageError ? "Reintentar" : "Cargar más fotos"}
             </Button>
           </div>
-        ) : null}
+        )}
       </div>
+
+      {mode === "compare" && selectedPhotos.length === 2 && (
+        <Modal
+          title="Antes y después"
+          size="small"
+          mobilePage
+          portal
+          onClose={() => setSelectedIds((ids) => ids.slice(0, 1))}
+          contentClassName="photos-comparison-result"
+        >
+          <p className="photos-comparison-result__hint">Desliza la línea para ver el cambio.</p>
+          <BeforeAfterSlider
+            key={`${selectedPhotos[0].id}:${selectedPhotos[1].id}`}
+            before={selectedPhotos[0]}
+            after={selectedPhotos[1]}
+            beforeLabel={labelFor(selectedPhotos[0])}
+            afterLabel={labelFor(selectedPhotos[1])}
+          />
+        </Modal>
+      )}
 
       {activePhoto ? (
         <Modal
@@ -1522,38 +1375,35 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
           })}
           size="small"
           mobilePage
-          onClose={() => setActivePhoto(null)}
+          portal
+          onClose={() => {
+            if (!savingEdit && !replacing) setActivePhoto(null);
+          }}
           footer={
-            !canManage ? null : editing ? (
+            editing ? (
               <>
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setEditing(false)}
+                  disabled={savingEdit}
+                  onClick={cancelEdit}
                 >
                   Cancelar
                 </Button>
-                <Button size="sm" onClick={saveEdit}>
-                  Guardar
+                <Button size="sm" onClick={saveEdit} disabled={savingEdit || !activePhoto.date || activePhoto.date > localDateString()}>
+                  {savingEdit ? "Guardando…" : "Guardar"}
                 </Button>
               </>
             ) : (
               <>
-                <PhotoActionsMenu
-                  onEdit={
-                    activePhoto.contentStatus === "missing"
-                      ? () => setEditing(true)
-                      : null
-                  }
-                  onSetAsAvatar={
-                    activePhoto.contentStatus !== "missing" ? setAsAvatar : null
-                  }
+                {canManage && <PhotoActionsMenu
+                  onEdit={() => setEditing(true)}
                   onDelete={() => {
                     setDeleteTarget(activePhoto);
                     setActivePhoto(null);
                   }}
-                />
-                {activePhoto.contentStatus === "missing" ? (
+                />}
+                {canManage && activePhoto.contentStatus === "missing" && (
                   <Button
                     size="sm"
                     className="gap-2"
@@ -1565,14 +1415,15 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
                     />
                     {replacing ? "Recuperando..." : "Recuperar imagen"}
                   </Button>
-                ) : (
+                )}
+                {activePhoto.contentStatus !== "missing" && (
                   <Button
                     size="sm"
                     className="gap-2"
-                    onClick={() => setEditing(true)}
+                    onClick={startComparison}
                   >
-                    <Pencil className="h-4 w-4" />
-                    Editar
+                    <Columns2 className="h-4 w-4" aria-hidden="true" />
+                    Comparar
                   </Button>
                 )}
               </>
@@ -1622,14 +1473,14 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
                     : CONTEXT_OPTIONS
                 }
               />
-              <SelectField
+              {(hasAssignedCoach || activePhoto.visibility === "coach") && <SelectField
                 label="Acceso"
                 value={activePhoto.visibility || "private"}
                 onChange={(visibility) =>
                   setActivePhoto((photo) => ({ ...photo, visibility }))
                 }
                 options={VISIBILITY_OPTIONS}
-              />
+              />}
               {activePhoto.type === "gym" ? (
                 <SelectField
                   label="Sesión"
@@ -1639,6 +1490,10 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
                   }
                   options={[
                     { value: "", label: "Sin vincular" },
+                    ...(activePhoto.sessionId && !trainingMap.has(activePhoto.sessionId) ? [{
+                      value: activePhoto.sessionId,
+                      label: activePhoto.routineName || "Sesión vinculada",
+                    }] : []),
                     ...trainingOptions.map((item) => ({
                       value: item.id,
                       label: item.label,
@@ -1665,23 +1520,32 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="h-[min(62dvh,560px)] overflow-hidden rounded-[1.15rem] bg-[color:var(--surface-subtle)]">
+              {activePhoto.contentStatus !== "missing" && <div className="photos-viewer">
                 <AuthenticatedPhotoImage
+                  key={activePhoto.id}
                   photo={activePhoto}
                   width={1600}
                   height={1600}
                   alt={labelFor(activePhoto)}
                   className="h-full w-full object-contain"
                 />
-              </div>
+                {availablePhotos.length > 1 && activeIndex >= 0 && (
+                  <nav aria-label="Navegar fotos" className="photos-viewer__navigation">
+                    <button type="button" aria-label="Foto anterior" disabled={activeIndex === 0}
+                      onClick={() => openPhoto(availablePhotos[activeIndex - 1])}><ChevronLeft size={20} /></button>
+                    <span>{activeIndex + 1} / {availablePhotos.length}</span>
+                    <button type="button" aria-label="Foto siguiente" disabled={activeIndex === availablePhotos.length - 1}
+                      onClick={() => openPhoto(availablePhotos[activeIndex + 1])}><ChevronRight size={20} /></button>
+                  </nav>
+                )}
+              </div>}
               {activePhoto.contentStatus === "missing" ? (
                 <div className="rounded-[1rem] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] p-4 text-center">
                   <p className="text-sm font-semibold">
                     La imagen original ya no está disponible
                   </p>
                   <p className="mt-1 text-xs font-semibold text-[color:var(--text-muted)]">
-                    Puedes subirla otra vez sin perder la fecha, la sesión ni la
-                    nota.
+                    {canManage ? "Puedes volver a subirla y conservar su fecha, sesión y nota." : "El atleta puede recuperar la imagen desde su galería."}
                   </p>
                 </div>
               ) : null}
@@ -1709,12 +1573,6 @@ export default function PhotosLibrary({ onBack, onNavigate }) {
                     : "Solo tú"}
                 </span>
               </div>
-              {activePhoto.label &&
-              activePhoto.label !== labelFor(activePhoto) ? (
-                <p className="text-sm text-[color:var(--text-muted)]">
-                  {activePhoto.label}
-                </p>
-              ) : null}
             </div>
           )}
           <input

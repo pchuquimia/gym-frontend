@@ -82,6 +82,7 @@ import { getExerciseImageUrl } from "../utils/cloudinary";
 import {
   canAccessActiveTraining,
   clearActiveTrainingSnapshot,
+  clearCompletedLocalDraft,
   getUserId,
   readActiveTrainingSnapshot,
 } from "../utils/activeTraining";
@@ -3739,10 +3740,19 @@ export default function RegisterTraining({
       };
     }
 
+    const candidate = selectTrainingDraftForOwner(readActiveTrainingSnapshot(), null, {
+      user: authUser, athlete: coachAthlete, ownerId: draftOwnerId,
+    });
     const lookup = api
-      .getActiveTrainingDraft(draftOwnerId)
+      .getActiveTrainingDraft(draftOwnerId, candidate)
       .then(async (response) => {
         if (!active || lookupEpoch !== remoteDraftEpochRef.current) return;
+        if (clearCompletedLocalDraft(candidate, response, getUserId(authUser)) &&
+            trainingRequestIdRef.current === candidate.trainingRequestId) {
+          // The offline fallback may already have opened this stale copy.
+          // Reset only the editor, leaving any newer account draft intact.
+          resetStateRef.current?.({ keepDraft: true });
+        }
         const receivedSnapshot = parseTrainingSnapshot(response?.draft?.snapshot);
         const updatedAt = response?.draft?.updatedAt || null;
         const remoteSnapshot = receivedSnapshot
@@ -3793,7 +3803,7 @@ export default function RegisterTraining({
       active = false;
       window.clearTimeout(fallbackTimer);
     };
-  }, [authUser?.isDemo, draftOwnerId, isEditing]);
+  }, [authUser, coachAthlete, draftOwnerId, isEditing]);
 
   // Restaura primero el snapshot mas reciente disponible. El almacenamiento
   // local permite abrir la sesion sin red y el remoto permite cambiar de equipo.
@@ -4094,9 +4104,9 @@ export default function RegisterTraining({
     if (!selectedRoutineId || !setupStarted) return;
     try {
       const now = Date.now();
-      if (!trainingRequestIdRef.current) {
-        trainingRequestIdRef.current = createTrainingRequestId();
-      }
+      // Only starting or restoring a session may allocate its ID. A delayed
+      // autosave must never recreate a session after resetState cleared it.
+      if (!trainingRequestIdRef.current) return;
       const liveTimingSummary = calculateTimingSummary(timeEvents, now);
       const liveDurationSeconds = liveTimingSummary.durationSeconds;
       const snapshot = {

@@ -4,6 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import MobileDailyPlan from "./MobileDailyPlan";
 
+const openPending = async () => {
+  await userEvent.click(screen.getByRole("button", { name: /registros? pendientes? hoy/ }));
+  return screen.getByRole("dialog", { name: "Pendientes de hoy" });
+};
+
 const baseProps = {
   date: new Date("2026-09-09T12:00:00"),
   user: { name: "Pedro Invitado", onboarding: { status: "pending" } },
@@ -55,7 +60,7 @@ describe("MobileDailyPlan", () => {
     betweenDates.unmount();
 
     renderPlan({ user, trackingMissions: [{ ...weight, dueToday: true }], onOpenWeighIn });
-    const section = screen.getByRole("region", { name: "Bienestar y progreso" });
+    const section = await openPending();
     await userEvent.click(within(section).getByRole("button", { name: /pendiente: peso/i }));
     expect(onOpenWeighIn).toHaveBeenCalledOnce();
   });
@@ -69,6 +74,7 @@ describe("MobileDailyPlan", () => {
       onOpenWeighIn,
     });
     expect(screen.getByLabelText("Actividad semanal")).toBeVisible();
+    await openPending();
     await userEvent.click(screen.getByRole("button", { name: /pendiente: peso/i }));
     expect(onOpenWeighIn).toHaveBeenCalledOnce();
   });
@@ -79,7 +85,7 @@ describe("MobileDailyPlan", () => {
     const photos = { id: "personal-photos", type: "photos", title: "Fotos", personal: true, dueToday: false };
     const pending = renderPlan({ user, trackingMissions: [weight, photos] });
     await userEvent.click(screen.getByRole("button", { name: "1 registro pendiente hoy" }));
-    expect(screen.getByRole("heading", { name: "Bienestar y progreso" })).toHaveFocus();
+    expect(screen.getByRole("dialog", { name: "Pendientes de hoy" })).toBeVisible();
     pending.unmount();
 
     renderPlan({ user, trackingMissions: [{ ...weight, completed: true }, photos] });
@@ -112,16 +118,9 @@ describe("MobileDailyPlan", () => {
         onOpenWeighIn,
         onOpenTrackingMission,
       });
-      const tracking = screen.getByRole("region", {
-        name: "Bienestar y progreso",
-      });
-      expect(
-        within(tracking).getByRole("heading", {
-          level: 2,
-          name: "Bienestar y progreso",
-        }),
-      ).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Pendiente:/ })).toBeNull();
       for (const [type, image] of types) {
+        const tracking = await openPending();
         const card = within(tracking).getByRole("button", {
           name: new RegExp(`Registro ${type}`),
         });
@@ -439,25 +438,18 @@ describe("MobileDailyPlan", () => {
       workoutAction.compareDocumentPosition(planContext) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      planContext.compareDocumentPosition(screen.getByRole("heading", { name: "Bienestar y progreso" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1 registro pendiente hoy" })).toBeVisible();
     expect(screen.getAllByText("Mes 1 · Adaptación")).toHaveLength(1);
     expect(screen.queryByText("Vinculado como tu coach")).toBeNull();
     expect(screen.queryByText("Próximo paso")).toBeNull();
     expect(screen.queryByText("Solicitado por tu coach")).toBeNull();
-    expect(screen.getAllByRole("button", { name: /Peso/ })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Peso/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Hidratación/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "Registros opcionales" })).toBeNull();
     expect(screen.queryByText("3 accesos")).toBeNull();
     expect(screen.queryByText("Otros registros")).toBeNull();
     expect(workoutAction).toBeVisible();
-    expect(
-      screen.getByRole("region", { name: "Bienestar y progreso" }),
-    ).toContainElement(
-      screen.getByRole("button", { name: /Peso de seguimiento/ }),
-    );
+    expect(screen.queryByRole("region", { name: "Bienestar y progreso" })).toBeNull();
   });
 
   it("abre el progreso de la planificación desde su tarjeta", async () => {
@@ -608,6 +600,7 @@ describe("MobileDailyPlan", () => {
       onOpenTrackingMission,
     });
 
+    await openPending();
     await userEvent.click(
       screen.getByRole("button", { name: /Peso de seguimiento/ }),
     );
@@ -650,7 +643,7 @@ describe("MobileDailyPlan", () => {
     });
     const tracking = screen.getByRole("region", { name: "Bienestar y progreso" });
     expect(screen.getByRole("button", { name: "1 registro pendiente hoy" })).toBeVisible();
-    expect(within(tracking).getAllByRole("button")).toHaveLength(3);
+    expect(within(tracking).getAllByRole("button")).toHaveLength(2);
     expect(within(tracking).getByText("Opcional")).toBeVisible();
     expect(
       within(tracking).getByRole("status", {
@@ -678,7 +671,7 @@ describe("MobileDailyPlan", () => {
       screen.queryByRole("heading", { name: "Registros opcionales" }),
     ).toBeNull();
     await userEvent.click(
-      within(tracking).getByRole("button", { name: /Check-in de bienestar/ }),
+      within(await openPending()).getByRole("button", { name: /Check-in de bienestar/ }),
     );
     expect(onOpenTrackingMission).toHaveBeenCalledWith("check_in");
     await userEvent.click(
@@ -756,7 +749,7 @@ describe("MobileDailyPlan", () => {
     expect(screen.queryByText("Completar check-in")).toBeNull();
   });
 
-  it("deshabilita el registro y entrenamiento en modo de solo lectura", () => {
+  it("deshabilita el registro y entrenamiento en modo de solo lectura", async () => {
     renderPlan({
       readOnly: true,
       trackingMissions: [{ type: "photos", title: "Fotos de progreso", required: true }],
@@ -767,6 +760,7 @@ describe("MobileDailyPlan", () => {
     expect(
       screen.queryByRole("button", { name: /Completar Check-in diario/ }),
     ).toBeNull();
+    await openPending();
     expect(screen.getByRole("button", { name: /Fotos/ })).toBeDisabled();
   });
 });

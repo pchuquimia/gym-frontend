@@ -1,43 +1,30 @@
-import { Check, LogOut, X } from "lucide-react";
+import { RirfitLogo } from "../brand/BrandIdentity";
+import {
+  ChartColumn,
+  Check,
+  ChevronRight,
+  History,
+  LogOut,
+  NotebookText,
+  X,
+} from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useUserProfile } from "../../context/UserContext";
 import Button from "../ui/button";
 import ThemeToggle from "../ThemeToggle";
 import ProfileAvatar from "../profile/ProfileAvatar";
 import {
+  mobilePrimaryIds,
   canSeeNavItem,
   coachSections,
   managedClientSections,
   sections,
 } from "./navConfig";
 
-const mobileNavOrder = [
-  "nutricion",
-  "progreso",
-  "dashboard",
-  "registrar",
-  "rutinas",
-  "library",
-  "ejercicio_analitica",
-  "resumen_sesion",
-  "data_intelligence",
-  "pesajes",
-  "check_in",
-  "admin_sesiones",
-  "fotos",
-  "perfil",
-  "trainer",
-  "coach_athletes",
-  "coach_messages",
-  "coach_admin",
-  "editor_historial",
-  "imagenes_ejercicios",
-];
-
 const mobileLabels = {
   nutricion: "Alimentación",
-  progreso: "Progreso y planes",
-  trainer: "Inicio",
+  progreso: "Progreso",
+  trainer: "Inicio coach",
   coach_athletes: "Alumnos",
   coach_messages: "Mensajes",
   coach_admin: "Coaches",
@@ -46,7 +33,7 @@ const mobileLabels = {
   rutinas: "Rutinas",
   library: "Ejercicios",
   ejercicio_analitica: "Analítica",
-  resumen_sesion: "Resumen Diario",
+  resumen_sesion: "Resumen",
   data_intelligence: "Datos",
   pesajes: "Pesajes",
   medidas: "Medidas",
@@ -58,94 +45,32 @@ const mobileLabels = {
   imagenes_ejercicios: "Imágenes",
 };
 
+const mobileIcons = {
+  admin_sesiones: History,
+  ejercicio_analitica: ChartColumn,
+  resumen_sesion: NotebookText,
+};
+
 const mobileGroups = [
-  {
-    title: "Entrenamiento",
-    detail: "Accesos diarios",
-    ids: ["dashboard", "registrar", "rutinas", "library", "nutricion"],
-  },
-  {
-    title: "Rendimiento",
-    detail: "Analisis y resumen",
-    ids: [
-      "progreso",
-      "ejercicio_analitica",
-      "resumen_sesion",
-      "data_intelligence",
-      "pesajes",
-      "medidas",
-      "check_in",
-    ],
-  },
-  {
-    title: "Historial",
-    detail: "Sesiones y fotos",
-    ids: ["admin_sesiones", "fotos"],
-  },
-  {
-    title: "Coach",
-    detail: "Atletas asignados",
-    ids: ["trainer", "coach_athletes", "coach_messages"],
-  },
-  {
-    title: "Administración",
-    detail: "Accesos exclusivos",
-    ids: ["coach_admin", "editor_historial", "imagenes_ejercicios"],
-  },
-];
-
-const coachMobileGroups = [
-  {
-    title: "Coach",
-    detail: "Gestión diaria",
-    ids: ["trainer", "coach_athletes", "coach_messages"],
-  },
-  {
-    title: "Herramientas",
-    detail: "Planificación y progreso",
-    ids: [
-      "nutricion",
-      "progreso",
-      "rutinas",
-      "library",
-      "ejercicio_analitica",
-      "resumen_sesion",
-      "data_intelligence",
-      "pesajes",
-      "admin_sesiones",
-    ],
-  },
-];
-
-const managedClientMobileGroups = [
-  {
-    title: "Entrenamiento",
-    detail: "Plan de tu coach",
-    ids: ["dashboard", "registrar", "rutinas", "coach_messages", "nutricion"],
-  },
-  {
-    title: "Progreso",
-    detail: "Resultados personales",
-    ids: [
-      "progreso",
-      "ejercicio_analitica",
-      "resumen_sesion",
-      "data_intelligence",
-      "pesajes",
-      "check_in",
-    ],
-  },
-  {
-    title: "Historial",
-    detail: "Sesiones y fotos",
-    ids: ["admin_sesiones", "fotos"],
-  },
+  ["Seguimiento", ["pesajes", "medidas", "fotos", "check_in", "nutricion"]],
+  [
+    "Rendimiento",
+    ["progreso", "ejercicio_analitica", "resumen_sesion", "data_intelligence"],
+  ],
+  ["Entrenamiento", ["dashboard", "registrar", "rutinas", "library"]],
+  ["Coach", ["trainer", "coach_athletes", "coach_messages", "admin_sesiones"]],
+  [
+    "Administraci\u00f3n",
+    ["coach_admin", "editor_historial", "imagenes_ejercicios"],
+  ],
 ];
 
 function Sidebar({
   activePage,
   onNavigate,
   forceVisible = false,
+  showShortcuts = true,
+  onHandlePress,
   onClose = null,
   messageUnread = 0,
   hasNutritionPlan = false,
@@ -174,11 +99,6 @@ function Sidebar({
   const canSeeItem = (item) =>
     canSeeNavItem(item, user) &&
     (item.id !== "nutricion" || user?.role !== "Cliente" || hasNutritionPlan);
-  const visibleMobileGroups = isCoach
-    ? coachMobileGroups
-    : isManagedClient
-      ? managedClientMobileGroups
-      : mobileGroups;
   const handleLogout = async () => {
     const didLogout = await logout();
     if (didLogout) onNavigate?.("login");
@@ -194,145 +114,105 @@ function Sidebar({
     ) : null;
 
   if (forceVisible) {
-    const mobileOrderById = new Map(
-      mobileNavOrder.map((id, index) => [id, index]),
+    const shortcuts = showShortcuts
+      ? []
+      : mobilePrimaryIds(user, activePage).filter(
+          (id) => id !== "coach_messages",
+        );
+    const available = new Map(
+      visibleItems
+        .filter((item) => canSeeItem(item) && !shortcuts.includes(item.id))
+        .map((item) => [item.id, item]),
     );
-    const availableItems = visibleItems
-      .filter((item) => item.id !== "perfil" && canSeeItem(item))
-      .sort(
-        (left, right) =>
-          (mobileOrderById.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
-          (mobileOrderById.get(right.id) ?? Number.MAX_SAFE_INTEGER),
-      );
-    const getMobileItem = (id) => availableItems.find((item) => item.id === id);
-    const groupedItemIds = new Set(
-      visibleMobileGroups.flatMap((group) => group.ids),
-    );
-    const ungroupedItems = availableItems.filter(
-      (item) => !groupedItemIds.has(item.id),
-    );
-    const drawerGroups = ungroupedItems.length
-      ? [
-          ...visibleMobileGroups,
-          {
-            title: "Más herramientas",
-            detail: "Otras herramientas",
-            ids: ungroupedItems.map((item) => item.id),
-          },
-        ]
-      : visibleMobileGroups;
+    const groups = mobileGroups
+      .map(([title, ids]) => ({
+        title,
+        items: ids.map((id) => available.get(id)).filter(Boolean),
+      }))
+      .filter((group) => group.items.length);
 
     return (
       <aside className="flex min-h-0 w-full flex-col overflow-hidden bg-transparent text-[color:var(--drawer-text)]">
-        <div className="shrink-0 border-b border-[color:var(--drawer-border)] px-4 pb-3 pt-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[0.7rem] p-1 text-left transition-colors hover:bg-[color:var(--drawer-surface)]"
-              onClick={() => onNavigate?.("perfil")}
-              aria-current={activePage === "perfil" ? "page" : undefined}
-            >
-              <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-[color:var(--drawer-border)] bg-[color:var(--drawer-surface-hover)]">
-                <ProfileAvatar
-                  photoId={avatarPhotoId}
-                  avatarId={profile?.avatarId || user?.profile?.avatarId}
-                  gender={profile?.gender || user?.profile?.gender}
-                  name={user?.name}
-                  className="h-full w-full"
-                  fallbackClassName="bg-[color:var(--drawer-surface-hover)] text-xs font-bold text-[color:var(--drawer-text)]"
-                />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate font-sans text-sm font-semibold leading-tight text-[color:var(--drawer-text)]">
-                  {user?.name || "Usuario"}
-                </p>
-                <p className="mt-1 truncate font-sans text-xs font-medium text-[color:var(--drawer-subtle)]">
-                  Ver perfil · {mobileRoleLabel}
-                </p>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              data-dialog-autofocus
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-[color:var(--drawer-surface)] text-[color:var(--drawer-muted)] transition-[transform,border-color,color,background-color] hover:bg-[color:var(--drawer-surface-hover)] hover:text-[color:var(--drawer-text)] active:scale-95"
-              aria-label="Cerrar menu principal"
-              title="Cerrar menu principal"
-            >
-              <X className="h-[18px] w-[18px]" strokeWidth={1.8} />
-            </button>
+        <header className="more-header">
+          <div className="more-handle" onPointerDown={onHandlePress}>
+            <RirfitLogo />
           </div>
-        </div>
-
-        <nav aria-label="Destinos del menú" className="premium-drawer-nav min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
-          <div className="space-y-4">
-            {drawerGroups.map((group) => {
-              const groupItems = group.ids.map(getMobileItem).filter(Boolean);
-              if (!groupItems.length) return null;
-              return (
-                <div key={group.title}>
-                  <div className="mb-1.5 px-1">
-                    <p className="font-sans text-xs font-semibold text-[color:var(--drawer-subtle)]">
-                      {group.title}
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {groupItems.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = activePage === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => onNavigate?.(item.id)}
-                          aria-current={isActive ? "page" : undefined}
-                          className={`group relative flex min-h-12 min-w-0 items-center gap-2 rounded-control border px-2 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--drawer-text)] ${
-                            isActive
-                              ? "border-[color:var(--drawer-active-border)] bg-[color:var(--drawer-active)] text-[color:var(--drawer-active-text)] shadow-soft"
-                              : "border-transparent bg-[color:var(--drawer-surface)] text-[color:var(--drawer-text)] hover:bg-[color:var(--drawer-surface-hover)]"
-                          }`}
-                        >
-                          <span
-                            className={`grid h-7 w-7 shrink-0 place-items-center rounded-[0.5rem] transition-colors ${
-                              isActive
-                                ? "bg-[color:var(--drawer-active-icon-bg)] text-[color:var(--drawer-active-icon)]"
-                                : "text-[color:var(--drawer-subtle)] group-hover:bg-[color:var(--drawer-surface-hover)] group-hover:text-[color:var(--drawer-text)]"
-                            }`}
-                          >
-                            <Icon
-                              className="h-[17px] w-[17px]"
-                              strokeWidth={isActive ? 2 : 1.8}
-                            />
-                          </span>
-                          <span
-                            className={`min-w-0 flex-1 break-words font-sans text-[13px] leading-tight ${
-                              isActive ? "font-semibold" : "font-medium"
-                            }`}
-                          >
-                            {mobileLabels[item.id] || item.label}
-                          </span>
-                          {item.id === "coach_messages" ? messageBadge : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </nav>
-
-        <div className="flex shrink-0 items-center gap-2 border-t border-[color:var(--drawer-border)] px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <ThemeToggle />
           <button
             type="button"
-            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[0.7rem] border border-[color:var(--drawer-border)] bg-transparent font-sans text-xs font-semibold text-[color:var(--drawer-muted)] transition-colors hover:border-[#c85a52]/40 hover:bg-[#c85a52]/10 hover:text-[#b94840]"
-            onClick={handleLogout}
+            onClick={onClose}
+            data-dialog-autofocus
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-[color:var(--drawer-surface)] text-[color:var(--drawer-muted)] transition-[transform,border-color,color,background-color] hover:bg-[color:var(--drawer-surface-hover)] hover:text-[color:var(--drawer-text)] active:scale-95"
+            aria-label="Cerrar menu principal"
+            title="Cerrar menu principal"
           >
-            <LogOut className="h-4 w-4" />
-            <span>Cerrar sesión</span>
+            <X className="h-[18px] w-[18px]" strokeWidth={1.8} />
+          </button>
+        </header>
+        <div className="more-profile">
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[0.7rem] p-1 text-left transition-colors hover:bg-[color:var(--drawer-surface)]"
+            onClick={() => onNavigate?.("perfil")}
+            aria-current={activePage === "perfil" ? "page" : undefined}
+          >
+            <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-[color:var(--drawer-border)] bg-[color:var(--drawer-surface-hover)]">
+              <ProfileAvatar
+                photoId={avatarPhotoId}
+                avatarId={profile?.avatarId || user?.profile?.avatarId}
+                gender={profile?.gender || user?.profile?.gender}
+                name={user?.name}
+                className="h-full w-full"
+                fallbackClassName="bg-[color:var(--drawer-surface-hover)] text-xs font-bold text-[color:var(--drawer-text)]"
+              />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate font-sans text-base font-semibold leading-tight text-[color:var(--drawer-text)]">
+                {user?.name || "Usuario"}
+              </p>
+              <p className="mt-1 truncate font-sans text-xs font-medium text-[color:var(--drawer-subtle)]">
+                Ver perfil · {mobileRoleLabel}
+              </p>
+            </div>
+            <ChevronRight
+              size={16}
+              className="shrink-0 text-[color:var(--drawer-subtle)]"
+            />
           </button>
         </div>
+        <nav
+          aria-label="Destinos del menú"
+          className="premium-drawer-nav more-nav"
+        >
+          {groups.map(({ title, items }) => (
+            <section key={title}>
+              <h2>
+                {title === "Coach" && isManagedClient ? "Mi coach" : title}
+              </h2>
+              <div className="more-grid">
+                {items.map((item) => {
+                  const Icon = mobileIcons[item.id] || item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onNavigate?.(item.id)}
+                      aria-current={activePage === item.id ? "page" : undefined}
+                    >
+                      <Icon size={21} strokeWidth={1.7} aria-hidden="true" />
+                      <span>{mobileLabels[item.id] || item.label}</span>
+                      {item.id === "coach_messages" && messageBadge}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+          <button type="button" className="more-logout" onClick={handleLogout}>
+            <LogOut size={16} />
+            Cerrar sesión
+          </button>
+        </nav>
       </aside>
     );
   }

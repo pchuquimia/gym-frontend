@@ -255,3 +255,17 @@ export const navLinks = [
     .flatMap((section) => section.items)
     .filter((item) => !standardNavIds.has(item.id)),
 ];
+
+export function mobilePrimaryIds(user, activePage) {
+  const isAdminCoachPage =
+    user?.role === "Admin" &&
+    ["trainer", "coach_athletes", "coach_messages"].includes(activePage);
+  const isCoach = user?.role === "Entrenador" || isAdminCoachPage;
+  return isCoach
+    ? ["trainer", "coach_athletes", "rutinas", "coach_messages"]
+    : user?.role === "Admin"
+      ? ["dashboard", "registrar", "rutinas", "library"]
+      : user?.trainingMode === "coach_managed" && canUseCoachMessages(user)
+        ? ["dashboard", "registrar", "rutinas", "coach_messages"]
+        : ["dashboard", "registrar", "rutinas", "library"];
+}

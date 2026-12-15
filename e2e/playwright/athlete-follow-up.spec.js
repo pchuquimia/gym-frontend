@@ -2,6 +2,11 @@ import { expect, test } from "@playwright/test";
 
 test.use({ timezoneId: "America/La_Paz" });
 const today = "2026-10-29";
+async function openPending(page) {
+  await page.getByRole("button", { name: /registros? pendientes? hoy/ }).click();
+  return page.getByRole("dialog", { name: "Pendientes de hoy" });
+}
+
 const checkIn = {
   id: "check_in",
   type: "check_in",
@@ -338,9 +343,9 @@ test("el menú móvil contiene el foco y lo devuelve al cerrar", async ({
     menu.getByRole("button", { name: "Cerrar menu principal" }),
   ).toBeFocused();
   await expect.poll(async () => {
-    const { y, height } = await menu.boundingBox();
-    return Math.round(y + height);
-  }).toBe(page.viewportSize().height);
+    const { x, width } = await menu.boundingBox();
+    return Math.round(x + width);
+  }).toBe(page.viewportSize().width);
   const bounds = await menu.boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize().width + 1);
@@ -358,6 +363,17 @@ test("el menú móvil contiene el foco y lo devuelve al cerrar", async ({
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(more).toBeFocused();
+
+  await more.tap();
+  const handle = menu.locator(".more-handle");
+  await expect(handle).toBeInViewport();
+  await handle.hover();
+  const grip = await handle.boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + 132, grip.y + grip.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
 });
 
 test("el seguimiento refleja solo las tareas del coach y se actualiza al cambiar la asignación", async ({
@@ -368,7 +384,7 @@ test("el seguimiento refleja solo las tareas del coach y se actualiza al cambiar
   const tracking = dashboard.getByRole("region", {
     name: "Bienestar y progreso",
   });
-  await expect(tracking.getByRole("button")).toHaveCount(2);
+  await expect(tracking.getByRole("button")).toHaveCount(1);
   await expect(
     tracking.getByText("Opcional", { exact: true }),
   ).toBeVisible();
@@ -396,19 +412,11 @@ test("el seguimiento refleja solo las tareas del coach y se actualiza al cambiar
   await expect(tracking).toHaveCount(0);
   snapshot.followUp.missions[0].dueToday = true;
   await page.clock.fastForward(30_000);
-  await expect(tracking.getByRole("button")).toHaveCount(1);
-  await expect(
-    tracking.getByRole("button", { name: /Medidas corporales/ }),
-  ).toBeVisible();
-  await expect(
-    tracking.locator('img[src="/images/daily-measurements-card.webp"]'),
-  ).toBeVisible();
-  await expect(
-    dashboard.getByRole("button", {
-      name: /Check-in de bienestar|Fotos de progreso|Peso/,
-    }),
-  ).toHaveCount(0);
-  await tracking.getByRole("button", { name: /Medidas corporales/ }).click();
+  await expect(tracking).toHaveCount(0);
+  const dialog = await openPending(page);
+  await expect(dialog.locator('img[src="/images/daily-measurements-card.webp"]')).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Check-in de bienestar|Fotos de progreso|Peso/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: /Medidas corporales/ }).click();
   await expect(page.getByRole("spinbutton", { name: /Cintura/ })).toBeVisible();
   await expect(page.getByRole("spinbutton", { name: /Brazo/ })).toBeVisible();
   await expect(
@@ -435,16 +443,11 @@ test("muestra registros pendientes y completados y oculta los de otra fecha", as
     { ...photos, dueToday: false, nextDueDate: "2026-11-05" },
   ]);
   const tracking = page.getByRole("region", { name: "Bienestar y progreso" });
-  const pending = tracking.getByRole("button", {
-    name: /Pendiente: Check-in de bienestar/,
-  });
+  await expect(tracking.getByRole("button", { name: /Pendiente:/ })).toHaveCount(0);
   const completed = tracking.getByRole("button", {
     name: /Completado: Peso de seguimiento/,
   });
   await expect(tracking.getByRole("button", { name: /Fotos de progreso/ })).toHaveCount(0);
-  await expect(
-    pending.getByText("Responder check-in", { exact: true }),
-  ).toBeVisible();
   await expect(
     completed.getByText("70 kg registrados", { exact: true }),
   ).toBeVisible();
@@ -453,56 +456,41 @@ test("muestra registros pendientes y completados y oculta los de otra fecha", as
     "1 registro guardado hoy",
   );
   await expect(completed.getByText("Completado", { exact: true })).toBeVisible();
-  await expect(pending.getByText("Completado", { exact: true })).toHaveCount(0);
   await expect(completed).toHaveClass(/daily-tracking-row is-completed/);
-  await expect(pending).toHaveClass(/daily-tracking-row is-pending/);
   await expect(completed.locator(".daily-tracking-row__check")).toBeVisible();
-  await expect(pending.locator(".daily-tracking-row__check")).toHaveCount(0);
-  for (const row of [pending, completed]) {
-    const photo = row.locator(".daily-tracking-row__photo img");
-    await expect(photo).toBeVisible();
-    const photoBounds = await photo.boundingBox();
-    const dimensions = await row.boundingBox();
-    expect(photoBounds.width).toBeGreaterThan(100);
-    expect(photoBounds.width).toBeLessThan(dimensions.width * 0.45);
-    expect(photoBounds.height).toBeCloseTo(dimensions.height - 2);
-  }
-  for (const card of [pending, completed]) {
-    const photo = card.locator("img");
-    await expect(photo).toBeVisible();
-    await expect
-      .poll(() =>
-        photo.evaluate(
-          (element) => element.complete && element.naturalWidth > 0,
-        ),
-      )
-      .toBe(true);
-  }
   const reminder = page.getByRole("button", { name: "1 registro pendiente hoy" });
-  await expect(reminder).toBeVisible();
+  await expect(reminder).toBeInViewport({ ratio: 1 });
+  if (testInfo.project.name.includes("mobile")) {
+    const nav = await page.locator(".mobile-bottom-nav").boundingBox();
+    const notice = await reminder.boundingBox();
+    expect(notice.y + notice.height).toBeLessThan(nav.y);
+  }
   for (const theme of ["light", "dark"]) {
-    await page.evaluate(
-      (dark) => document.documentElement.classList.toggle("dark", dark),
-      theme === "dark",
-    );
-    await reminder.screenshot({
-      path: testInfo.outputPath(`tracking-reminder-${theme}.png`),
-      animations: "disabled",
-    });
-    await tracking.screenshot({
-      path: testInfo.outputPath(`tracking-states-${theme}.png`),
-      animations: "disabled",
-    });
-    for (const card of [pending, completed]) {
-      const dimensions = await card.boundingBox();
-      expect(dimensions.width).toBeGreaterThan(120);
-      expect(dimensions.width).toBeGreaterThan(dimensions.height * 2);
-      expect(dimensions.height).toBeLessThanOrEqual(132);
-      const overflows = await card.evaluate(
-        (element) => element.scrollWidth > element.clientWidth + 1,
-      );
-      expect(overflows).toBe(false);
+    if (theme === "dark") {
+      const mobile = testInfo.project.name.includes("mobile");
+      if (mobile) await page.locator(".mobile-bottom-nav button").last().click();
+      await page.getByRole("button", { name: "Activar modo oscuro" }).first().click();
+      if (mobile) await page.getByRole("button", { name: "Cerrar menu principal" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     }
+    await page.screenshot({ path: testInfo.outputPath(`tracking-reminder-${theme}.png`), scale: "css" });
+    const dialog = await openPending(page);
+    const pending = dialog.getByRole("button", { name: /Pendiente: Check-in de bienestar/ });
+    await expect(pending.getByText("Responder check-in")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Peso|Fotos/ })).toHaveCount(0);
+    await expect(pending).toHaveClass(/daily-tracking-row is-pending/);
+    await expect(pending.locator(".daily-tracking-row__check")).toHaveCount(0);
+    await expect(pending.locator("img")).toBeVisible();
+    await dialog.getByRole("button", { name: "Volver" }).click();
+    const bounds = await completed.boundingBox();
+    const photo = await completed.locator("img").boundingBox();
+    expect(photo.width).toBeGreaterThan(100);
+    expect(photo.width).toBeLessThan(bounds.width * 0.45);
+    expect(photo.height).toBeCloseTo(bounds.height - 2);
+    expect(bounds.width).toBeGreaterThan(bounds.height * 2);
+    expect(bounds.height).toBeLessThanOrEqual(132);
+    expect(await completed.evaluate(el => el.scrollWidth > el.clientWidth + 1)).toBe(false);
   }
 });
 
@@ -529,6 +517,45 @@ for (const completed of [false, true]) {
     }
   });
 }
+
+test("la galería agrupa las fotos, permite recorrerlas y filtrar por vista", async ({ page }, info) => {
+  await openDashboard(page, [{ ...photos, completed: true }]);
+  const items = [
+    { _id: "recent", date: today, type: "home", view: "front", label: "Octubre", contentUrl: "/api/photos/recent/content" },
+    { _id: "earlier", date: "2026-09-29", type: "home", view: "side", label: "Septiembre", contentUrl: "/api/photos/earlier/content" },
+    { _id: "oldest", date: "2026-08-29", type: "home", view: "front", label: "Agosto", contentUrl: "/api/photos/oldest/content" },
+  ];
+  await page.route(/\/api\/photos\?/, (route) => {
+    const view = new URL(route.request().url()).searchParams.get("view");
+    const filtered = view ? items.filter((photo) => photo.view === view) : items;
+    return route.fulfill({ json: { items: filtered, total: filtered.length, page: 1, limit: 12 } });
+  });
+  await page.route("**/api/photos/*/content?**", (route) =>
+    route.fulfill({ path: "public/images/daily-progress-photos-card.webp", contentType: "image/webp" }),
+  );
+  await page.getByRole("region", { name: "Bienestar y progreso" })
+    .getByRole("button", { name: /Ver fotos/ }).click();
+  await expect(page.getByRole("heading", { name: /octubre de 2026/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /septiembre de 2026/i })).toBeVisible();
+  await expect(page.getByAltText("Octubre", { exact: true })).toHaveAttribute("src", /^data:image/);
+  await page.screenshot({ path: info.outputPath("galeria.png"), animations: "disabled" });
+  await page.getByRole("button", { name: /Abrir foto: Octubre/ }).click();
+  const viewer = page.getByRole("dialog");
+  await viewer.getByRole("button", { name: "Foto siguiente" }).click();
+  await expect(viewer.getByRole("heading", { name: "Septiembre" })).toBeVisible();
+  await viewer.getByRole("button", { name: "Comparar", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Seleccionar foto: Octubre/ })).toBeDisabled();
+  await page.getByRole("combobox", { name: "Vista", exact: true }).selectOption("front");
+  await expect(page.getByRole("button", { name: /Seleccionar foto: Octubre/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /Seleccionar foto: Septiembre/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /Seleccionar foto: Octubre/ }).click();
+  await page.getByRole("button", { name: /Seleccionar foto: Agosto/ }).click();
+  const comparison = page.getByRole("dialog", { name: "Antes y después" });
+  await expect(comparison.getByRole("heading", { name: "Antes y después" })).toBeInViewport();
+  await expect(comparison.getByRole("slider", { name: /Deslizar comparación/ })).toBeInViewport();
+  await comparison.getByRole("button", { name: "Volver", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Seleccionar foto: Octubre/ })).toHaveAttribute("aria-pressed", "true");
+});
 
 test("editar medidas recupera los valores guardados y conserva los campos pedidos por el coach", async ({
   page,
@@ -567,7 +594,8 @@ test("editar medidas recupera los valores guardados y conserva los campos pedido
 test("el dashboard conserva las tareas del coach y oculta los registros opcionales", async ({ page }) => {
   await openDashboard(page, [checkIn]);
   const dashboard = page.getByRole("region", { name: "Tu plan del día" });
-  await expect(dashboard.getByRole("button", { name: /Check-in de bienestar/ })).toBeVisible();
+  await expect(dashboard.getByRole("button", { name: /Check-in de bienestar/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "1 registro pendiente hoy" })).toBeVisible();
   await expect(dashboard.getByRole("region", { name: "Registros opcionales" })).toHaveCount(0);
   await expect(dashboard.getByRole("button", { name: /Hidratación/ })).toHaveCount(0);
 });
@@ -576,8 +604,7 @@ test("un atleta gratuito puede abrir el check-in que le asignó su coach", async
   page,
 }) => {
   await openDashboard(page, [checkIn]);
-  await page
-    .getByRole("region", { name: "Bienestar y progreso" })
+  await (await openPending(page))
     .getByRole("button", { name: /Check-in de bienestar/ })
     .click();
   await expect(
@@ -634,6 +661,7 @@ test("el peso completado desaparece a medianoche y vuelve en su próxima fecha",
   await expect(card).toHaveCount(0);
   snapshot.followUp.missions = [{ ...weight, completed: false, dueToday: true }];
   await advanceToNextDay();
+  await openPending(page);
   await expect(card).toHaveAccessibleName(/Pendiente/);
 });
 
@@ -828,3 +856,20 @@ test("Historial de sesiones deja legibles el nombre largo y los rótulos de mét
   await card.getByRole("button", { name: "Opciones de la sesión" }).click();
   await expect(card.getByRole("menuitem", { name: "Eliminar sesión" })).toBeVisible();
 });
+
+for (const role of ["Admin", "Cliente", "Entrenador"]) {
+  test("accesos sin scroll en el panel de " + role, async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile-chromium");
+    await openDashboard(page, [], role === "Entrenador" ? "trainer" : "dashboard", role);
+    await page.locator(".mobile-bottom-nav button").last().click();
+    const menu = page.getByRole("dialog", { name: "Menu principal" });
+    const nav = menu.getByRole("navigation");
+    await expect(nav).toBeVisible();
+    for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 844], [568, 320]]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => nav.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+      await expect(nav.getByRole("button").last()).toBeInViewport({ ratio: 1 });
+      if ([320,390,568].includes(width)) await menu.screenshot({ path: info.outputPath(role + width + ".png"), scale: "css" });
+    }
+  });
+}

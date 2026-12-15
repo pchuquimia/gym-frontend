@@ -1,4 +1,4 @@
-import { canSeeNavItem, navLinks } from "./navConfig";
+import { mobilePrimaryIds, canSeeNavItem, navLinks } from "./navConfig";
 import { canUseCoachMessages } from "../../utils/userFlow";
 import { useAuth } from "../../context/AuthContext";
 import { motion, useReducedMotion } from "framer-motion";
@@ -9,7 +9,6 @@ import {
   House,
   LayoutDashboard,
   Library,
-  Menu,
   MessageCircle,
   TrendingUp,
   UserRound,
@@ -32,7 +31,6 @@ const mobileIcons = {
 const MORE_ITEM = {
   id: "more",
   label: "Más",
-  icon: Menu,
 };
 
 const getMobileLabel = (item, user) => {
@@ -183,17 +181,7 @@ function MobileNav({
 }) {
   const { user } = useAuth();
   const reduceMotion = useReducedMotion();
-  const isAdminCoachPage =
-    user?.role === "Admin" &&
-    ["trainer", "coach_athletes", "coach_messages"].includes(activePage);
-  const isCoach = user?.role === "Entrenador" || isAdminCoachPage;
-  const primaryItemIds = isCoach
-    ? ["trainer", "coach_athletes", "rutinas", "coach_messages"]
-    : user?.role === "Admin"
-      ? ["dashboard", "registrar", "rutinas", "library"]
-      : user?.trainingMode === "coach_managed" && canUseCoachMessages(user)
-        ? ["dashboard", "registrar", "rutinas", "coach_messages"]
-        : ["dashboard", "registrar", "rutinas", "library"];
+  const primaryItemIds = mobilePrimaryIds(user, activePage);
   const items = [
     ...primaryItemIds
       .map((id) => navLinks.find((link) => link.id === id))
@@ -202,7 +190,7 @@ function MobileNav({
   ];
 
   return (
-    <nav className="mobile-bottom-nav mx-[18px] mb-[max(0.125rem,calc(env(safe-area-inset-bottom)-0.375rem))] rounded-[2rem] border border-[color:var(--mobile-nav-border)] bg-[color:var(--mobile-nav-bg)] p-1.5 shadow-[var(--mobile-nav-shadow)] backdrop-blur-[var(--mobile-nav-blur)] backdrop-saturate-[1.12] max-[359px]:mx-2.5 lg:hidden">
+    <nav className="mobile-bottom-nav mx-3 mb-[max(0.125rem,calc(env(safe-area-inset-bottom)-0.375rem))] rounded-[2rem] border border-[color:var(--mobile-nav-border)] bg-[color:var(--mobile-nav-bg)] p-1.5 shadow-[var(--mobile-nav-shadow)] backdrop-blur-[20px] backdrop-saturate-[1.12] max-[359px]:mx-2.5 lg:hidden">
       <div
         className="grid font-sans text-[11px] font-medium"
         style={{
@@ -214,7 +202,7 @@ function MobileNav({
           const opensMenu = item.id === MORE_ITEM.id;
           const isActive = opensMenu
             ? menuOpen || !primaryItemIds.includes(activePage)
-            : activePage === item.id;
+            : !menuOpen && activePage === item.id;
           return (
             <button
               key={item.id}
@@ -227,15 +215,45 @@ function MobileNav({
               aria-current={isActive ? "page" : undefined}
               aria-haspopup={opensMenu ? "dialog" : undefined}
               aria-expanded={opensMenu ? menuOpen : undefined}
-              className={`relative mx-0.5 flex min-h-[58px] min-w-0 flex-col items-center justify-center gap-1 rounded-[1.6rem] border border-transparent px-1 py-1.5 transition-[background-color,color,box-shadow,transform] duration-200 active:scale-[0.97] max-[359px]:px-0 ${
+              className={`relative isolate mx-0.5 flex min-h-[58px] min-w-0 flex-col items-center justify-center gap-1 rounded-[1.6rem] border border-transparent px-1 py-1.5 transition-[background-color,color,box-shadow,transform] duration-200 active:scale-[0.97] max-[359px]:px-0 ${
                 isActive
-                  ? isCoach
-                    ? "bg-[color:var(--mobile-nav-active)] text-[color:var(--mobile-nav-text)] shadow-[var(--mobile-nav-active-shadow)]"
-                    : "text-[color:var(--mobile-nav-text)]"
+                  ? "text-[color:var(--mobile-nav-text)]"
                   : "text-[color:var(--mobile-nav-muted)] hover:bg-[color:var(--mobile-nav-hover)] hover:text-[color:var(--mobile-nav-text)]"
               }`}
             >
-              {isActive && !opensMenu ? (
+              {isActive && (
+                <motion.span
+                  aria-hidden="true"
+                  layoutId={reduceMotion ? undefined : "mobile-current"}
+                  transition={{ type: "spring", stiffness: 470, damping: 36 }}
+                  className="absolute inset-0 -z-10 rounded-[1.6rem] bg-[color:var(--mobile-nav-active)] shadow-[var(--mobile-nav-active-shadow)]"
+                />
+              )}
+              {opensMenu ? (
+                <motion.svg
+                  viewBox="0 0 24 24"
+                  className="size-[22px]"
+                  aria-hidden="true"
+                  initial={false}
+                  animate={{
+                    rotate: menuOpen ? 45 : 0,
+                    scale: menuOpen ? 0.86 : 1,
+                  }}
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : { type: "spring", stiffness: 380, damping: 24 }
+                  }
+                  fill={isActive ? "currentColor" : "none"}
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                >
+                  <rect x="3" y="3" width="7" height="7" rx="2.4" />
+                  <rect x="14" y="3" width="7" height="7" rx="2.4" />
+                  <rect x="3" y="14" width="7" height="7" rx="2.4" />
+                  <circle cx="17.5" cy="17.5" r="3.5" />
+                </motion.svg>
+              ) : isActive ? (
                 <motion.span
                   key={`active-${item.id}`}
                   initial={

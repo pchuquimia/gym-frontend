@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   addPhoto: vi.fn(),
-  getPhotoSummary: vi.fn(),
   getPhotos: vi.fn(),
   getPhotoContent: vi.fn(),
   computePhotoAlignment: vi.fn(),
@@ -35,13 +34,8 @@ vi.mock("../context/TrainingContext", () => ({
   }),
 }));
 
-vi.mock("../context/UserContext", () => ({
-  useUserProfile: () => ({ refreshProfile: vi.fn() }),
-}));
-
 vi.mock("../services/api", () => ({
   api: {
-    getPhotoSummary: mocks.getPhotoSummary,
     getPhotos: mocks.getPhotos,
     getPhotoContent: mocks.getPhotoContent,
   },
@@ -79,7 +73,6 @@ describe("PhotosLibrary", () => {
   });
   beforeEach(() => {
     mocks.addPhoto.mockReset().mockResolvedValue({ id: "photo-1" });
-    mocks.getPhotoSummary.mockReset().mockResolvedValue({ total: 0 });
     mocks.getPhotos.mockReset().mockResolvedValue({
       items: [],
       page: 1,
@@ -141,11 +134,6 @@ describe("PhotosLibrary", () => {
   });
 
   it("separa las fotos por recuperar sin ocupar tarjetas de imagen", async () => {
-    mocks.getPhotoSummary.mockResolvedValue({
-      total: 2,
-      available: 0,
-      missing: 2,
-    });
     mocks.getPhotos.mockResolvedValue({
       items: [
         {
@@ -179,7 +167,7 @@ describe("PhotosLibrary", () => {
     expect(
       screen.queryByRole("button", { name: /Abrir foto: Frontal inicial/ }),
     ).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Contexto")).not.toContainHTML(">Perfil<");
+    expect(screen.queryByLabelText("Contexto")).not.toBeInTheDocument();
   });
 
   it("mantiene la carga hasta recibir ambas imágenes y terminar su alineación", async () => {
@@ -202,6 +190,7 @@ describe("PhotosLibrary", () => {
     await user.click(await screen.findByRole("button", { name: /Seleccionar foto: Progreso personal, 01 de enero/ }));
     await user.click(screen.getByRole("button", { name: /Seleccionar foto: Progreso personal, 01 de febrero/ }));
 
+    expect(screen.getByRole("dialog", { name: "Antes y después" })).toBeVisible();
     expect(screen.getByRole("status", { name: /Emparejando fotos/ })).toBeVisible();
     await waitFor(() => expect(mocks.computePhotoAlignment).toHaveBeenCalledTimes(1));
     const beforeImage = await screen.findByAltText(/Antes: Progreso personal/);
@@ -221,5 +210,33 @@ describe("PhotosLibrary", () => {
     expect(beforeImage.style.transform).toContain("scale(1.1, 1)");
     await user.click(screen.getByRole("button", { name: "Restablecer ajuste" }));
     expect(beforeImage.style.transform).toContain("scale(1, 1)");
+    await user.click(screen.getByRole("button", { name: "Volver", exact: true }));
+    expect(screen.queryByRole("dialog", { name: "Antes y después" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Seleccionar foto: Progreso personal, 01 de enero/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("agrupa las fotos por mes y permite recorrerlas y comparar desde el visor", async () => {
+    mocks.getPhotos.mockResolvedValue({
+      items: [
+        { _id: "new", date: "2026-10-02", type: "home", view: "front", label: "Octubre" },
+        { _id: "older", date: "2026-09-15", type: "home", view: "front", label: "Septiembre" },
+        { _id: "side", date: "2026-09-01", type: "home", view: "side", label: "Lateral" },
+      ],
+      page: 1,
+      limit: 12,
+      total: 3,
+    });
+
+    const user = userEvent.setup();
+    renderLibrary();
+    expect(await screen.findByRole("heading", { name: /octubre de 2026/i })).toBeVisible();
+    expect(screen.getByRole("heading", { name: /septiembre de 2026/i })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Abrir foto: Octubre/ }));
+    expect(screen.getByRole("button", { name: "Foto anterior" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Foto siguiente" }));
+    expect(screen.getByRole("dialog", { name: /Septiembre/ })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Comparar", exact: true }));
+    expect(screen.getByRole("button", { name: /Seleccionar foto: Septiembre/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Seleccionar foto: Lateral/ })).toBeDisabled();
   });
 });

@@ -64,3 +64,17 @@ export const canAccessActiveTraining = (
     ownerId === String(coachAthlete.id),
   );
 };
+
+// A response can arrive after another tab or the user has started a new session.
+export const clearCompletedLocalDraft = (local, response, userId) => {
+  if (!local?.trainingRequestId || response?.completedRequestId !== local.trainingRequestId)
+    return false;
+  const current = readActiveTrainingSnapshot();
+  if (current?.trainingRequestId !== local.trainingRequestId ||
+      (current.ownerId || userId) !== (local.ownerId || userId) ||
+      (current.startedById || userId) !== (local.startedById || userId))
+    return false;
+  clearActiveTrainingSnapshot(userId);
+  window.dispatchEvent(new Event("active-training-updated"));
+  return true;
+};

@@ -1,5 +1,7 @@
 import { hasSavedIntakeDraft } from "../../utils/coachIntakeQuestions";
-import { useRef } from "react";
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import Modal from "../shared/Modal";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -309,6 +311,50 @@ const trackingStateLabels = {
   optional: "Opcional",
 };
 
+function PendingRecords({ tasks, label, onOpen, readOnly }) {
+  const [open, setOpen] = useState(false);
+  return createPortal(
+    <>
+      <div className="daily-tracking-reminder" role="status">
+        <button
+          type="button"
+          className="daily-tracking-reminder__button"
+          aria-haspopup="dialog"
+          aria-label={label}
+          onClick={() => setOpen(true)}
+        >
+          <span className="daily-tracking-reminder__mail" aria-hidden="true">
+            <svg width="32" height="24" viewBox="0 0 32 24" fill="currentColor">
+              <path d="M2 1h28L16 13zM0 3l10 9L0 22zm32 0v19L22 12zM2 24l10-10 4 3 4-3 10 10z" />
+            </svg>
+            <b>{tasks.length}</b>
+          </span>
+          <span>{label}</span>
+          <strong>Abrir</strong>
+        </button>
+      </div>
+      {open && (
+        <Modal title="Pendientes de hoy" mobilePage size="small" onClose={() => setOpen(false)}>
+          <div className="daily-tasks__cards">
+            {tasks.map(task => (
+              <TrackingRegistration
+                key={task.id || task.type}
+                task={task}
+                readOnly={readOnly}
+                onOpen={() => {
+                  setOpen(false);
+                  onOpen(task);
+                }}
+              />
+            ))}
+          </div>
+        </Modal>
+      )}
+    </>,
+    document.body,
+  );
+}
+
 function TrackingRegistration({ task, onOpen, readOnly }) {
   const image = DAILY_CARD_IMAGES[task.type] || DAILY_CARD_IMAGES.measurements;
   const state = trackingState(task);
@@ -529,12 +575,10 @@ export default function MobileDailyPlan({
   const assignedTracking = isManagedAthlete
     ? trackingMissions
     : trackingMissions.filter((task) => task.required || task.personal);
-  const dailyTracking = assignedTracking.filter((task) => trackingState(task) !== "scheduled");
+  const pendingTasks = assignedTracking.filter(task => trackingState(task) === "pending");
+  const dailyTracking = assignedTracking.filter(task => ["completed", "optional"].includes(trackingState(task)));
   const hasFinalReceipt = dailyTracking.some((task) => task.type === "final_evaluation" && task.completed);
-  const trackingHeadingRef = useRef(null);
-  const pendingTrackingCount = dailyTracking.filter(
-    (task) => trackingState(task) === "pending",
-  ).length;
+  const pendingTrackingCount = pendingTasks.length;
   const pendingTrackingLabel = pendingTrackingCount === 1
     ? "1 registro pendiente hoy"
     : `${pendingTrackingCount} registros pendientes hoy`;
@@ -543,7 +587,7 @@ export default function MobileDailyPlan({
   ).length;
   const isDailyWorkspace =
     !starterStage && (!journeyStage || journeyStage === "plan_assigned");
-  const showTrackingReminder = isDailyWorkspace;
+
   const workoutCompleted = workoutTask?.type === "completed";
   const seriesRecordedDays = workoutCompleted
     ? buildWorkoutWeeks(workoutSeries, date).flat().filter((day) => day.completedSets > 0).length
@@ -564,8 +608,6 @@ export default function MobileDailyPlan({
     >
       <header className="daily-tasks__heading">
         <h2
-          ref={trackingHeadingRef}
-          tabIndex={-1}
           id="mobile-daily-plan-tracking-title"
           className="daily-tasks__title"
         >
@@ -602,7 +644,7 @@ export default function MobileDailyPlan({
 
   return (
     <section
-      className={`mobile-daily-plan daily-workspace ${starterStage ? "daily-workspace--starter" : ""} ${journeyStage && journeyStage !== "plan_assigned" ? "daily-workspace--managed-start" : ""} ${journeyStage === "plan_assigned" && nutritionContent ? "daily-workspace--managed-meals" : ""}`}
+      className={`mobile-daily-plan daily-workspace ${pendingTrackingCount ? "has-pending-records" : ""} ${starterStage ? "daily-workspace--starter" : ""} ${journeyStage && journeyStage !== "plan_assigned" ? "daily-workspace--managed-start" : ""} ${journeyStage === "plan_assigned" && nutritionContent ? "daily-workspace--managed-meals" : ""}`}
       aria-label="Tu plan del día"
     >
       <DashboardHeader
@@ -625,21 +667,8 @@ export default function MobileDailyPlan({
         </div>
       ) : null}
 
-      {showTrackingReminder && pendingTrackingCount > 0 && (
-        <div role="status" className="daily-tracking-reminder">
-          <button
-            type="button"
-            className="daily-tracking-reminder__button"
-            onClick={() => {
-              trackingHeadingRef.current?.focus({ preventScroll: true });
-              trackingHeadingRef.current?.scrollIntoView?.({ block: "center" });
-            }}
-          >
-            <span className="daily-tracking-reminder__dot" aria-hidden="true" />
-            <span>{pendingTrackingLabel}</span>
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-        </div>
+      {pendingTrackingCount > 0 && (
+        <PendingRecords tasks={pendingTasks} label={pendingTrackingLabel} onOpen={openTracking} readOnly={readOnly} />
       )}
 
       {starterStage ? (
