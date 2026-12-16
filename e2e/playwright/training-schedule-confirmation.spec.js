@@ -19,6 +19,7 @@ async function openTraining(
     draftConflict = false,
     delayedDraft = false,
     completedCopy = false,
+    closedDuringSync = false,
     accountRestMode,
     includeRow = false,
     includeCurl = false,
@@ -260,6 +261,7 @@ async function openTraining(
     snapshot.remoteDraftUpdatedAt = "2026-10-29T15:40:00.000Z";
     snapshot.exercises[0].sets[0].entries[0].done = false;
   }
+  if (completedCopy) snapshot.replacementTraining = { id: "saved-training" };
   if (delayedDraft) snapshot.remoteDraftUpdatedAt = "2026-10-29T15:40:00.000Z";
   const accountDraft = draftConflict || delayedDraft || typeof accountRestMode === "boolean"
     ? {
@@ -512,6 +514,9 @@ async function openTraining(
         draftDeletions.push(request.url());
         accountDraft.updatedAt = null;
         return json({ ok: true });
+      }
+      if (closedDuringSync && request.method() === "PUT") {
+        return json({ code: "TRAINING_ALREADY_COMPLETED", error: "Ya guardado" }, 409);
       }
       if (completedCopy && request.method() === "GET") {
         const query = new URL(request.url()).searchParams;
@@ -2303,7 +2308,7 @@ test("editar el historial conserva series parciales y no elimina otro borrador",
   ).toBe("training-test-id");
 });
 
-test("continuar sesión conserva series guardadas y recupera los ejercicios y series pendientes", async ({
+test("una rutina guardada solo permite ver el resumen o volver", async ({
   page,
 }, testInfo) => {
   await openTraining(page, testInfo, {
@@ -2326,23 +2331,13 @@ test("continuar sesión conserva series guardadas y recupera los ejercicios y se
   await page.getByRole("button", { name: "Ver Jue: Lower A" }).click();
   await page.getByRole("button", { name: "Iniciar entrenamiento" }).click();
   const choice = page.getByRole("dialog", { name: "Rutina ya registrada hoy" });
-  await choice.getByRole("button", { name: "Continuar sesion" }).click();
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const draft = JSON.parse(
-          localStorage.getItem("active_training_snapshot"),
-        );
-        return draft?.exercises.map(({ id, sets }) => ({
-          id,
-          done: sets.map(({ entries }) => entries.every((entry) => entry.done)),
-        }));
-      }),
-    )
-    .toEqual([
-      { id: "squat", done: [false, true, false] },
-      { id: "row", done: [false, false] },
-    ]);
+  await expect(choice.getByRole("button", { name: /Continuar|Reiniciar/ })).toHaveCount(0);
+  await choice.getByRole("button", { name: "Ver resumen" }).click();
+  await expect(page.locator('[data-page-view="resumen_sesion"]')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('[data-page-view="registrar"]')).toBeVisible();
+  await expect(page.locator("[data-training-complete-page]")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("active_training_snapshot"))).toBeNull();
 });
 
 for (const cancelledDraft of [false, true]) {
@@ -2501,4 +2496,12 @@ test("descarta una copia local ya finalizada al responder la cuenta", async ({ p
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => localStorage.getItem("active_training_snapshot"))).toBeNull();
   expect(attempts).toHaveLength(0);
+});
+
+test("un autoguardado tardio no reactiva la copia parcial de otra pestaña", async ({ page }, testInfo) => {
+  await openTraining(page, testInfo, { editingSeries: true, closedDuringSync: true });
+  const exercise = page.getByRole("button", { name: "Expandir Sentadilla" }).first();
+  await expect(exercise).toBeVisible();
+  await expect(exercise).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("active_training_snapshot"))).toBeNull();
 });

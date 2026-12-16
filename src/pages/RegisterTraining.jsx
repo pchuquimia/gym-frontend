@@ -11,7 +11,6 @@ import "./register-training-overlays.css";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CalendarDays,
@@ -30,7 +29,6 @@ import {
   Pause,
   Pencil,
   Play,
-  RotateCcw,
   Search,
   Timer,
   Trash2,
@@ -3180,7 +3178,6 @@ export default function RegisterTraining({
   ) => {
     const {
       requestId = null,
-      promptForExisting = false,
       compatibleRecentBySetMap = historyCompatibleRecentBySet,
     } = options;
     const isCurrentRequest = () =>
@@ -3213,52 +3210,19 @@ export default function RegisterTraining({
         return true;
       });
       if (!isCurrentRequest()) return;
-      if (trainingMatch && promptForExisting) {
-        setPendingSameDayTraining({
-          training: trainingMatch,
-          routine,
-          bestMap,
-          bestBySetMap,
-          recentBySetMap,
-          seriesTypeMap,
-          compatibleRecentBySetMap,
-        });
-        setExercises(
-          buildExercisesForRoutine(
-            routine.raw,
-            null,
-            bestMap,
-            bestBySetMap,
-            recentBySetMap,
-            seriesTypeMap,
-            false,
-            compatibleRecentBySetMap,
-          ),
-        );
-        setDurationSeconds(0);
-        setTimeEvents([]);
-        return;
-      }
-      setPendingSameDayTraining(null);
-      setExercises(
-        buildExercisesForRoutine(
-          routine.raw,
-          trainingMatch,
-          bestMap,
-          bestBySetMap,
-          recentBySetMap,
-          seriesTypeMap,
-          false,
-          compatibleRecentBySetMap,
-        ),
-      );
-      setDurationSeconds(Number(trainingMatch?.durationSeconds) || 0);
-      const loadedEvents = normalizeTimeEvents(trainingMatch?.timeEvents);
-      setTimeEvents(
-        loadedEvents.length
-          ? loadedEvents
-          : buildFallbackTimeEvents(trainingMatch?.durationSeconds),
-      );
+      setPendingSameDayTraining(trainingMatch ? { training: trainingMatch, routine } : null);
+      setExercises(trainingMatch ? [] : buildExercisesForRoutine(
+        routine.raw,
+        null,
+        bestMap,
+        bestBySetMap,
+        recentBySetMap,
+        seriesTypeMap,
+        false,
+        compatibleRecentBySetMap,
+      ));
+      setDurationSeconds(0);
+      setTimeEvents([]);
     } catch (e) {
       if (!isCurrentRequest()) return;
       if (e?.status === 401) return;
@@ -4233,6 +4197,17 @@ export default function RegisterTraining({
         setDraftSyncStatus("saved");
       } catch (error) {
         if (syncEpoch !== remoteDraftEpochRef.current || remoteVersion !== remoteDraftVersionRef.current) return;
+        if (error?.code === "TRAINING_ALREADY_COMPLETED") {
+          if (trainingRequestIdRef.current !== snapshot.trainingRequestId) return;
+          discardedTrainingRef.current = true;
+          remoteDraftEpochRef.current += 1;
+          setRemoteDraftSnapshot(null);
+          clearCompletedLocalDraft(snapshot, { completedRequestId: snapshot.trainingRequestId }, snapshot.startedById);
+          resetStateRef.current?.({ keepDraft: true });
+          setDraftSyncStatus("idle");
+          toast.message("Entrenamiento ya guardado.");
+          return;
+        }
         if (error?.code === "STALE_TRAINING_DRAFT") {
           remoteVersion.conflict = true;
           setDraftSyncStatus("conflict");
@@ -4710,54 +4685,6 @@ export default function RegisterTraining({
     setHasStarted(true);
   };
 
-  const handleSameDayTrainingChoice = (continueExisting) => {
-    const pending = pendingSameDayTraining;
-    if (!pending) return;
-    const {
-      training,
-      routine,
-      bestMap,
-      bestBySetMap,
-      recentBySetMap,
-      seriesTypeMap,
-      compatibleRecentBySetMap,
-    } = pending;
-    replacementTrainingRef.current = {
-      id: training._id || training.id,
-      updatedAt: training.updatedAt || null,
-      date: training.date,
-      routineId: routine.id,
-    };
-    setExercises(
-      buildExercisesForRoutine(
-        routine.raw,
-        continueExisting ? training : null,
-        bestMap,
-        bestBySetMap,
-        recentBySetMap,
-        seriesTypeMap,
-        false,
-        compatibleRecentBySetMap,
-        continueExisting,
-      ),
-    );
-    if (continueExisting) {
-      const loadedEvents = normalizeTimeEvents(training.timeEvents);
-      setDurationSeconds(Number(training.durationSeconds) || 0);
-      setTimeEvents(
-        loadedEvents.length
-          ? loadedEvents
-          : buildFallbackTimeEvents(training.durationSeconds),
-      );
-      toast.message("Sesión de hoy cargada para continuar.");
-    } else {
-      setDurationSeconds(0);
-      setTimeEvents([]);
-      toast.message("Se reemplazará la sesión de hoy al guardar.");
-    }
-    setPendingSameDayTraining(null);
-  };
-
   const handleCloseSameDayWarning = () => {
     routineLoadRequestRef.current += 1;
     loadedHistoryRoutineRef.current = "";
@@ -4789,7 +4716,7 @@ export default function RegisterTraining({
       return;
     }
     if (pendingSameDayTraining) {
-      toast.message("Elige si deseas continuar o reiniciar la sesión de hoy.");
+      toast.message("Esta rutina ya se guardó.");
       return;
     }
     if (!exercises.length) {
@@ -5099,7 +5026,6 @@ export default function RegisterTraining({
         seriesTypeMap,
         {
           requestId,
-          promptForExisting: true,
           compatibleRecentBySetMap: compatibleRecentMap,
         },
       );
@@ -7897,7 +7823,7 @@ export default function RegisterTraining({
                   {loadingTraining
                     ? "Cargando rutina"
                     : pendingSameDayTraining
-                      ? "Elige cómo continuar"
+                      ? "Entrenamiento guardado"
                       : "Iniciar entrenamiento"}
                   <ArrowRight className="h-4 w-4 stroke-[3]" />
                 </Button>
@@ -9164,44 +9090,24 @@ export default function RegisterTraining({
           subtitle={`${formatLongDate(sessionDate)} · ${pendingSameDayTraining.routine?.name || selectedRoutine?.name || "Entrenamiento"}`}
           onClose={handleCloseSameDayWarning}
           footer={
-            <div className="grid w-full gap-2 sm:grid-cols-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-12 gap-2 rounded-lg border-[#181918]/40 font-black uppercase text-[#101110] hover:bg-[color:var(--accent)] hover:text-[color:var(--accent-contrast)] dark:rounded-[4px] dark:border-[#e2ff00]/40 dark:text-[#e2ff00]"
-                onClick={() => handleSameDayTrainingChoice(false)}
-              >
-                <RotateCcw className="h-4 w-4" />
-                Reiniciar datos
+            <>
+              <Button variant="outline" onClick={handleCloseSameDayWarning}>
+                Volver
               </Button>
-              <Button
-                type="button"
-                className="h-12 gap-2 rounded-lg !bg-[#181918] font-black uppercase text-white hover:!bg-[#2b2d2a] dark:rounded-[4px] dark:!bg-[#e2ff00] dark:text-black dark:hover:!bg-[#cbe600]"
-                onClick={() => handleSameDayTrainingChoice(true)}
-              >
-                <Play className="h-4 w-4" />
-                Continuar sesion
+              <Button onClick={() => {
+                const { training } = pendingSameDayTraining;
+                const trainingId = training._id || training.id;
+                handleCloseSameDayWarning();
+                localStorage.setItem("last_training_id", String(trainingId));
+                onNavigate?.("resumen_sesion", { trainingId });
+              }}>
+                Ver resumen
               </Button>
-            </div>
+            </>
           }
         >
-          <div className="flex gap-3 border-l-2 border-[color:var(--accent)] bg-[color:var(--accent)] p-4 text-[color:var(--accent-contrast)]">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-current bg-transparent text-current">
-              <AlertTriangle className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-sm font-black uppercase">
-                Encontramos una sesion de hoy
-              </p>
-              <p className="mt-1 text-sm font-semibold leading-5 text-current/80">
-                Continuar recupera las series, pesos y tiempo registrados.
-                Reiniciar comienza vacio y reemplazara esta sesion cuando
-                finalices el entrenamiento.
-              </p>
-            </div>
-          </div>
-          <p className="mt-3 text-xs font-semibold text-[color:var(--text-muted)]">
-            Cierra esta ventana para volver y elegir otra rutina.
+          <p className="text-sm text-[color:var(--text-muted)]">
+            Este entrenamiento ya terminó. Puedes revisar tus series en el resumen.
           </p>
         </Modal>
       ) : null}
