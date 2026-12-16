@@ -364,7 +364,7 @@ function FollowUpCard({
 
   return (
     <section
-      className={`overflow-hidden rounded-[1.5rem] border border-[color:var(--detail-module-border)] bg-[color:var(--card)] shadow-sm transition ${enabled ? "" : "opacity-70"}`}
+      className={`coach-setting-task overflow-hidden border border-[color:var(--detail-module-border)] bg-[color:var(--card)] transition ${enabled ? "" : "opacity-70"}`}
     >
       <header className="flex items-center gap-2 p-3.5">
         <button
@@ -433,7 +433,7 @@ function QuestionCard({ question, index, onChange, onDelete }) {
         transition,
         zIndex: isDragging ? 20 : undefined,
       }}
-      className={`relative rounded-[1.75rem] border border-[color:var(--detail-module-border)] bg-[color:var(--card)] shadow-sm transition ${isDragging ? "z-20 opacity-90 shadow-lg" : ""}`}
+      className={`coach-setting-question relative border border-[color:var(--detail-module-border)] bg-[color:var(--card)] transition ${isDragging ? "z-20 opacity-90 shadow-lg" : ""}`}
     >
       <div className="flex items-start gap-2 p-4">
         <button

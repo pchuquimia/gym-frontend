@@ -38,7 +38,7 @@ export const sections = [
         id: "nutricion",
         label: "Alimentación",
         icon: Utensils,
-        roles: ["Cliente"],
+        roles: ["Cliente", "Admin"],
       },
     ],
   },

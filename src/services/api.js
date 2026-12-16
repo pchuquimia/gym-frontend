@@ -160,11 +160,23 @@ export const api = {
     ),
   getNutritionDay: (params = {}, options = {}) =>
     request(`/api/nutrition/day?${new URLSearchParams(params)}`, options),
+  getRecentNutrition: (options = {}) => request("/api/nutrition/recent", options),
+  getNutritionWeek: (start, options = {}) =>
+    request(`/api/nutrition/week?${new URLSearchParams({ start })}`, options),
   getFoodPortions: (foodId, options = {}) =>
     request(
       `/api/nutrition/foods/${encodeURIComponent(foodId)}/portions`,
       options,
     ),
+  analyzeMeal: (payload, signal) =>
+    request("/api/nutrition/analyze", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      signal,
+      timeout: 45_000,
+    }),
+  updateNutritionGoals: (goals) =>
+    request("/api/nutrition/goals", { method: "PATCH", body: JSON.stringify({ goals }) }),
   completeNutritionMeal: (payload) =>
     request("/api/nutrition/day", {
       method: "PATCH",
@@ -713,7 +725,7 @@ export const api = {
       const start = Array.isArray(local.timeEvents)
         ? local.timeEvents.find(event => event?.type === "session_start")?.at
         : null;
-      if (start && !local.replacementTraining) {
+      if (start) {
         query.set("startedAt", start);
         query.set("sessionDate", local.sessionDate);
         query.set("routineId", local.selectedRoutineId);

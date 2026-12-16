@@ -4092,15 +4092,15 @@ function CoachRoutineLibraryList({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.18 }}
-              className="relative min-h-[7.5rem] overflow-visible rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-sm"
+              className="coach-routine-card relative overflow-visible rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)]"
             >
               <button
                 type="button"
                 onClick={() => onOpen(routine)}
-                className="flex h-full min-h-[7.5rem] w-full items-center gap-3 rounded-2xl p-3 pr-12 text-left transition active:scale-[0.995]"
+                className="flex h-full min-h-24 w-full items-center gap-3 rounded-2xl p-3 pr-12 text-left transition active:scale-[0.995]"
                 aria-label={`Ver rutina ${routine.name}`}
               >
-                <span className="h-[5.25rem] w-[5.25rem] shrink-0 overflow-hidden rounded-xl bg-[color:var(--surface-subtle)]">
+                <span className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[color:var(--surface-subtle)]">
                   {preview ? (
                     <RoutinePreviewImage item={preview} />
                   ) : (

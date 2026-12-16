@@ -32,7 +32,7 @@ export default function CoachPlanActivationDialog({
       title={title}
       onClose={() => !saving && onClose()}
       overlayClassName="!z-[120] !backdrop-blur-none"
-      dialogClassName="sm:!max-w-md"
+      dialogClassName="coach-confirm sm:!max-w-md"
       footer={
         <div className="grid w-full gap-2">
           <Button onClick={onConfirm} disabled={saving || Boolean(missingRoutines) || !hasValidDate}>

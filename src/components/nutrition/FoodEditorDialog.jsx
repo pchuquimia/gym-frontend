@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ChevronRight, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, Heart, ChevronRight, Pencil, Trash2 } from "lucide-react";
+import FoodRow from "./FoodRow";
+import MealBrowser from "./MealBrowser";
 import NutritionDialog from "./NutritionDialog";
 import FoodMacroLookup from "./FoodMacroLookup";
 import { scaleFoodPortion, scaleFoodQuantity } from "./foodQuantity";
@@ -18,16 +20,22 @@ export default function FoodEditorDialog({
   onConfirm,
   onDelete,
   onClose,
+  browser,
+  journal = false,
+  initialQuery = "",
+  initialTab = "search",
+  step = "",
 }) {
+  const [query, setQuery] = useState(initialQuery);
   const [draft, setDraft] = useState(() => ({
     ...blankNutritionFood(),
     ...initialFood,
   }));
   const [view, setView] = useState(initialFood ? "detail" : "search");
-  const [tab, setTab] = useState("search");
+  const [tab, setTab] = useState(initialTab);
   const [portions, setPortions] = useState([]);
   const [portionsLoading, setPortionsLoading] = useState(
-    Boolean(initialFood?.nutritionSource),
+    Boolean(initialFood?.nutritionSource?.foodId),
   );
   const [portionsError, setPortionsError] = useState("");
   const [portionsRetry, setPortionsRetry] = useState(0);
@@ -36,8 +44,12 @@ export default function FoodEditorDialog({
     String(initialFood?.nutritionSource?.portion?.amount || 1),
   );
   const foodId = draft.nutritionSource?.foodId;
+  const estimated = draft.nutritionSource?.provider === "photo";
+  const [photoWeight, setPhotoWeight] = useState(
+    String(initialFood?.nutritionSource?.grams ?? ""),
+  );
   useEffect(() => {
-    if (!foodId) return;
+    if (!foodId || view !== "detail") return;
     const controller = new AbortController();
     api
       .getFoodPortions(foodId, { signal: controller.signal })
@@ -67,19 +79,29 @@ export default function FoodEditorDialog({
         if (!controller.signal.aborted) setPortionsLoading(false);
       });
     return () => controller.abort();
-  }, [foodId, portionsRetry, requestedCount]);
+  }, [foodId, portionsRetry, requestedCount, view]);
   const selectFood = ({ requestedCount: nextCount, ...food }) => {
     setPortions([]);
     setPortionsError("");
-    setPortionsLoading(Boolean(food.nutritionSource));
+    setPortionsLoading(Boolean(food.nutritionSource?.foodId));
     setPortionsRetry((value) => value + 1);
     setRequestedCount(nextCount || null);
     setCount(String(food.nutritionSource?.portion?.amount || 1));
+    setPhotoWeight(String(food.nutritionSource?.grams ?? ""));
     setDraft({ ...blankNutritionFood(), ...food });
     setView("detail");
   };
   const manual = () => {
-    setDraft(blankNutritionFood());
+    const text = query.trim();
+    const parsed = text.match(
+      /^(\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|unidades?)?)\s+(?:de\s+)?(.+)$/i,
+    );
+    setRequestedCount(null);
+    setDraft({
+      ...blankNutritionFood(),
+      name: /^\d+$/.test(text) ? "" : (parsed?.[2] || text).slice(0, 120),
+      quantity: parsed?.[1] || "",
+    });
     setView("detail");
   };
   const submit = (event) => {
@@ -91,11 +113,16 @@ export default function FoodEditorDialog({
         (requestedCount && !draft.nutritionSource.portion))
     )
       return;
-    onConfirm({
+    const confirmed = {
       ...draft,
       name: draft.name.trim(),
-      quantity: draft.quantity.trim(),
-    });
+      quantity: estimated
+        ? draft.nutritionSource.grams + " g"
+        : draft.quantity.trim(),
+    };
+    if (journal && !confirmed.nutritionSource)
+      browser.library.create(confirmed);
+    onConfirm(confirmed);
   };
   const selectedPortion = draft.nutritionSource?.portion;
   const measureKey = (portion) => `${portion.gramWeight}:${portion.label}`;
@@ -104,8 +131,25 @@ export default function FoodEditorDialog({
     !portions.some((item) => measureKey(item) === measureKey(selectedPortion))
       ? [selectedPortion, ...portions]
       : portions;
+  if (journal && view === "search")
+    return (
+      <MealBrowser
+        {...browser}
+        mealName={mealName}
+        step={step}
+        planned={recentFoods}
+        query={query}
+        setQuery={setQuery}
+        tab={tab}
+        setTab={setTab}
+        onSelect={selectFood}
+        onManual={manual}
+        onBack={onClose}
+      />
+    );
   return (
     <NutritionDialog
+      journal={journal}
       title={
         view === "search"
           ? "Agregar alimento"
@@ -113,35 +157,41 @@ export default function FoodEditorDialog({
             ? "Editar alimento"
             : "Cantidad del alimento"
       }
-      description={mealName}
-      onClose={onClose}
+      description={step ? mealName + " · " + step : mealName}
+      onClose={
+        journal && view === "detail" && !initialFood
+          ? () => setView("search")
+          : onClose
+      }
     >
       {view === "search" ? (
         <div className="nutrition-dialog-body">
-          <div
-            className="nutrition-search-tabs"
-            role="group"
-            aria-label="Origen del alimento"
-          >
-            <button
-              type="button"
-              aria-pressed={tab === "search"}
-              aria-controls="food-search-panel"
-              id="food-search-tab"
-              onClick={() => setTab("search")}
+          {recentFoods.length > 0 && (
+            <div
+              className="nutrition-search-tabs"
+              role="group"
+              aria-label="Origen del alimento"
             >
-              Buscar
-            </button>
-            <button
-              type="button"
-              aria-pressed={tab === "recent"}
-              aria-controls="food-recent-panel"
-              id="food-recent-tab"
-              onClick={() => setTab("recent")}
-            >
-              En este plan
-            </button>
-          </div>
+              <button
+                type="button"
+                aria-pressed={tab === "search"}
+                aria-controls="food-search-panel"
+                id="food-search-tab"
+                onClick={() => setTab("search")}
+              >
+                Buscar
+              </button>
+              <button
+                type="button"
+                aria-pressed={tab === "recent"}
+                aria-controls="food-recent-panel"
+                id="food-recent-tab"
+                onClick={() => setTab("recent")}
+              >
+                En este plan
+              </button>
+            </div>
+          )}
           {tab === "search" ? (
             <div id="food-search-panel" aria-labelledby="food-search-tab">
               <FoodMacroLookup
@@ -150,7 +200,8 @@ export default function FoodEditorDialog({
                 autoFocus
               />
             </div>
-          ) : (
+          ) : null}
+          {tab === "recent" && (
             <div
               id="food-recent-panel"
               aria-labelledby="food-recent-tab"
@@ -160,21 +211,11 @@ export default function FoodEditorDialog({
                 recentFoods.map((food, index) => (
                   <button
                     type="button"
-                    className="nutrition-search-result"
+                    className="food-row-button"
                     key={index}
                     onClick={() => selectFood(food)}
                   >
-                    <span className="nutrition-food-emoji" aria-hidden="true">
-                      {foodEmoji(food.name)}
-                    </span>
-                    <span className="nutrition-result-copy">
-                      <strong>{food.name}</strong>
-                      <small>
-                        {food.quantity} · {displayNutrient(food.calories)} kcal
-                      </small>
-                      <small>Elegir cantidad</small>
-                    </span>
-                    <ChevronRight size={19} aria-hidden="true" />
+                    <FoodRow food={food} origin="Del plan" />
                   </button>
                 ))
               ) : (
@@ -203,7 +244,7 @@ export default function FoodEditorDialog({
       ) : (
         <form onSubmit={submit} className="nutrition-food-form">
           <div className="nutrition-dialog-body">
-            {!initialFood && (
+            {!initialFood && !journal && (
               <button
                 type="button"
                 className="nutrition-text-button"
@@ -218,13 +259,39 @@ export default function FoodEditorDialog({
               <div>
                 <strong>{draft.name || "Nuevo alimento"}</strong>
                 <small>
-                  {draft.nutritionSource
-                    ? "Información nutricional de USDA"
-                    : "Alimento personalizado"}
+                  {estimated
+                    ? "Estimación por foto"
+                    : draft.nutritionSource
+                      ? draft.nutritionSource.description &&
+                        draft.nutritionSource.description !== draft.name
+                        ? draft.nutritionSource.description
+                        : "USDA"
+                      : "Alimento personalizado"}
                 </small>
               </div>
+              {journal &&
+                draft.name.trim() &&
+                draft.quantity.trim() &&
+                (!draft.nutritionSource || draft.nutritionSource.grams) && (
+                  <button
+                    type="button"
+                    className="nutrition-icon-button favorite-food"
+                    aria-label="Favorito"
+                    aria-pressed={browser.library.favorite(draft)}
+                    onClick={() => browser.library.toggle(draft)}
+                  >
+                    <Heart
+                      size={21}
+                      fill={
+                        browser.library.favorite(draft)
+                          ? "currentColor"
+                          : "none"
+                      }
+                    />
+                  </button>
+                )}
             </div>
-            {!draft.nutritionSource && (
+            {(!draft.nutritionSource || estimated) && (
               <label className="nutrition-label">
                 Nombre del alimento
                 <input
@@ -242,7 +309,7 @@ export default function FoodEditorDialog({
                 />
               </label>
             )}
-            {draft.nutritionSource && (
+            {foodId && (
               <>
                 <label className="nutrition-label">
                   Medida
@@ -313,7 +380,8 @@ export default function FoodEditorDialog({
                     </button>
                   </p>
                 )}
-                {!portionsLoading &&
+                {!journal &&
+                  !portionsLoading &&
                   !portionsError &&
                   !availablePortions.length && (
                     <p className="nutrition-quantity-hint">
@@ -325,7 +393,7 @@ export default function FoodEditorDialog({
               </>
             )}
             <label className="nutrition-label nutrition-quantity-label">
-              Cantidad
+              {estimated ? "Peso (g)" : "Cantidad"}
               <input
                 autoFocus={Boolean(draft.name)}
                 required
@@ -338,16 +406,28 @@ export default function FoodEditorDialog({
                     : undefined
                 }
                 step={selectedPortion ? "any" : undefined}
-                value={selectedPortion ? count : draft.quantity}
+                inputMode={estimated ? "decimal" : undefined}
+                value={
+                  estimated
+                    ? photoWeight
+                    : selectedPortion
+                      ? count
+                      : draft.quantity
+                }
                 aria-describedby={
-                  draft.nutritionSource ? "food-quantity-hint" : undefined
+                  draft.nutritionSource &&
+                  (!journal || !draft.nutritionSource.grams)
+                    ? "food-quantity-hint"
+                    : undefined
                 }
                 placeholder={
-                  selectedPortion
-                    ? "Ej. 5"
-                    : draft.nutritionSource
-                      ? "200 g"
-                      : "Ej. 5 huevos, 1 porción o 200 g"
+                  estimated
+                    ? "Ej. 150"
+                    : selectedPortion
+                      ? "Ej. 5"
+                      : draft.nutritionSource
+                        ? "200 g"
+                        : "Ej. 5 huevos, 1 porción o 200 g"
                 }
                 pattern={
                   draft.nutritionSource?.grams === null
@@ -362,49 +442,58 @@ export default function FoodEditorDialog({
                       : undefined
                 }
                 onChange={(event) => {
-                  if (selectedPortion) setCount(event.target.value);
+                  const value = event.target.value;
+                  if (estimated) setPhotoWeight(value);
+                  if (selectedPortion) setCount(value);
                   setDraft((previous) => ({
                     ...previous,
                     ...(selectedPortion
-                      ? scaleFoodPortion(
+                      ? scaleFoodPortion(previous, value, selectedPortion)
+                      : scaleFoodQuantity(
                           previous,
-                          event.target.value,
-                          selectedPortion,
-                        )
-                      : scaleFoodQuantity(previous, event.target.value)),
+                          estimated ? value + " g" : value,
+                        )),
                   }));
                 }}
               />
             </label>
-            <div
-              className="nutrition-food-macros"
-              aria-label="Macros de la cantidad indicada"
-              aria-live="polite"
-            >
-              {NUTRIENTS.map(({ key, label, unit }) => (
-                <div key={key}>
-                  <strong>
-                    {displayNutrient(draft[key])}
-                    <small>{unit}</small>
-                  </strong>
-                  <span>{label}</span>
-                </div>
-              ))}
-            </div>
-            {draft.nutritionSource && (
-              <p id="food-quantity-hint" className="nutrition-quantity-hint">
-                {selectedPortion
-                  ? `${count || "0"} × ${selectedPortion.label}. Los macros se calculan para esta cantidad.`
-                  : draft.nutritionSource.grams == null
-                    ? "Escribe una cantidad válida en g o kg para recalcular."
-                    : `Macros calculados para ${displayNutrient(draft.nutritionSource.grams)} g.`}
-                {!selectedPortion &&
-                  " Puedes cambiar el peso o elegir una unidad en Medida."}
-              </p>
+            {(!journal || draft.nutritionSource) && (
+              <div
+                className="nutrition-food-macros"
+                aria-label="Macros de la cantidad indicada"
+                aria-live="polite"
+              >
+                {NUTRIENTS.map(({ key, label, unit }) => (
+                  <div key={key}>
+                    <strong>
+                      {displayNutrient(draft[key])}
+                      <small>{unit}</small>
+                    </strong>
+                    <span>{label}</span>
+                  </div>
+                ))}
+              </div>
             )}
+            {draft.nutritionSource &&
+              (!journal || !draft.nutritionSource.grams) && (
+                <p id="food-quantity-hint" className="nutrition-quantity-hint">
+                  {estimated
+                    ? draft.nutritionSource.grams == null
+                      ? "Indica un peso entre 0,1 y 5000 g."
+                      : "El peso ajusta los macros. Si es otro alimento, quítalo y agrega el correcto."
+                    : selectedPortion
+                      ? `${count || "0"} × ${selectedPortion.label}. Los macros se calculan para esta cantidad.`
+                      : draft.nutritionSource.grams == null
+                        ? "Escribe una cantidad válida en g o kg para recalcular."
+                        : `Macros calculados para ${displayNutrient(draft.nutritionSource.grams)} g.`}
+                  {foodId &&
+                    !selectedPortion &&
+                    " Puedes cambiar el peso o elegir una unidad en Medida."}
+                </p>
+              )}
             <details
               className="nutrition-macro-details"
-              open={!draft.nutritionSource || undefined}
+              open={(!journal && !draft.nutritionSource) || undefined}
             >
               <summary>Editar calorías y macros</summary>
               <p>Valores para la cantidad indicada.</p>
@@ -431,7 +520,7 @@ export default function FoodEditorDialog({
                 ))}
               </div>
             </details>
-            {draft.nutritionSource && (
+            {!journal && foodId && (
               <a
                 className="nutrition-source-link"
                 href={`https://fdc.nal.usda.gov/food-details/${draft.nutritionSource.foodId}/nutrients`}

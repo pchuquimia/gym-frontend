@@ -1,0 +1,330 @@
+.diet-plan--journal {
+  --journal-yellow: #ffca00;
+  --journal-font:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --journal-glass: #ffffffd9;
+  --journal-button: #f1f1f1;
+  --journal-bleed: 0px;
+  --journal-offset: env(safe-area-inset-top, 0px);
+}
+.dark .app-shell[data-active-page="nutricion"]:has(.diet-plan--journal) {
+  --bg: #000;
+  background: #000;
+}
+.dark .diet-plan--journal {
+  --diet-card: #191919;
+  --diet-ink: white;
+  --diet-line: #2a2a2a;
+  --diet-muted: #bbb;
+  --diet-track: #454545;
+  --diet-tick: #383838;
+  --journal-glass: rgba(42, 41, 41, 0.83);
+  --journal-button: #383838;
+}
+@media (max-width: 639px) {
+  .diet-plan--journal {
+    --journal-bleed: var(--mobile-page-gutter);
+    margin-inline: calc(18px - var(--mobile-page-gutter));
+  }
+}
+.app-shell:has([data-active-training-banner]) .diet-plan--journal {
+  --journal-offset: calc(3.5rem + env(safe-area-inset-top));
+}
+.nutrition-coach-page:has(.diet-plan--journal) > .mobile-page-header {
+  position: relative;
+  top: auto;
+  z-index: auto;
+}
+.diet-plan--journal .diary-calendar {
+  position: sticky;
+  z-index: 22;
+  top: calc(var(--journal-offset) - 56px);
+  margin-inline: calc(-1 * min(18px, var(--journal-bleed)));
+  isolation: isolate;
+}
+.diary-calendar::before {
+  position: absolute;
+  content: "";
+  inset: 0 0 -8px;
+  background: var(--bg);
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 0 0 26px 26px;
+  transition:
+    bottom 0.24s ease,
+    background-color 0.24s,
+    box-shadow 0.24s;
+}
+.diary-calendar.is-pinned .diary-calendar__top:not(:focus-within) {
+  visibility: hidden;
+}
+.diary-calendar.is-pinned::before {
+  bottom: -66px;
+  background: var(--journal-glass);
+  backdrop-filter: blur(24px) saturate(1.1);
+  box-shadow:
+    inset 0 -1px 1px #9994,
+    0 5px 15px #0001;
+}
+.diet-plan--journal .diary-calendar__top {
+  height: 44px;
+  padding-inline: 20px;
+}
+.diet-plan--journal .diary-calendar__week {
+  margin: 12px 3px 0;
+  position: relative;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.diary-calendar__week button:not([aria-pressed]) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 18px;
+  transition: opacity 0.2s;
+}
+.diary-calendar__week button:first-child {
+  left: -3px;
+}
+.diary-calendar__week button:last-child {
+  right: -3px;
+}
+.is-pinned
+  .diary-calendar__week
+  button:not([aria-pressed]):not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+.diet-plan--journal .diary-calendar__week button[aria-pressed] {
+  min-height: 67px;
+  font-size: 15px;
+  line-height: 20px;
+  gap: 8px;
+  font-weight: 500;
+}
+.diet-plan--journal .diary-calendar__week span {
+  width: 22px;
+  height: 22px;
+  font-weight: 550;
+}
+.diet-plan--journal .diary-calendar__week button[aria-pressed="true"] {
+  color: #995300;
+  font-weight: 650;
+}
+.dark .diet-plan--journal .diary-calendar__week button[aria-pressed="true"] {
+  color: #ffb64b;
+}
+.diet-plan--journal .diary-calendar__week i.has-records,
+.diet-plan--journal .diet-plan__macro-track i {
+  background: var(--journal-yellow);
+}
+.diary-totals {
+  position: absolute;
+  top: calc(100% + 17px);
+  inset-inline: 3.5%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(6px, 3vw, 20px);
+  font: 400 clamp(10px, 2.88vw, 13px)/1.2 var(--journal-font);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-12px);
+  transition:
+    opacity 0.2s ease,
+    transform 0.26s ease;
+}
+.is-pinned .diary-totals {
+  opacity: 1;
+  transform: translateY(0);
+}
+.diary-totals span {
+  color: var(--diet-muted);
+}
+.diary-totals strong {
+  display: block;
+  white-space: nowrap;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.diary-totals .diet-plan__macro-track {
+  height: 5px;
+  margin-top: 6px;
+  width: 100%;
+}
+.diet-plan--journal .diet-meal {
+  padding: 18px 17px 17px;
+  border-radius: clamp(27px, 8.5vw, 37px);
+  box-shadow: none;
+  font-family: var(--journal-font);
+}
+.diet-plan--journal .diet-meal button {
+  scroll-margin-block: calc(162px + var(--journal-offset)) 100px;
+}
+.diet-plan--journal .diet-meal .diet-meal__top {
+  margin: 0;
+  gap: 6px;
+  position: relative;
+}
+.diet-plan--journal .diet-meal h2 {
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.diet-plan--journal .rirfit-logo {
+  font-size: 14px;
+  gap: 4px;
+  line-height: 24px;
+  letter-spacing: -0.035em;
+}
+.diet-plan--journal .rirfit-logo__mark {
+  gap: 2px;
+}
+.diet-plan--journal .rirfit-logo__mark i {
+  height: 10px;
+  width: 3px;
+}
+.diet-plan--journal .rirfit-logo__mark i:nth-child(2) {
+  height: 15px;
+}
+.journal-meal-toggle {
+  height: 24px;
+  display: flex;
+  align-items: center;
+}
+.journal-meal-toggle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+}
+.journal-meal-toggle:disabled {
+  cursor: default;
+}
+.diet-plan--journal .diet-meal__meta {
+  font-size: 13px;
+  line-height: 18px;
+  margin-top: 3px;
+  gap: 2px 6px;
+}
+.diet-plan--journal .diet-meal__meta b {
+  gap: 2px;
+}
+.diet-plan--journal .diet-meal:not(.diet-meal--done) .diet-meal__meta b {
+  color: inherit;
+}
+.diet-plan--journal .diet-meal__meta svg {
+  width: 12px;
+}
+.diet-plan--journal .diet-meal__meta span + span::before {
+  width: 1px;
+  height: 10px;
+  border-radius: 0;
+  background: currentColor;
+  margin-right: 6px;
+}
+.diet-plan--journal .diet-meal__details {
+  margin-top: 14px;
+}
+.diet-plan--journal .diet-meal__details li {
+  border: 0;
+  gap: 0;
+  min-height: 44px;
+}
+.diet-plan--journal .diet-meal__details .food-line {
+  min-height: 40px;
+  padding: 2px 0;
+  gap: 12px;
+  font-size: 13px;
+  --line-muted: #777;
+  grid-template-columns: 25px minmax(0, 1fr) fit-content(52%);
+}
+.dark .diet-plan--journal .diet-meal .food-line {
+  --line-muted: #999;
+}
+.diet-plan--journal .food-line > :last-child {
+  font-size: 13px;
+}
+.diet-plan--journal .food-line > :first-child {
+  font-size: 21px;
+}
+.diet-plan--journal .diet-meal__food-check {
+  margin-right: -10px;
+}
+.diet-plan--journal .diet-meal__food-check svg {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  padding: 2px;
+}
+.diet-plan--journal
+  .diet-meal__food-check:is([aria-pressed="true"], [data-registered])
+  svg {
+  background: var(--diet-green);
+  border: 0;
+  color: #132418;
+}
+.diet-plan--journal .diet-meal__notes {
+  background: none;
+  padding: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.diet-plan--journal .diet-meal .diet-meal__add {
+  margin-top: 27px;
+  border-radius: 24px;
+  height: 40px;
+  width: 100%;
+  background: var(--journal-button);
+  box-shadow:
+    inset 0 1px 3px #ffffff25,
+    inset 0 -1px 2px #ffffff24,
+    0 1px 3px #0002;
+  transition:
+    transform 0.15s,
+    filter 0.15s;
+}
+.diet-plan--journal .diet-meal__details + .diet-meal__add {
+  margin-top: 17px;
+}
+.diet-plan--journal .diet-meal .diet-meal__add svg {
+  background: none;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+}
+.diet-plan--journal .diet-meal__add:active {
+  transform: scale(0.98);
+  filter: brightness(0.88);
+}
+@media (max-width: 1023px) {
+  .app-shell[data-active-page="nutricion"]:has(.diet-plan--journal)
+    .mobile-bottom-nav {
+    margin-inline: clamp(12px, 4.65vw, 20px);
+    margin-bottom: max(18px, env(safe-area-inset-bottom));
+    padding: 3px;
+  }
+  .app-shell[data-active-page="nutricion"]:has(.diet-plan--journal)
+    .mobile-bottom-nav
+    button {
+    min-height: 54px;
+    font-size: 10.5px;
+    font-weight: 550;
+    gap: 3px;
+  }
+  .dark
+    .app-shell[data-active-page="nutricion"]:has(.diet-plan--journal)
+    .mobile-bottom-nav {
+    --mobile-nav-bg: rgba(60, 60, 60, 0.82);
+    --mobile-nav-muted: #fff;
+    --mobile-nav-active: rgba(0, 0, 0, 0.51);
+    --mobile-nav-text: #ffce00;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .diary-calendar::before {
+    transition: none;
+  }
+}

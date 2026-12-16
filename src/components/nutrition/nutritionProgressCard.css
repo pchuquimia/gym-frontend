@@ -1,0 +1,339 @@
+.nutrition-progress {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  padding: 14px 16px 17px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  color: var(--text);
+  background:
+    radial-gradient(ellipse at 2% 0%, #ffbc0021, transparent 64%), var(--card);
+  --nutrition-fill: #f5ba00;
+  --nutrition-green: #137846;
+  --nutrition-track: color-mix(in srgb, var(--text) 10%, transparent);
+  font-family: var(--mobile-ui-font);
+}
+.dark .nutrition-progress {
+  --nutrition-fill: #ffca0c;
+  --nutrition-green: #36db8e;
+}
+.nutrition-progress header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nutrition-progress h2 {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-right: auto;
+  letter-spacing: -0.02em;
+}
+.nutrition-progress__percent {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text);
+  padding: 3px 9px;
+  border-radius: 16px;
+  background: #ffca0036;
+  font-size: 12px;
+  font-weight: 550;
+}
+.nutrition-progress__open {
+  color: var(--text-muted);
+  padding: 3px;
+  margin-right: -5px;
+}
+.nutrition-progress__open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 20px;
+}
+.nutrition-progress .nutrition-progress__open:focus-visible {
+  outline: none;
+}
+.nutrition-progress__open:focus-visible::after {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+.nutrition-progress__main {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin: 11px 0 14px;
+}
+.nutrition-progress__main img {
+  box-shadow:
+    0 0 0 3px #ffca0040,
+    0 4px 10px #0002;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.nutrition-progress__energy {
+  flex: 1;
+  min-width: 0;
+}
+.nutrition-progress__main .diet-meal__add {
+  position: relative;
+  z-index: 2;
+  height: 44px;
+  width: 44px;
+  border-radius: 50%;
+  color: #251a00;
+  background: #ffca0c;
+}
+.nutrition-progress__main .diet-meal__add:hover {
+  background: #ffda54;
+  color: #251a00;
+}
+.nutrition-progress__main .diet-meal__add:active {
+  transform: scale(0.96);
+}
+.nutrition-progress p {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.nutrition-progress strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.nutrition-progress__energy strong {
+  font-size: 21px;
+  letter-spacing: -0.025em;
+}
+.nutrition-progress__track {
+  height: 8px;
+  margin-top: 7px;
+  background: var(--nutrition-track);
+  border-radius: 10px;
+}
+.nutrition-progress__track i {
+  display: block;
+  height: 100%;
+  background: var(
+    --bar,
+    linear-gradient(90deg, #ff932e, var(--nutrition-fill))
+  );
+  border-radius: inherit;
+}
+.nutrition-progress__track.is-reached i {
+  background: var(--nutrition-green);
+}
+.nutrition-progress__macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 4vw, 22px);
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+.nutrition-progress__macro {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.nutrition-progress__macro p {
+  font-size: 13px;
+  padding-block: 2px 6px;
+  overflow-wrap: anywhere;
+}
+.nutrition-progress__macro .nutrition-progress__track {
+  margin-top: auto;
+  height: 6px;
+}
+@media (max-width: 360px) {
+  .nutrition-progress {
+    padding: 12px 13px 15px;
+  }
+  .nutrition-progress__main {
+    gap: 10px;
+  }
+  .nutrition-progress__energy strong {
+    font-size: 19px;
+  }
+  .nutrition-progress__macro p {
+    font-size: 12px;
+  }
+  .nutrition-progress__macros {
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nutrition-progress__track i {
+    transition:
+      width 0.26s ease,
+      background-color 0.26s;
+  }
+}
+
+.nutrition-progress__percent.is-reached {
+  background: #22c66f21;
+  color: var(--nutrition-green);
+}
+.nutrition-progress__macro[data-nutrient="protein"] {
+  --bar: #f48865;
+}
+.nutrition-progress__macro[data-nutrient="carbs"] {
+  --bar: #49b8bb;
+}
+.nutrition-progress__macro[data-nutrient="fat"] {
+  --bar: #a493ee;
+}
+.nutrition-progress__energy small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 5px;
+  font-weight: 500;
+}
+.nutrition-progress footer {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  position: relative;
+  z-index: 2;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.nutrition-progress__checklist,
+.nutrition-goal-edit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 16px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.nutrition-progress__checklist {
+  flex: 1;
+}
+.nutrition-progress__checklist span {
+  margin-right: auto;
+}
+.nutrition-progress__checklist b {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.nutrition-progress footer .nutrition-goal-edit:only-child {
+  flex: 1;
+}
+.nutrition-progress__checklist:hover,
+.nutrition-goal-edit:hover {
+  background: #ffca0030;
+}
+.diet-plan__summary .nutrition-goal-edit {
+  margin: 8px auto;
+}
+.nutrition-goals {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 12px;
+  font-size: 14px;
+}
+.nutrition-goals p {
+  color: var(--text-muted);
+}
+.nutrition-goals label {
+  display: grid;
+  grid-template-columns: 1fr 104px 36px;
+  gap: 8px;
+  align-items: center;
+}
+.nutrition-goals input {
+  background: var(--surface-subtle);
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  padding: 10px;
+  text-align: right;
+  min-width: 0;
+  font-size: 16px;
+}
+.nutrition-check-items {
+  display: grid;
+  gap: 20px;
+}
+.nutrition-check-items h4 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  gap: 8px;
+}
+.nutrition-check-items h4 span {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+  flex: none;
+}
+.nutrition-check-items button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+}
+.nutrition-check-items button + button {
+  border-top: 1px solid var(--border);
+}
+.nutrition-check-items button > svg {
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--text-muted);
+  color: transparent;
+  padding: 2px;
+}
+.nutrition-check-items button[aria-pressed="true"] > svg {
+  border-color: transparent;
+  background: #14cc75;
+  color: #062814;
+}
+.nutrition-check-summary {
+  --nutrition-track: color-mix(in srgb, var(--text) 12%, transparent);
+  --nutrition-fill: #ffca00;
+  --nutrition-green: #14cc75;
+  display: flex;
+  gap: 24px;
+  width: 100%;
+  align-items: center;
+}
+.nutrition-check-summary button {
+  background: #ffca00;
+  color: #171300;
+  border-radius: 24px;
+  min-height: 44px;
+  padding-inline: 20px;
+  font-size: 14px;
+  font-weight: 600;
+}
+@media (max-width: 420px) {
+  .nutrition-progress
+    footer:has(.nutrition-goal-edit)
+    .nutrition-progress__checklist {
+    font-size: 12px;
+    min-width: 140px;
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .nutrition-progress
+    footer:has(.nutrition-goal-edit)
+    .nutrition-progress__checklist
+    svg:last-child {
+    display: none;
+  }
+  .nutrition-progress footer .nutrition-goal-edit {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+}

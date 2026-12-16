@@ -9,23 +9,18 @@ import {
 } from "lucide-react";
 import Modal from "../shared/Modal";
 import { api } from "../../services/api";
+import {
+  MEASURES,
+  VIEWS,
+  READY,
+  number,
+  followUpAssessmentPlan,
+  followUpCountLabel,
+  followUpPhotoView,
+} from "./followUpPresentation";
 import "./coachFollowUpDetail.css";
 
 const PAGE_SIZE = 6;
-const MEASURES = [
-  ["waist", "Cintura"],
-  ["chest", "Pecho"],
-  ["hips", "Cadera"],
-  ["arm", "Brazo"],
-  ["thigh", "Muslo"],
-  ["calf", "Pantorrilla"],
-];
-const VIEWS = {
-  front: "Frontal",
-  side: "Lateral",
-  back: "Posterior",
-  other: "Otra",
-};
 const PAIN_AREAS = {
   cuello: "Cuello",
   hombro: "Hombro",
@@ -37,16 +32,6 @@ const PAIN_AREAS = {
   tobillo: "Tobillo",
   otro: "Otro",
 };
-const READY = {
-  ready: "Listo para entrenar",
-  adjust: "Conviene ajustar",
-  recover: "Requiere recuperación",
-};
-export const followUpReadinessLabel = (record) => READY[record.readinessState];
-export const followUpMeasurementHighlight = (record) => {
-  const measure = MEASURES.find(([key]) => record.values?.[key] != null);
-  return measure ? `${measure[1]} · ${number(record.values[measure[0]], " cm")}` : "";
-};
 const TITLES = {
   checkIns: "Check-in",
   weights: "Peso",
@@ -55,20 +40,6 @@ const TITLES = {
   assessments: "Evaluación final",
 };
 const GOALS = { yes: "Sí", partly: "Parcialmente", no: "No" };
-const typeLabels = {
-  checkIns: ["check-in", "check-ins"],
-  weights: ["pesaje", "pesajes"],
-  measurements: ["registro de medidas", "registros de medidas"],
-  photos: ["foto compartida", "fotos compartidas"],
-  assessments: ["evaluación", "evaluaciones"],
-};
-export const followUpCountLabel = (type, count) =>
-  `${count} ${typeLabels[type][count === 1 ? 0 : 1]}`;
-export const followUpAssessmentPlan = (record, plans = []) =>
-  record.planName || plans.find(
-    (plan) => String(plan._id || plan.id) === String(record.planId),
-  )?.name;
-export const followUpPhotoView = (record) => VIEWS[record.view] || "Otra vista";
 const keyDate = (record) =>
   String(record.dateKey || record.date || "").slice(0, 10);
 const recordKey = (record, index) =>
@@ -84,10 +55,6 @@ const formatDate = (value) => {
         timeZone: "UTC",
       }).format(date);
 };
-const number = (value, unit = "") =>
-  value == null || value === "" || !Number.isFinite(Number(value))
-    ? "—"
-    : `${Number(value).toLocaleString("es-BO", { maximumFractionDigits: 2 })}${unit}`;
 const score = (value, max = 5) =>
   value == null ? "—" : `${number(value)} / ${max}`;
 

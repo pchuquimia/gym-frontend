@@ -12,9 +12,15 @@ import {
 } from "../components/nutrition/nutritionUtils";
 import "../components/nutrition/coachNutrition.css";
 
-function CoachNutrition({ coachAthlete, onNavigate, onSelectCoachAthlete }) {
+function CoachNutrition({
+  coachAthlete,
+  onNavigate,
+  onBack,
+  onSelectCoachAthlete,
+}) {
   const client = useQueryClient();
   const { user } = useAuth();
+  const isAdmin = user?.role === "Admin";
   const [selectedId, setSelectedId] = useState(
     String(coachAthlete?.id || coachAthlete?._id || ""),
   );
@@ -103,7 +109,9 @@ function CoachNutrition({ coachAthlete, onNavigate, onSelectCoachAthlete }) {
       <MobilePageHeader
         title="Alimentación"
         variant="detail"
-        onBack={() => onNavigate?.("coach_athletes")}
+        onBack={() =>
+          (onBack || onNavigate)?.(isAdmin ? "dashboard" : "coach_athletes")
+        }
         mobileOnly={false}
         className="nutrition-athlete-page__heading"
       />
@@ -115,7 +123,9 @@ function CoachNutrition({ coachAthlete, onNavigate, onSelectCoachAthlete }) {
           onChange={(event) => changeAthlete(event.target.value)}
           disabled={editing || save.isPending}
         >
-          <option value="">Selecciona un alumno</option>
+          <option value="">
+            {isAdmin ? "Mi alimentación" : "Selecciona un alumno"}
+          </option>
           {(students.data || []).map((athlete) => (
             <option
               key={athlete.id || athlete._id}
@@ -146,7 +156,9 @@ function CoachNutrition({ coachAthlete, onNavigate, onSelectCoachAthlete }) {
           {notice}
         </p>
       ) : null}
-      {!selectedId ? (
+      {!selectedId && isAdmin ? (
+        <NutritionDiary />
+      ) : !selectedId ? (
         <NutritionEmptyState
           title="Elige un alumno"
           description="Consulta sus comidas y acompaña su alimentación."
@@ -238,7 +250,7 @@ function CoachNutrition({ coachAthlete, onNavigate, onSelectCoachAthlete }) {
               <h2>Últimos días registrados</h2>
               {query.data.days.map((day) => {
                 const total = day.snapshot.meals.length;
-                const done = day.completedMealIds.length;
+                const done = day.completedMealIds?.length ?? 0;
                 return (
                   <div className="nutrition-coach__history-day" key={day._id}>
                     <span>{day.dateKey}</span>
@@ -299,17 +311,10 @@ export default function Nutrition(props) {
     return <CoachNutrition {...props} />;
   return (
     <main className="nutrition-athlete-page text-[color:var(--text)]">
-      <MobilePageHeader
-        title="Mi alimentación"
-        variant="detail"
-        onBack={() => {
-          if (props.onBack) props.onBack("dashboard");
-          else props.onNavigate?.("dashboard");
-        }}
-        mobileOnly={false}
-        className="nutrition-athlete-page__heading"
+      <NutritionDiary
+        initialDate={props.nutritionStartsOn}
+        onBack={() => (props.onBack || props.onNavigate)?.("dashboard")}
       />
-      <NutritionDiary initialDate={props.nutritionStartsOn} />
     </main>
   );
 }

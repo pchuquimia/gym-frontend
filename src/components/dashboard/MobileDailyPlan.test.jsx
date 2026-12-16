@@ -143,13 +143,13 @@ describe("MobileDailyPlan", () => {
       renderPlan({
         journeyStage,
         nutritionContent: (
-          <section aria-label="Comidas de hoy">Almuerzo</section>
+          <section aria-label="Alimentación">Almuerzo</section>
         ),
       });
       expect(
         within(
           screen.getByRole("region", { name: "Tu plan del día" }),
-        ).getByRole("region", { name: "Comidas de hoy" }),
+        ).getByRole("region", { name: "Alimentación" }),
       ).toBeVisible();
       expect(screen.queryByText("Vinculado como tu coach")).toBeNull();
     },

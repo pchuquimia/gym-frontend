@@ -11,13 +11,14 @@ import {
   UserMinus,
 } from "lucide-react";
 import ProfileAvatar from "../profile/ProfileAvatar";
-import CoachFollowUpDetail, {
+import CoachFollowUpDetail from "./CoachFollowUpDetail";
+import {
   followUpAssessmentPlan,
   followUpCountLabel,
   followUpMeasurementHighlight,
   followUpPhotoView,
   followUpReadinessLabel,
-} from "./CoachFollowUpDetail";
+} from "./followUpPresentation";
 import "./coachAthleteProfile.css";
 
 const dateKey = (value = new Date()) => {

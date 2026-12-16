@@ -1,11 +1,12 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { useState } from "react";
 
 export default function NutritionDialog({
   title,
   description,
   onClose,
+  journal = false,
   children,
 }) {
   const [returnFocus] = useState(() => document.activeElement);
@@ -14,7 +15,9 @@ export default function NutritionDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="nutrition-dialog-overlay" />
         <Dialog.Content
-          className="nutrition-dialog"
+          className={
+            journal ? "nutrition-dialog food-journal" : "nutrition-dialog"
+          }
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             if (returnFocus?.isConnected) returnFocus.focus();
@@ -25,8 +28,11 @@ export default function NutritionDialog({
               <Dialog.Title>{title}</Dialog.Title>
               <Dialog.Description>{description}</Dialog.Description>
             </div>
-            <Dialog.Close className="nutrition-icon-button" aria-label="Cerrar">
-              <X size={21} />
+            <Dialog.Close
+              className="nutrition-icon-button"
+              aria-label={journal ? "Volver" : "Cerrar"}
+            >
+              {journal ? <ArrowLeft size={23} /> : <X size={21} />}
             </Dialog.Close>
           </header>
           {children}

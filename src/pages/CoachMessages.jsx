@@ -322,7 +322,7 @@ export default function CoachMessages({ onNavigate = () => {} }) {
   return (
     <main
       ref={pageRef}
-      className="messages-page"
+      className={isAthlete ? "messages-page" : "messages-page coach-inbox"}
       aria-label="Centro de mensajes"
     >
       <MobilePageHeader

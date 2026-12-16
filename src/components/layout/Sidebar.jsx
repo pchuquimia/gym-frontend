@@ -52,7 +52,7 @@ const mobileIcons = {
 };
 
 const mobileGroups = [
-  ["Seguimiento", ["pesajes", "medidas", "fotos", "check_in", "nutricion"]],
+  ["Seguimiento", ["pesajes", "medidas", "fotos", "check_in"]],
   [
     "Rendimiento",
     ["progreso", "ejercicio_analitica", "resumen_sesion", "data_intelligence"],
@@ -127,7 +127,9 @@ function Sidebar({
     const groups = mobileGroups
       .map(([title, ids]) => ({
         title,
-        items: ids.map((id) => available.get(id)).filter(Boolean),
+        items: (title === (user?.role === "Admin" ? "Administración" : "Seguimiento")
+          ? [...ids, "nutricion"]
+          : ids).map((id) => available.get(id)).filter(Boolean),
       }))
       .filter((group) => group.items.length);
 

@@ -424,6 +424,23 @@ test("el seguimiento refleja solo las tareas del coach y se actualiza al cambiar
   ).toHaveCount(0);
 });
 
+test("Pendientes agrupa las tareas del día y deja las gráficas sin banners", async ({page},info)=>{
+  await openDashboard(page,[checkIn,{...photos,required:true},{id:"weight",type:"weight",title:"Peso de seguimiento",required:true},{id:"measurements",type:"measurements",title:"Medidas corporales",required:true}]);
+  const reminder=page.getByRole("button",{name:"4 registros pendientes hoy"});
+  await expect(reminder.locator("img")).toHaveCount(3);
+  await expect(page.locator(".daily-workout")).toContainText("Hoy toca descansar");
+  await expect(page.locator(".workout-series-card, .daily-plan-overview")).toHaveCount(2);
+  await expect(page.locator(".workout-series-card .daily-banner, .daily-plan-overview .daily-banner")).toHaveCount(0);
+  await page.evaluate(()=>document.documentElement.classList.add("dark"));
+  await page.screenshot({path:info.outputPath("rest.png"),scale:"css",animations:"disabled"});
+  const dialog = await openPending(page);
+  await expect(dialog.locator(".daily-banner")).toHaveCount(4);
+  await expect.poll(()=>dialog.locator(".daily-banner img").evaluateAll(images=>new Set(images.filter(img=>img.naturalWidth>0).map(img=>img.src)).size)).toBe(4);
+  await page.screenshot({path:info.outputPath("tasks.png"),scale:"css",animations:"disabled"});
+  await dialog.getByRole("button",{name:"Volver"}).click();
+  await expect(reminder).toBeFocused();
+});
+
 test("muestra registros pendientes y completados y oculta los de otra fecha", async ({
   page,
 }, testInfo) => {
@@ -477,7 +494,9 @@ test("muestra registros pendientes y completados y oculta los de otra fecha", as
     await page.screenshot({ path: testInfo.outputPath(`tracking-reminder-${theme}.png`), scale: "css" });
     const dialog = await openPending(page);
     const pending = dialog.getByRole("button", { name: /Pendiente: Check-in de bienestar/ });
-    await expect(pending.getByText("Responder check-in")).toBeVisible();
+    await expect(pending.getByText("Responder", {exact:true})).toBeVisible();
+    await expect(pending).toHaveAccessibleName(/Responder check-in/);
+    await page.screenshot({path:testInfo.outputPath(`pending-${theme}.png`),scale:"css"});
     await expect(dialog.getByRole("button", { name: /Peso|Fotos/ })).toHaveCount(0);
     await expect(pending).toHaveClass(/daily-tracking-row is-pending/);
     await expect(pending.locator(".daily-tracking-row__check")).toHaveCount(0);
@@ -485,9 +504,10 @@ test("muestra registros pendientes y completados y oculta los de otra fecha", as
     await dialog.getByRole("button", { name: "Volver" }).click();
     const bounds = await completed.boundingBox();
     const photo = await completed.locator("img").boundingBox();
-    expect(photo.width).toBeGreaterThan(100);
-    expect(photo.width).toBeLessThan(bounds.width * 0.45);
-    expect(photo.height).toBeCloseTo(bounds.height - 2);
+    expect(photo.width).toBeGreaterThan(60);
+    expect(photo.width).toBeLessThan(bounds.width * 0.32);
+    expect(photo.height).toBeCloseTo(photo.width);
+    await expect(completed.getByText("Editar", {exact:true})).toBeVisible();
     expect(bounds.width).toBeGreaterThan(bounds.height * 2);
     expect(bounds.height).toBeLessThanOrEqual(132);
     expect(await completed.evaluate(el => el.scrollWidth > el.clientWidth + 1)).toBe(false);
@@ -775,7 +795,8 @@ test("la evaluación enviada se puede volver a consultar aunque el próximo plan
   snapshot.activePlan = null;
   snapshot.planning = { status: "awaiting_plan" };
   await page.reload();
-  await page.getByRole("button", { name: /Evaluación final del plan.*Responder evaluación/ }).click();
+  const pending = await openPending(page);
+  await pending.getByRole("button", { name: /Evaluación final del plan.*Responder evaluación/ }).click();
   await page.getByText("4", { exact: true }).click();
   await page.getByText("Sí", { exact: true }).click();
   await page.getByRole("button", { name: "Enviar evaluación" }).click();

@@ -2609,7 +2609,7 @@ function Dashboard({
         planningContext={dashboardBootstrap.data?.planning || null}
         coach={managedCoach}
         nutritionContent={
-          nutritionToday ? (
+          nutritionToday || (authUser?.role === "Admin" && !coachAthlete) ? (
             <NutritionDiary compact onOpen={() => onNavigate("nutricion")} />
           ) : null
         }

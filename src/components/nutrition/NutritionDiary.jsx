@@ -1,24 +1,23 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  LoaderCircle,
-} from "lucide-react";
+import { Check, ChevronDown, LoaderCircle } from "lucide-react";
 import { api } from "../../services/api";
 import {
   nutritionDate,
   nutritionTimezone,
-  shiftNutritionDate,
   nutritionSummary,
-  nutrientTotal,
 } from "./nutritionUtils";
 import { useAuth } from "../../context/AuthContext";
-import { displayNutrient } from "./foodPresentation";
+import { DiaryOverview, DiaryCalendar, MealMacros } from "./DiaryOverview";
+import FoodRow from "./FoodRow";
 import { nutritionDayQuery } from "./nutritionDayQuery";
+import NutritionGoals from "./NutritionGoals";
+import NutritionProgressCard from "./NutritionProgressCard";
+import MealEntry from "./MealEntry";
+import Modal from "../shared/Modal";
+import { RirfitLogo } from "../brand/BrandIdentity";
 import "./nutritionDiary.css";
+import "./diaryJournal.css";
 
 const mealAppearance = (name, time) => {
   const normalized = String(name || "")
@@ -47,15 +46,7 @@ const mealAppearance = (name, time) => {
             ? "dinner"
             : "lunch";
   }
-  return {
-    image: `/images/nutrition/${type}.webp`,
-    label: {
-      breakfast: "Empieza tu día",
-      lunch: "Recarga tu energía",
-      dinner: "Cierra bien tu día",
-      snack: "Una pausa para ti",
-    }[type],
-  };
+  return `/images/nutrition/${type}.webp`;
 };
 
 export default function NutritionDiary({
@@ -64,12 +55,14 @@ export default function NutritionDiary({
   readOnly = false,
   dayData,
   initialDate,
+  onBack,
 }) {
   const { user } = useAuth();
   const client = useQueryClient();
   const [selectedDate, setSelectedDate] = useState(
     () => initialDate || nutritionDate(),
   );
+  const [removing, setRemoving] = useState(null);
   const [expanded, setExpanded] = useState("");
   const date = compact
     ? nutritionDate()
@@ -82,19 +75,28 @@ export default function NutritionDiary({
     enabled: !readOnly,
   });
   const mutation = useMutation({
-    mutationFn: ({ mealId, completed }) =>
+    mutationFn: ({ mealId, completed, foods, selectedFoodIndexes }) =>
       api.completeNutritionMeal({
         dateKey: date,
         timezone,
         planId: query.data.plan._id,
         mealId,
         completed,
+        foods,
+        selectedFoodIndexes,
       }),
-    onSuccess: (data) =>
+    onSuccess: (data) => {
       client.setQueryData(
         nutritionDayQuery(user, data.dateKey, timezone).queryKey,
         data,
-      ),
+      );
+      client.invalidateQueries({
+        queryKey: ["nutrition-recent", user?.id || user?._id],
+      });
+      client.invalidateQueries({
+        queryKey: ["nutrition-week", user?.id || user?._id],
+      });
+    },
   });
   const currentDay = readOnly ? dayData : query.data;
   const plan = currentDay?.plan;
@@ -103,8 +105,27 @@ export default function NutritionDiary({
   const completedCount = meals.filter((meal) =>
     doneIds.includes(meal.mealId),
   ).length;
-  const summary = nutritionSummary(meals, doneIds);
-  const calories = summary[0];
+  const consumed = currentDay?.day?.consumed || {};
+  const personal = !readOnly && user?.role === "Admin";
+  const selected = currentDay?.day?.selectedFoodIndexes || {};
+  const goals = personal ? currentDay?.goals : undefined;
+  const summary = nutritionSummary(meals, doneIds, consumed, selected, goals);
+
+  const journal = !readOnly;
+  const records = meals.map((meal) => {
+    const done = doneIds.includes(meal.mealId);
+    const saved = consumed[meal.mealId];
+    const foods = saved || meal.foods;
+    const indexes = selected[meal.mealId] || [];
+    const checkedFoods = done
+      ? foods
+      : foods.filter((_, i) => indexes.includes(i));
+    const pendingFoods =
+      !done && (saved || indexes.length)
+        ? foods.filter((_, i) => !indexes.includes(i))
+        : [];
+    return { meal, done, saved, foods, indexes, checkedFoods, pendingFoods };
+  });
   const titleDate =
     date === nutritionDate()
       ? "Hoy"
@@ -113,86 +134,90 @@ export default function NutritionDiary({
           month: "long",
         });
   const dayIsFuture = date > (currentDay?.today || nutritionDate());
-  const completion = meals.length ? completedCount / meals.length : 0;
-  const changeDate = (delta) => {
-    setSelectedDate(shiftNutritionDate(date, delta));
+  const changeDate = (key) => {
+    setSelectedDate(key);
     setExpanded("");
     mutation.reset();
   };
-  if (compact && !plan) return null;
-
+  const canEdit = journal && currentDay?.canComplete && !dayIsFuture;
+  const toggleFood = ({ meal, foods, done, indexes }, index) => {
+    const next = foods.flatMap((_, i) =>
+      (i === index) !== (done || indexes.includes(i)) ? [i] : [],
+    );
+    const complete = next.length === foods.length;
+    mutation.mutate({
+      mealId: meal.mealId,
+      completed: complete,
+      selectedFoodIndexes: complete ? undefined : next,
+    });
+  };
+  const entryFor = (meal) =>
+    canEdit && (
+      <MealEntry
+        key={[date, plan._id].join(":")}
+        context={{ dateKey: date, timezone, planId: plan._id }}
+        meal={meal}
+        records={records}
+        allowPhoto={!user?.isDemo}
+        saving={mutation.isPending}
+        recentFoods={meals.flatMap((item) => item.foods)}
+        onSave={(mealId, items, selectedFoodIndexes) =>
+          mutation.mutateAsync({
+            mealId,
+            completed: !selectedFoodIndexes,
+            foods: items,
+            selectedFoodIndexes,
+          })
+        }
+      />
+    );
+  if (compact) {
+    if (!plan || !meals.length || readOnly) return null;
+    const nextMeal =
+      meals.find((item) => !doneIds.includes(item.mealId)) || meals[0];
+    return (
+      <NutritionProgressCard
+        summary={summary}
+        image={mealAppearance(nextMeal.name, nextMeal.time)}
+        onOpen={onOpen}
+        records={records}
+        personal={personal}
+        goals={goals}
+        onToggle={canEdit ? toggleFood : null}
+        saving={mutation.isPending}
+        error={mutation.error}
+      >
+        {entryFor(nextMeal)}
+      </NutritionProgressCard>
+    );
+  }
   return (
     <section
-      aria-label={
-        readOnly
-          ? "Alimentación del alumno"
-          : compact
-            ? "Comidas de hoy"
-            : "Mi alimentación"
-      }
-      className={`diet-plan ${compact ? "diet-plan--compact" : ""}`}
+      aria-label={readOnly ? "Alimentación del alumno" : "Mi alimentación"}
+      className={journal ? "diet-plan diet-plan--journal" : "diet-plan"}
     >
-      <header className="diet-plan__header">
-        <div>
-          {!compact && (
-            <span className="diet-plan__eyebrow">
-              {readOnly ? "VISTA DEL ALUMNO" : "TU PLAN, A TU RITMO"}
-            </span>
-          )}
-          <h2>
-            {compact
-              ? "Comidas de hoy"
-              : readOnly
-                ? "Plan de comidas"
-                : "Tu plan de comidas"}
-          </h2>
-          {compact && plan && (
-            <p
-              className="diet-plan__compact-progress"
-              role="progressbar"
-              aria-label="Comidas completadas"
-              aria-valuenow={completedCount}
-              aria-valuemin={0}
-              aria-valuemax={meals.length}
-            >
-              {completedCount}/{meals.length}
-            </p>
-          )}
-        </div>
-        {compact ? (
-          <button
-            type="button"
-            onClick={onOpen}
-            className="diet-plan__open"
-            aria-label="Ver plan"
-            title="Ver plan"
-          >
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-        ) : readOnly ? (
+      {readOnly ? (
+        <header className="diet-plan__header">
+          <h2>Plan de comidas</h2>
           <span className="diet-plan__period">
             {dayIsFuture ? `Desde ${titleDate}` : titleDate}
           </span>
-        ) : (
-          <div className="diet-plan__date">
-            <button
-              type="button"
-              aria-label="Día anterior"
-              onClick={() => changeDate(-1)}
-            >
-              <ChevronLeft size={19} />
-            </button>
-            <span>{titleDate}</span>
-            <button
-              type="button"
-              aria-label="Día siguiente"
-              onClick={() => changeDate(1)}
-            >
-              <ChevronRight size={19} />
-            </button>
-          </div>
-        )}
-      </header>
+        </header>
+      ) : (
+        <DiaryCalendar
+          summary={plan ? summary : null}
+          onBack={onBack}
+          user={user}
+          date={date}
+          onSelect={changeDate}
+          title={titleDate}
+          recorded={
+            currentDay
+              ? Boolean(completedCount || Object.keys(selected).length)
+              : null
+          }
+        />
+      )}
       {!readOnly && query.isPending ? (
         <div role="status" className="diet-plan__state">
           <LoaderCircle size={21} className="animate-spin" /> Cargando tus
@@ -207,7 +232,7 @@ export default function NutritionDiary({
         </div>
       ) : !plan ? (
         <div className="diet-plan__empty">
-          {!compact && <h3>Tu próximo paso empieza aquí</h3>}
+          <h3>Tu próximo paso empieza aquí</h3>
           <p>
             {dayIsFuture
               ? "Todavía no tienes comidas asignadas para este día."
@@ -216,93 +241,21 @@ export default function NutritionDiary({
         </div>
       ) : (
         <>
-          {!compact && (
-            <div className="diet-plan__summary">
-              <div className="diet-plan__energy">
-                <div
-                  role="progressbar"
-                  aria-label="Comidas completadas"
-                  aria-valuenow={completedCount}
-                  aria-valuemin={0}
-                  aria-valuemax={meals.length}
-                  className="diet-plan__ring"
-                  style={{ "--diet-progress": `${completion * 360}deg` }}
-                >
-                  <div>
-                    <strong>
-                      {completedCount}
-                      <small>/{meals.length}</small>
-                    </strong>
-                    <span>comidas</span>
-                  </div>
-                </div>
-                <div className="diet-plan__energy-copy">
-                  <span>
-                    {readOnly ? "ENERGÍA DEL PLAN" : "ENERGÍA DE TU PLAN"}
-                  </span>
-                  <p>
-                    <strong>
-                      {calories.planned !== null
-                        ? displayNutrient(calories.completed)
-                        : "—"}
-                    </strong>
-                    <span> / {displayNutrient(calories.planned)} kcal</span>
-                  </p>
-                  <small>
-                    {completion === 1
-                      ? "Todas las comidas completadas"
-                      : `${completedCount} de ${meals.length} comidas completadas`}
-                  </small>
-                </div>
-              </div>
-              {summary.slice(1).some((item) => item.planned !== null) && (
-                <div className="diet-plan__macros">
-                  {summary.slice(1).map((item) => (
-                    <div
-                      key={item.key}
-                      className="diet-plan__macro"
-                      style={{ "--macro-color": item.color }}
-                    >
-                      <span>
-                        <i />
-                        {item.label}
-                      </span>
-                      <p>
-                        <strong>{displayNutrient(item.completed)}</strong>
-                        <small> / {displayNutrient(item.planned)} g</small>
-                      </p>
-                      <div className="diet-plan__macro-track">
-                        <i
-                          style={{
-                            width: `${item.planned ? Math.min(100, ((item.completed || 0) / item.planned) * 100) : 0}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-          {!compact && (
-            <div className="diet-plan__section-title">
-              <div>
-                <h3>Tus comidas</h3>
-                <p>
-                  {readOnly
-                    ? "Comidas registradas por el alumno."
-                    : "Marca cada comida cuando la completes."}
-                </p>
-              </div>
-              <span>{meals.length} comidas</span>
-            </div>
-          )}
+          <DiaryOverview
+            summary={summary}
+            completedCount={completedCount}
+            count={meals.length}
+          >
+            {personal && <NutritionGoals goals={goals} />}
+          </DiaryOverview>
           <div className="diet-plan__meals">
-            {meals.map((meal) => {
-              const done = doneIds.includes(meal.mealId);
-              const open = expanded === meal.mealId;
-              const mealCalories = nutrientTotal(meal.foods, "calories");
-              const { image, label } = mealAppearance(meal.name, meal.time);
+            {records.map((record) => {
+              const { meal, done, saved, foods, indexes, checkedFoods } =
+                record;
+              const open = journal || expanded === meal.mealId;
+              const image = mealAppearance(meal.name, meal.time);
+              const visibleFoods =
+                saved || checkedFoods.length ? checkedFoods : foods;
               const saving =
                 mutation.isPending &&
                 mutation.variables?.mealId === meal.mealId;
@@ -313,44 +266,38 @@ export default function NutritionDiary({
                   className={`diet-meal ${done ? "diet-meal--done" : ""}`}
                 >
                   <div className="diet-meal__top">
-                    <img
-                      className="diet-meal__photo"
-                      src={image}
-                      alt={meal.name}
-                      width={56}
-                      height={56}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <div className="diet-meal__heading">
-                      {compact ? (
+                    {journal ? (
+                      <div className="diet-meal__heading">
+                        <h2>{meal.name}</h2>
+                        <MealMacros foods={visibleFoods} />
+                      </div>
+                    ) : (
+                      <div className="diet-meal__heading">
                         <button
                           type="button"
                           className="diet-meal__compact-toggle"
                           aria-label={`Ver alimentos de ${meal.name}`}
                           aria-expanded={open}
                           aria-controls={`diet-meal-${meal.mealId}`}
+                          disabled={!foods.length}
                           onClick={() => setExpanded(open ? "" : meal.mealId)}
                         >
                           <span>
                             <strong>{meal.name}</strong>
+                            <MealMacros foods={visibleFoods} />
                           </span>
-                          <ChevronDown
-                            size={13}
-                            className={open ? "is-expanded" : ""}
-                          />
+                          {!!foods.length && (
+                            <ChevronDown
+                              size={15}
+                              className={open ? "is-expanded" : ""}
+                            />
+                          )}
                         </button>
-                      ) : (
-                        <>
-                          <div>
-                            <h3>{meal.name}</h3>
-                            {meal.time && <time>{meal.time}</time>}
-                          </div>
-                          <p>{done ? "Comida completada" : label}</p>
-                        </>
-                      )}
-                    </div>
-                    {readOnly ? (
+                      </div>
+                    )}
+                    {personal && !saved ? (
+                      <RirfitLogo />
+                    ) : readOnly ? (
                       <span
                         role="img"
                         aria-label={`${done ? "Completada" : "Pendiente"}: ${meal.name}`}
@@ -363,91 +310,119 @@ export default function NutritionDiary({
                         type="button"
                         aria-pressed={done}
                         aria-label={`${done ? "Desmarcar" : "Completar"} ${meal.name}`}
-                        disabled={
-                          !currentDay?.canComplete || mutation.isPending
-                        }
-                        className="diet-meal__check"
+                        disabled={!canEdit || mutation.isPending}
+                        title={`${done ? "Desmarcar" : "Completar"} ${meal.name}`}
+                        className="journal-meal-toggle"
                         onClick={() =>
-                          mutation.mutate({
-                            mealId: meal.mealId,
-                            completed: !done,
-                          })
+                          saved && done
+                            ? setRemoving(meal)
+                            : mutation.mutate({
+                                mealId: meal.mealId,
+                                completed: !done,
+                              })
                         }
                       >
                         {saving ? (
                           <LoaderCircle size={21} className="animate-spin" />
                         ) : (
-                          <Check size={23} strokeWidth={done ? 2.5 : 1.5} />
+                          <RirfitLogo />
                         )}
                       </button>
                     )}
                   </div>
-                  {!compact && (
-                    <div className="diet-meal__body">
-                      <div className="diet-meal__meta">
-                        <span>
-                          {meal.foods.length}{" "}
-                          {meal.foods.length === 1 ? "alimento" : "alimentos"}
-                        </span>
-                        {mealCalories !== null && (
-                          <strong>
-                            {displayNutrient(mealCalories)} <small>kcal</small>
-                          </strong>
-                        )}
-                      </div>
-                      {!open && (
-                        <p className="diet-meal__preview">
-                          {meal.foods.map((food) => food.name).join(" · ")}
-                        </p>
+                  {readOnly && (
+                    <button
+                      className="diary-meal-preview"
+                      type="button"
+                      aria-label={"Detalles de " + meal.name}
+                      disabled={!foods.length}
+                      aria-expanded={open}
+                      onClick={() => setExpanded(open ? "" : meal.mealId)}
+                    >
+                      <img
+                        className="diet-meal__photo"
+                        src={image}
+                        alt={meal.name}
+                        width={40}
+                        height={40}
+                      />
+                      <span>
+                        {!foods.length
+                          ? "Sin registrar"
+                          : open
+                            ? (meal.time || meal.name) +
+                              " · " +
+                              foods.length +
+                              (foods.length === 1 ? " alimento" : " alimentos")
+                            : visibleFoods.map((f) => f.name).join(", ")}
+                      </span>
+                      {indexes.length > 0 && (
+                        <small>
+                          {indexes.length}/{foods.length}
+                        </small>
                       )}
-                      <button
-                        type="button"
-                        className="diet-meal__expand"
-                        aria-label={`Ver alimentos de ${meal.name}`}
-                        aria-expanded={open}
-                        aria-controls={`diet-meal-${meal.mealId}`}
-                        onClick={() => setExpanded(open ? "" : meal.mealId)}
-                      >
-                        {open
-                          ? "Ocultar alimentos"
-                          : "Ver alimentos y cantidades"}
-                        <ChevronDown
-                          size={16}
-                          className={open ? "is-expanded" : ""}
-                        />
-                      </button>
-                    </div>
+                    </button>
                   )}
-                  {open && (
+                  {open && (foods.length > 0 || meal.notes) && (
                     <div
                       id={`diet-meal-${meal.mealId}`}
                       className="diet-meal__details"
                     >
                       <ul>
-                        {meal.foods.map((food, foodIndex) => (
+                        {foods.map((food, foodIndex) => (
                           <li key={foodIndex}>
-                            <div>
-                              <strong>{food.name}</strong>
-                              <span>{food.quantity}</span>
-                            </div>
-                            {food.calories != null && (
-                              <small>
-                                {displayNutrient(food.calories)} kcal
-                              </small>
+                            <FoodRow
+                              simple={journal}
+                              food={food}
+                              origin={saved ? "Personalizado" : "Del plan"}
+                            />
+                            {canEdit && (
+                              <button
+                                type="button"
+                                className="diet-meal__food-check"
+                                aria-pressed={
+                                  done || indexes.includes(foodIndex)
+                                }
+                                aria-label={`Registrar ${food.name} en ${meal.name}`}
+                                disabled={mutation.isPending}
+                                onClick={() => toggleFood(record, foodIndex)}
+                              >
+                                <Check size={14} strokeWidth={3} />
+                              </button>
                             )}
+                            {readOnly &&
+                              (done || indexes.includes(foodIndex)) && (
+                                <Check
+                                  size={17}
+                                  color="var(--diet-green)"
+                                  aria-label="Registrado"
+                                  role="img"
+                                />
+                              )}
                           </li>
                         ))}
                       </ul>
+                      {saved && meal.foods.length > 0 && (
+                        <p className="diet-meal__notes">
+                          <strong>Plan del coach</strong> ·{" "}
+                          {meal.foods
+                            .map(
+                              (food) => food.name + " (" + food.quantity + ")",
+                            )
+                            .join(" · ")}
+                        </p>
+                      )}
                       {meal.notes && (
                         <p className="diet-meal__notes">{meal.notes}</p>
                       )}
                     </div>
                   )}
+                  {entryFor(meal)}
                 </article>
               );
             })}
           </div>
-          {!compact && plan.content.notes && (
+          {plan.content.notes && (
             <aside className="diet-plan__coach-note">
               <span>
                 {readOnly
@@ -457,23 +432,37 @@ export default function NutritionDiary({
               <p>{plan.content.notes}</p>
             </aside>
           )}
-          {!compact && (
-            <footer className="diet-plan__footer">
-              <span>{plan.content.name}</span>
-              <p>
-                {readOnly
-                  ? "El cumplimiento se actualiza con los registros del alumno."
-                  : completion === 1
-                    ? "¡Listo por hoy! Cada comida cuenta."
-                    : "Tu constancia se construye una comida a la vez."}
-              </p>
-            </footer>
-          )}
           {dayIsFuture && !readOnly && (
             <p className="diet-plan__notice">
               Puedes revisar este día. El registro se habilita cuando llegue la
               fecha.
             </p>
+          )}
+          {removing && (
+            <Modal
+              title={"Eliminar registro de " + removing.name}
+              portal
+              size="small"
+              onClose={() => setRemoving(null)}
+              footer={
+                <button
+                  type="button"
+                  className="meal-entry-save"
+                  disabled={mutation.isPending}
+                  onClick={() =>
+                    mutation.mutate(
+                      { mealId: removing.mealId, completed: false },
+                      { onSuccess: () => setRemoving(null) },
+                    )
+                  }
+                >
+                  Eliminar registro
+                </button>
+              }
+            >
+              Se quitarán los alimentos registrados y sus macros de este día.
+              {mutation.isError && <p role="alert">{mutation.error.message}</p>}
+            </Modal>
           )}
           {mutation.isError && (
             <p

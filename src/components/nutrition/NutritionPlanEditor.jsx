@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowUp,
   ChevronDown,
-  ChevronRight,
   MoreHorizontal,
   Plus,
   Settings2,
@@ -18,7 +17,8 @@ import {
   nutritionSummary,
   nutrientTotal,
 } from "./nutritionUtils";
-import { displayNutrient, foodEmoji } from "./foodPresentation";
+import FoodRow from "./FoodRow";
+import { displayNutrient } from "./foodPresentation";
 import "./nutritionEditor.css";
 
 const mealNames = [
@@ -415,23 +415,11 @@ export default function NutritionPlanEditor({
                     <button
                       type="button"
                       key={foodIndex}
-                      className="nutrition-food-row"
+                      className="food-row-button"
                       aria-label={`Editar ${food.name} de ${meal.name}`}
                       onClick={() => setFoodDialog({ mealIndex, foodIndex })}
                     >
-                      <span className="nutrition-food-emoji" aria-hidden="true">
-                        {foodEmoji(food.name)}
-                      </span>
-                      <span className="nutrition-food-name">{food.name}</span>
-                      <span className="nutrition-food-amount">
-                        <strong>{food.quantity}</strong>
-                        <small>{displayNutrient(food.calories)} kcal</small>
-                      </span>
-                      <ChevronRight
-                        size={16}
-                        className="nutrition-food-chevron"
-                        aria-hidden="true"
-                      />
+                      <FoodRow food={food} origin="Del plan" />
                     </button>
                   ))}
                 </div>

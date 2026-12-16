@@ -9,7 +9,11 @@ vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({ user: { id: "athlete", role: "Cliente" } }),
 }));
 vi.mock("../../services/api", () => ({
-  api: { getNutritionDay: mocks.day, completeNutritionMeal: mocks.complete },
+  api: {
+    getNutritionDay: mocks.day,
+    completeNutritionMeal: mocks.complete,
+    getNutritionWeek: async () => ({ days: [] }),
+  },
 }));
 const mealId = "95d624ba-78cb-4366-8ab7-7c75131ce573";
 const plan = {
@@ -57,12 +61,9 @@ beforeEach(() => {
   mocks.day.mockResolvedValue(data());
   mocks.complete.mockResolvedValue(data([mealId]));
 });
-it("expands a whole meal and records it with a single check", async () => {
+it("shows a whole meal and records it with a single check", async () => {
   wrap(<NutritionDiary />);
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Ver alimentos de Desayuno" }),
-  );
-  expect(screen.getByText("Preparación del coach")).toBeVisible();
+  expect(await screen.findByText("Preparación del coach")).toBeVisible();
   expect(screen.getByText("1 porción")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Completar Desayuno" }));
   expect(
@@ -101,8 +102,11 @@ it("disables completion for previewed future dates", async () => {
 it("provides the dashboard a compact plan entry", async () => {
   const onOpen = vi.fn();
   wrap(<NutritionDiary compact onOpen={onOpen} />);
-  await screen.findByRole("button", { name: "Completar Desayuno" });
-  fireEvent.click(screen.getByRole("button", { name: /Ver plan/ }));
+  await screen.findByRole("button", { name: "Agregar alimentos a Desayuno" });
+  expect(screen.queryByRole("article")).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Abrir mi alimentación" }),
+  );
   expect(onOpen).toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Día anterior" })).toBeNull();
 });
@@ -126,28 +130,68 @@ it("shows the coach the athlete's meal records without fetching or changing thei
   expect(mocks.day).not.toHaveBeenCalled();
   expect(mocks.complete).not.toHaveBeenCalled();
 });
-it("lets the athlete expand and complete lunch directly on the compact dashboard", async () => {
-  const lunch = {
-    ...plan,
-    content: {
-      ...plan.content,
-      meals: [{ ...plan.content.meals[0], name: "Almuerzo" }],
-    },
+it("shows the coach the actual food alongside the original plan, without entry controls", () => {
+  const dayData = data([mealId]);
+  dayData.day.consumed = {
+    [mealId]: [
+      {
+        name: "Tortilla",
+        quantity: "2 huevos",
+        calories: 150,
+        protein: 12,
+        carbs: 1,
+        fat: 10,
+      },
+    ],
   };
-  mocks.day.mockResolvedValue({ ...data(), plan: lunch });
-  mocks.complete.mockResolvedValue({ ...data([mealId]), plan: lunch });
-  wrap(<NutritionDiary compact onOpen={vi.fn()} />);
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Ver alimentos de Almuerzo" }),
+  const totals = nutritionSummary(
+    plan.content.meals,
+    [mealId],
+    dayData.day.consumed,
   );
-  expect(screen.getByText("Preparación del coach")).toBeVisible();
-  expect(screen.getByText("1 porción")).toBeVisible();
-  expect(screen.queryByText("ENERGÍA DE TU PLAN")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Completar Almuerzo" }));
+  expect(totals.map(({ planned, completed }) => [planned, completed])).toEqual([
+    [300, 150],
+    [20, 12],
+    [40, 1],
+    [6, 10],
+  ]);
+  wrap(<NutritionDiary readOnly dayData={dayData} />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Ver alimentos de Desayuno" }),
+  );
+  expect(screen.getByText("Tortilla")).toBeVisible();
+  expect(screen.getByText(/Preparación del coach/)).toBeVisible();
   expect(
-    await screen.findByRole("button", { name: "Desmarcar Almuerzo" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+    screen.queryByRole("button", {
+      name: /Editar lo que comí|Registrar|Desmarcar/,
+    }),
+  ).toBeNull();
+});
+it("shows the daily calorie goal when it is reached", async () => {
+  mocks.day.mockResolvedValue(data([mealId]));
+  wrap(<NutritionDiary compact onOpen={vi.fn()} />);
+  expect(await screen.findByText("Meta alcanzada")).toBeVisible();
+  const bars = screen.getAllByRole("progressbar");
+  expect(bars).toHaveLength(4);
+  for (const bar of bars) expect(bar).toHaveAttribute("aria-valuenow", "100");
+});
+it("caps the progress bar but keeps actual intake and hides unknown values", async () => {
+  const day = data([mealId]);
+  day.day.consumed = {
+    [mealId]: [{ calories: 350, protein: 10, carbs: null, fat: 6 }],
+  };
+  mocks.day.mockResolvedValue(day);
+  wrap(<NutritionDiary compact onOpen={vi.fn()} />);
+  const energy = await screen.findByRole("progressbar", { name: "Calorías" });
+  expect(energy).toHaveAttribute("aria-valuenow", "100");
+  expect(energy).toHaveAttribute("aria-valuetext", "350 / 300 kcal");
+  expect(
+    screen.getByRole("progressbar", { name: "Proteínas" }),
+  ).toHaveAttribute("aria-valuenow", "50");
+  expect(
+    screen.queryByRole("progressbar", { name: "Carbohidratos" }),
+  ).toBeNull();
+  expect(screen.queryByText("Meta alcanzada")).toBeNull();
 });
 it("treats missing nutritional data as unknown instead of zero", () => {
   const summary = nutritionSummary(

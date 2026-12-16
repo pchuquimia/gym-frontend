@@ -27,14 +27,24 @@ export const nutrientTotal = (foods, key) =>
     ? Math.round(foods.reduce((sum, food) => sum + Number(food[key]), 0) * 10) /
       10
     : null;
-export const nutritionSummary = (meals = [], completed = []) => {
+export const nutritionSummary = (
+  meals = [],
+  completed = [],
+  consumed = {},
+  selected = {},
+  goals,
+) => {
   const foods = meals.flatMap((meal) => meal.foods || []);
-  const doneFoods = meals
-    .filter((meal) => completed.includes(meal.mealId))
-    .flatMap((meal) => meal.foods || []);
+  const doneFoods = meals.flatMap((meal) =>
+    completed.includes(meal.mealId)
+      ? consumed[meal.mealId] || meal.foods || []
+      : (consumed[meal.mealId] || meal.foods || []).filter((_, i) =>
+          selected[meal.mealId]?.includes(i),
+        ),
+  );
   return NUTRIENTS.map((nutrient) => ({
     ...nutrient,
-    planned: nutrientTotal(foods, nutrient.key),
+    planned: goals?.[nutrient.key] ?? nutrientTotal(foods, nutrient.key),
     completed: doneFoods.length ? nutrientTotal(doneFoods, nutrient.key) : 0,
   }));
 };

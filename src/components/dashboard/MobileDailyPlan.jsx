@@ -1,15 +1,9 @@
 import { hasSavedIntakeDraft } from "../../utils/coachIntakeQuestions";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Modal from "../shared/Modal";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Check,
-  ChevronRight,
-  Clock3,
-  MessageCircle,
-} from "lucide-react";
+import { Check, ChevronRight, ArrowUpRight } from "lucide-react";
+import DailyBanner from "./DailyBanner";
 import WorkoutSeriesCard from "./WorkoutMuscleChart";
 import { buildWorkoutWeeks } from "../../utils/workoutMuscleSeries";
 import DashboardPlanTrend from "./DashboardPlanTrend";
@@ -17,6 +11,7 @@ import ProfileAvatar from "../profile/ProfileAvatar";
 import AthleteNotifications from "./AthleteNotifications";
 import "./starter-experience.css";
 import "./daily-workspace.css";
+import "./workout-highlight.css";
 
 const WEEKDAY_LABELS = ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"];
 const DAILY_CARD_IMAGES = Object.freeze({
@@ -140,83 +135,86 @@ function ManagedOnboarding({
         ? "En espera de tu próximo plan"
         : "Tu coach está preparando tu plan";
   const description = pending
-    ? hasDraft ? "Retoma el borrador guardado en este dispositivo." : "Unas preguntas para preparar tu plan."
+    ? hasDraft
+      ? "En curso"
+      : "5–7 min"
     : scheduled
       ? `${planning?.name || "Tu nueva planificación"} comenzará${planning?.startDate ? ` el ${new Date(planning.startDate).toLocaleDateString("es-BO", { day: "numeric", month: "long", timeZone: "UTC" })}` : " pronto"}.`
-      : hasFinalReceipt
-        ? "Cuando tu coach asigne tu siguiente plan, lo verás aquí."
-        : "Tu primera planificación aparecerá aquí cuando esté lista.";
+      : receiptDate;
   const thumbnail = pending
     ? DAILY_CARD_IMAGES.check_in
     : scheduled
       ? DAILY_CARD_IMAGES.ready
-      : awaitingFirstPlan ? "/images/coach-dashboard.webp" : DAILY_CARD_IMAGES.plan;
+      : awaitingFirstPlan
+        ? "/images/coach-dashboard.webp"
+        : DAILY_CARD_IMAGES.plan;
+  const canOpen = scheduled && planning?.id && onOpenScheduledPlan;
   return (
-    <>
-      <section
-        className={`managed-start${pending ? " managed-start--pending" : ""}${awaitingFirstPlan ? " managed-start--receipt" : ""}`}
-        aria-label={pending ? "Tu punto de partida" : "Estado de tu plan"}
+    <section aria-label={pending ? "Tu punto de partida" : "Estado de tu plan"}>
+      <DailyBanner
+        image={thumbnail}
+        imageClass="managed-start__photo"
+        title={title}
+        headingId="daily-start-title"
+        detail={description}
+        badge={
+          awaitingFirstPlan && (
+            <span className="daily-banner__badge is-done">
+              Evaluación enviada
+            </span>
+          )
+        }
       >
-        <img
-          className="managed-start__photo"
-          src={thumbnail}
-          alt=""
-          width={512}
-          height={512}
-          decoding="async"
-        />
-        <div className="managed-start__shade" />
-        <div className="managed-start__content">
-          <span className="managed-start__badge">
-            {awaitingFirstPlan && <Check size={13} aria-hidden="true" />}
-            {pending ? "Tu punto de partida" : scheduled ? "Programada" : hasFinalReceipt ? "Próxima planificación" : "Evaluación enviada"}
-          </span>
-          <h2>{title}</h2>
-          <p>
-            {description}
-          </p>
-          {(pending || (scheduled && planning?.id && onOpenScheduledPlan) || receiptDate) && <div className="managed-start__footer">
-            {pending && <small>
-              <Clock3 size={13} aria-hidden="true" />
-              {hasDraft ? "En curso" : "5–7 min"}
-            </small>}
-            {receiptDate && <small>{receiptDate}</small>}
-            {scheduled && planning?.id && onOpenScheduledPlan && (
-              <button type="button" className="managed-start__action"
-                onClick={() => onOpenScheduledPlan(planning.id)}>
-                Ver planificación <ArrowRight size={16} aria-hidden="true" />
-              </button>
-            )}
-            {pending && (
-              <button
-                type="button"
-                onClick={onStartEvaluation}
-                className="managed-start__action"
-              >
-                {hasDraft ? "Continuar evaluación" : "Comenzar evaluación"} <ArrowRight size={16} />
-              </button>
-            )}
-          </div>}
-        </div>
-      </section>
-    </>
+        {pending && (
+          <button
+            className="daily-banner__action daily-banner__open"
+            type="button"
+            aria-label={
+              hasDraft ? "Continuar evaluación" : "Comenzar evaluación"
+            }
+            onClick={onStartEvaluation}
+          >
+            {hasDraft ? "Continuar" : "Comenzar"}
+          </button>
+        )}
+        {canOpen && (
+          <button
+            className="daily-banner__action daily-banner__open"
+            type="button"
+            aria-label="Ver planificación"
+            onClick={() => onOpenScheduledPlan(planning.id)}
+          >
+            Ver plan
+          </button>
+        )}
+      </DailyBanner>
+    </section>
   );
 }
 
 function CoachConversation({ coach, onOpen }) {
   return (
-    <button type="button" onClick={onOpen} className="managed-conversation">
-      <span className="managed-conversation__avatar" aria-hidden="true">
-        {coach?.name ? <ProfileAvatar avatarId={coach.profile?.avatarId} photoId={coach.profile?.avatarPhotoId}
-          gender={coach.profile?.gender} name={coach.name} className="h-full w-full" />
-          : <MessageCircle size={20} />}
-      </span>
-      <span className="managed-conversation__copy">
-        <strong>Mensaje a tu coach</strong>
-        {coach?.name && <small>{coach.name}</small>}
-      </span>
-      <ChevronRight size={18} aria-hidden="true" />
-    </button>
+    <DailyBanner
+      image={
+        coach?.name ? (
+          <span aria-hidden="true" className="daily-banner__coach">
+            <ProfileAvatar
+              avatarId={coach.profile?.avatarId}
+              photoId={coach.profile?.avatarPhotoId}
+              gender={coach.profile?.gender}
+              name={coach.name}
+              className="h-full w-full"
+            />
+          </span>
+        ) : (
+          "/images/coach-athlete-plan-cover.jpg"
+        )
+      }
+      title="Mensaje a tu coach"
+      detail={coach?.name}
+      action="Escribir"
+      onClick={onOpen}
+    />
   );
 }
 
@@ -241,47 +239,59 @@ function WorkoutMission({ task, onOpen, readOnly }) {
       : task.image || "/images/workout-hero-model.webp";
 
   return (
+    <WorkoutHighlight
+      title={task.title}
+      subtitle={
+        task.type === "empty" ||
+        isRest ||
+        task.subtitle === "Entrenamiento completado"
+          ? null
+          : task.subtitle
+      }
+      action={actionLabel}
+      onOpen={onOpen}
+      disabled={readOnly}
+      label={label !== task.title && !isRest ? label : null}
+      state={isRest ? "is-rest" : isCompleted ? "is-complete" : "is-compact"}
+      image={image}
+    />
+  );
+}
+
+function WorkoutHighlight({
+  title,
+  subtitle,
+  label,
+  image,
+  state,
+  action,
+  accessibleName,
+  onOpen,
+  disabled,
+}) {
+  return (
     <button
       type="button"
+      disabled={disabled}
       onClick={onOpen}
-      disabled={readOnly}
-      aria-label={actionLabel}
-      className={`daily-workout ${isRest ? "is-rest" : "is-compact"}${isCompleted ? " is-complete" : ""}`}
+      className={`daily-workout ${state}`}
+      aria-label={accessibleName || action}
     >
-      <span className="daily-workout__photo">
-        <img
-          src={image}
-          alt=""
-          width={isRest ? 768 : 1024}
-          height={isRest ? 1024 : 512}
-          decoding="async"
-          fetchPriority="high"
-        />
+      <span className="daily-workout__copy">
+        {label && (
+          <span className="daily-workout__state">
+            {state === "is-complete" && (
+              <Check size={13} strokeWidth={3} aria-hidden="true" />
+            )}
+            {label}
+          </span>
+        )}
+        <strong>{title}</strong>
+        {subtitle && <small>{subtitle}</small>}
+        <span className="daily-workout__action">{action}</span>
       </span>
-      <span className="daily-workout__body">
-        <span className="daily-workout__copy">
-          {isRest && <span className="daily-workout__rest-label">{label}</span>}
-          {!isRest && !isCompleted && label !== task.title && (
-            <span className="daily-workout__state-label">{label}</span>
-          )}
-          {isCompleted && (
-            <span className="daily-workout__completed-label">
-              <Check size={14} strokeWidth={2.5} aria-hidden="true" /> Completado
-            </span>
-          )}
-          <strong>{task.title}</strong>
-          {task.subtitle && (!isCompleted || task.subtitle !== "Entrenamiento completado") && (
-            <small>{task.subtitle}</small>
-          )}
-        </span>
-        <span className="daily-workout__action">
-          <span>{actionLabel}</span>
-          {isCompleted ? (
-            <ArrowUpRight aria-hidden="true" />
-          ) : (
-            <ChevronRight aria-hidden="true" />
-          )}
-        </span>
+      <span className="daily-workout__photo">
+        <img src={image} alt="" decoding="async" fetchPriority="high" />
       </span>
     </button>
   );
@@ -313,30 +323,48 @@ const trackingStateLabels = {
 
 function PendingRecords({ tasks, label, onOpen, readOnly }) {
   const [open, setOpen] = useState(false);
+  const opener = useRef(null);
   return createPortal(
     <>
       <div className="daily-tracking-reminder" role="status">
         <button
           type="button"
-          className="daily-tracking-reminder__button"
+          ref={opener}
+          className="daily-reminder"
           aria-haspopup="dialog"
           aria-label={label}
           onClick={() => setOpen(true)}
         >
-          <span className="daily-tracking-reminder__mail" aria-hidden="true">
-            <svg width="32" height="24" viewBox="0 0 32 24" fill="currentColor">
-              <path d="M2 1h28L16 13zM0 3l10 9L0 22zm32 0v19L22 12zM2 24l10-10 4 3 4-3 10 10z" />
-            </svg>
-            <b>{tasks.length}</b>
+          <span className="daily-reminder__stack" aria-hidden="true">
+            {tasks.slice(0, 3).map((task) => (
+              <img
+                key={task.id || task.type}
+                src={DAILY_CARD_IMAGES[task.type] || DAILY_CARD_IMAGES.check_in}
+                alt=""
+              />
+            ))}
           </span>
-          <span>{label}</span>
-          <strong>Abrir</strong>
+          <span className="daily-reminder__copy">
+            <strong>{label}</strong>
+            <small>{tasks.map((task) => task.title).join(" · ")}</small>
+          </span>
+          <span className="daily-reminder__arrow">
+            <ArrowUpRight size={19} aria-hidden="true" />
+          </span>
         </button>
       </div>
       {open && (
-        <Modal title="Pendientes de hoy" mobilePage size="small" onClose={() => setOpen(false)}>
+        <Modal
+          title="Pendientes de hoy"
+          returnFocus={() => opener.current}
+          dialogClassName="daily-pending-sheet"
+          overlayClassName="daily-pending-overlay"
+          mobilePage
+          size="small"
+          onClose={() => setOpen(false)}
+        >
           <div className="daily-tasks__cards">
-            {tasks.map(task => (
+            {tasks.map((task) => (
               <TrackingRegistration
                 key={task.id || task.type}
                 task={task}
@@ -363,39 +391,51 @@ function TrackingRegistration({ task, onOpen, readOnly }) {
     TRACKING_ACTIONS[task.type]?.[task.completed ? "saved" : "create"] ||
     "Abrir formulario";
   const accessibleLabel = `${stateLabel}: ${task.title}${task.subtitle ? `: ${task.subtitle}` : ""}. ${action}`;
-  const detail = task.completed ? task.subtitle || "Guardado" : action;
+  const cta = task.completed
+    ? task.type === "weight" || task.type === "measurements"
+      ? "Editar"
+      : "Ver"
+    : { photos: "Subir", check_in: "Responder", final_evaluation: "Responder" }[
+        task.type
+      ] || "Registrar";
   return (
-    <button
-      type="button"
+    <DailyBanner
       onClick={onOpen}
       disabled={readOnly}
       className={`daily-tracking-row is-${state}`}
-      aria-label={accessibleLabel}
+      label={accessibleLabel}
+      title={task.title}
+      image={image}
+      action={cta}
+      badge={task.completed && <CompletionBadge />}
+      detail={
+        task.completed
+          ? task.type === "final_evaluation"
+            ? "Enviada a tu coach"
+            : task.subtitle
+          : state === "optional"
+            ? "Opcional"
+            : undefined
+      }
+    />
+  );
+}
+
+function CompletionBadge() {
+  return (
+    <span
+      className="daily-banner__badge is-done"
+      role="img"
+      aria-label="Completado"
     >
-      <span className="daily-tracking-row__photo">
-        <img src={image} alt="" />
-      </span>
-      <span className="daily-tracking-row__copy">
-        <strong>{task.title}</strong>
-        {task.completed && (
-          <span className="daily-tracking-row__completion">
-            <Check className="daily-tracking-row__check" size={13} strokeWidth={2.5} aria-hidden="true" />
-            {task.type === "final_evaluation" ? "Enviada a tu coach" : "Completado"}
-          </span>
-        )}
-        <small>
-          <span>
-            {task.completed && task.type === "final_evaluation" ? action : detail}
-            {!task.completed && !task.required && !task.personal && <> · <span>Opcional</span></>}
-          </span>
-        </small>
-      </span>
-      <ChevronRight
-        className="daily-tracking-row__arrow"
-        size={16}
+      <Check
+        className="daily-tracking-row__check"
+        size={12}
+        strokeWidth={2.5}
         aria-hidden="true"
       />
-    </button>
+      Completado
+    </span>
   );
 }
 
@@ -437,22 +477,28 @@ function ActivePlanContext({ plan, onOpen, summary, chart }) {
   );
 }
 
-function StarterRow({ title, subtitle, image, onOpen, disabled, status, label }) {
+function StarterRow({
+  title,
+  subtitle,
+  image,
+  onOpen,
+  disabled,
+  status,
+  label,
+  action,
+}) {
   return (
     <li>
-      <button className="starter-day__row" type="button" onClick={onOpen} disabled={disabled} aria-label={label}>
-        {status && (
-          <span className="starter-day__status" data-status={status} role="img" aria-label={trackingStateLabels[status]}>
-            {status === "completed" && <Check size={13} strokeWidth={2.5} aria-hidden="true" />}
-          </span>
-        )}
-        <img src={image} alt="" />
-        <span className="starter-day__copy">
-          <strong>{title}</strong>
-          {subtitle && <small>{subtitle}</small>}
-        </span>
-        <ChevronRight size={18} aria-hidden="true" />
-      </button>
+      <DailyBanner
+        title={title}
+        action={action}
+        image={image}
+        label={label || [title, subtitle].filter(Boolean).join(" · ")}
+        detail={status === "completed" ? subtitle : undefined}
+        onClick={onOpen}
+        disabled={disabled}
+        badge={status === "completed" && <CompletionBadge />}
+      />
     </li>
   );
 }
@@ -464,9 +510,14 @@ function DailyTrackingRows({ tasks, onOpenTracking, readOnly }) {
       <StarterRow
         key={task.id || task.type}
         title={task.title}
-        subtitle={task.completed ? task.subtitle || "Completado" : TRACKING_ACTIONS[task.type]?.create}
+        subtitle={
+          task.completed
+            ? task.subtitle || "Completado"
+            : TRACKING_ACTIONS[task.type]?.create
+        }
         image={DAILY_CARD_IMAGES[task.type] || DAILY_CARD_IMAGES.measurements}
         status={status}
+        action={task.completed ? "Ver" : "Registrar"}
         label={`${trackingStateLabels[status]}: ${task.title}${task.subtitle ? `, ${task.subtitle}` : ""}`}
         onOpen={() => onOpenTracking(task)}
         disabled={readOnly}
@@ -484,13 +535,32 @@ function PreviewChart({ title, message, detail, trend = false }) {
       <div className="daily-chart-preview__plot">
         <div className="daily-chart-preview__grid" aria-hidden="true">
           {trend ? (
-            <svg viewBox="0 0 300 100" preserveAspectRatio="none" className="daily-chart-preview__line">
-              <path d="M0 81 L45 64 L93 72 L143 40 L192 49 L243 24 L300 11 V100 H0 Z" fill="currentColor" opacity=".22" />
-              <path d="M0 81 L45 64 L93 72 L143 40 L192 49 L243 24 L300 11" fill="none" stroke="currentColor" strokeWidth="3" />
+            <svg
+              viewBox="0 0 300 100"
+              preserveAspectRatio="none"
+              className="daily-chart-preview__line"
+            >
+              <path
+                d="M0 81 L45 64 L93 72 L143 40 L192 49 L243 24 L300 11 V100 H0 Z"
+                fill="currentColor"
+                opacity=".22"
+              />
+              <path
+                d="M0 81 L45 64 L93 72 L143 40 L192 49 L243 24 L300 11"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+              />
             </svg>
-          ) : SERIES_PREVIEW.map((height, index) => (
-            <span key={index} style={{ height: `${height}%` }} data-stacked="true" />
-          ))}
+          ) : (
+            SERIES_PREVIEW.map((height, index) => (
+              <span
+                key={index}
+                style={{ height: `${height}%` }}
+                data-stacked="true"
+              />
+            ))
+          )}
         </div>
         <div className="daily-chart-preview__veil">
           <p>
@@ -504,6 +574,7 @@ function PreviewChart({ title, message, detail, trend = false }) {
 }
 
 function StarterExperience({
+  nutritionContent,
   stage,
   readOnly,
   tasks,
@@ -515,21 +586,54 @@ function StarterExperience({
 }) {
   const hasRoutine = stage === "ready_to_train";
   return (
-    <section className="starter-day" aria-label="Entrenamiento y registros de hoy">
+    <section
+      className="starter-day"
+      aria-label="Entrenamiento y registros de hoy"
+    >
       <ul className="starter-day__items">
-        <StarterRow
-          title="Tu primer entrenamiento"
-          subtitle={hasRoutine ? "Elegir entrenamiento" : "Ver rutinas sugeridas"}
-          image={hasRoutine ? "/images/routine-upper.webp" : "/images/workout-hero-model.webp"}
-          status="pending"
-          onOpen={hasRoutine ? onStartWorkout : onTryStarterRoutine}
-          disabled={readOnly}
+        <li>
+          <WorkoutHighlight
+            title="Tu primer entrenamiento"
+            action={
+              hasRoutine ? "Elegir entrenamiento" : "Ver rutinas sugeridas"
+            }
+            accessibleName={
+              hasRoutine
+                ? "Tu primer entrenamiento · Elegir entrenamiento"
+                : "Tu primer entrenamiento · Ver rutinas sugeridas"
+            }
+            image={
+              hasRoutine
+                ? "/images/routine-upper.webp"
+                : "/images/workout-hero-model.webp"
+            }
+            state="is-first"
+            onOpen={hasRoutine ? onStartWorkout : onTryStarterRoutine}
+            disabled={readOnly}
+          />
+        </li>
+        {nutritionContent && <li>{nutritionContent}</li>}
+        <DailyTrackingRows
+          tasks={tasks}
+          onOpenTracking={onOpenTracking}
+          readOnly={readOnly}
         />
-        <DailyTrackingRows tasks={tasks} onOpenTracking={onOpenTracking} readOnly={readOnly} />
       </ul>
       <ul className="starter-day__links" aria-label="Opciones de entrenamiento">
-        <StarterRow title="Crear mi rutina" image={DAILY_CARD_IMAGES.plan} onOpen={onCreateRoutine} disabled={readOnly} />
-        <StarterRow title="Explorar ejercicios" image="/images/routine-pull.webp" onOpen={onOpenLibrary} disabled={readOnly} />
+        <StarterRow
+          title="Crear mi rutina"
+          action="Crear"
+          image={DAILY_CARD_IMAGES.plan}
+          onOpen={onCreateRoutine}
+          disabled={readOnly}
+        />
+        <StarterRow
+          title="Explorar ejercicios"
+          action="Explorar"
+          image="/images/routine-pull.webp"
+          onOpen={onOpenLibrary}
+          disabled={readOnly}
+        />
       </ul>
     </section>
   );
@@ -575,13 +679,20 @@ export default function MobileDailyPlan({
   const assignedTracking = isManagedAthlete
     ? trackingMissions
     : trackingMissions.filter((task) => task.required || task.personal);
-  const pendingTasks = assignedTracking.filter(task => trackingState(task) === "pending");
-  const dailyTracking = assignedTracking.filter(task => ["completed", "optional"].includes(trackingState(task)));
-  const hasFinalReceipt = dailyTracking.some((task) => task.type === "final_evaluation" && task.completed);
+  const pendingTasks = assignedTracking.filter(
+    (task) => trackingState(task) === "pending",
+  );
+  const dailyTracking = assignedTracking.filter((task) =>
+    ["completed", "optional"].includes(trackingState(task)),
+  );
+  const hasFinalReceipt = dailyTracking.some(
+    (task) => task.type === "final_evaluation" && task.completed,
+  );
   const pendingTrackingCount = pendingTasks.length;
-  const pendingTrackingLabel = pendingTrackingCount === 1
-    ? "1 registro pendiente hoy"
-    : `${pendingTrackingCount} registros pendientes hoy`;
+  const pendingTrackingLabel =
+    pendingTrackingCount === 1
+      ? "1 registro pendiente hoy"
+      : `${pendingTrackingCount} registros pendientes hoy`;
   const completedTracking = dailyTracking.filter(
     (task) => trackingState(task) === "completed",
   ).length;
@@ -590,14 +701,17 @@ export default function MobileDailyPlan({
 
   const workoutCompleted = workoutTask?.type === "completed";
   const seriesRecordedDays = workoutCompleted
-    ? buildWorkoutWeeks(workoutSeries, date).flat().filter((day) => day.completedSets > 0).length
+    ? buildWorkoutWeeks(workoutSeries, date)
+        .flat()
+        .filter((day) => day.completedSets > 0).length
     : 0;
   const openTracking = (task) => {
     if (task.type === "weight") {
       onOpenWeighIn?.();
       return;
     }
-    if (task.type === "final_evaluation") onOpenTrackingMission?.(task.type, task);
+    if (task.type === "final_evaluation")
+      onOpenTrackingMission?.(task.type, task);
     else onOpenTrackingMission?.(task.type);
   };
 
@@ -627,18 +741,24 @@ export default function MobileDailyPlan({
       </header>
       {workoutCompleted ? (
         <ul className="starter-day starter-day--tracking">
-          <DailyTrackingRows tasks={dailyTracking} onOpenTracking={openTracking} readOnly={readOnly} />
-        </ul>
-      ) : <div className="daily-tasks__cards">
-        {dailyTracking.map((task) => (
-          <TrackingRegistration
-            key={task.id || task.type}
-            task={task}
-            onOpen={() => openTracking(task)}
+          <DailyTrackingRows
+            tasks={dailyTracking}
+            onOpenTracking={openTracking}
             readOnly={readOnly}
           />
-        ))}
-      </div>}
+        </ul>
+      ) : (
+        <div className="daily-tasks__cards">
+          {dailyTracking.map((task) => (
+            <TrackingRegistration
+              key={task.id || task.type}
+              task={task}
+              onOpen={() => openTracking(task)}
+              readOnly={readOnly}
+            />
+          ))}
+        </div>
+      )}
     </section>
   );
 
@@ -668,20 +788,26 @@ export default function MobileDailyPlan({
       ) : null}
 
       {pendingTrackingCount > 0 && (
-        <PendingRecords tasks={pendingTasks} label={pendingTrackingLabel} onOpen={openTracking} readOnly={readOnly} />
+        <PendingRecords
+          tasks={pendingTasks}
+          label={pendingTrackingLabel}
+          onOpen={openTracking}
+          readOnly={readOnly}
+        />
       )}
 
       {starterStage ? (
-          <StarterExperience
-            stage={starterStage}
-            readOnly={readOnly}
-            tasks={dailyTracking}
-            onOpenTracking={openTracking}
-            onTryStarterRoutine={onTryStarterRoutine}
-            onCreateRoutine={onCreateRoutine}
-            onStartWorkout={onOpenWorkout}
-            onOpenLibrary={onOpenLibrary}
-          />
+        <StarterExperience
+          nutritionContent={nutritionContent}
+          stage={starterStage}
+          readOnly={readOnly}
+          tasks={dailyTracking}
+          onOpenTracking={openTracking}
+          onTryStarterRoutine={onTryStarterRoutine}
+          onCreateRoutine={onCreateRoutine}
+          onStartWorkout={onOpenWorkout}
+          onOpenLibrary={onOpenLibrary}
+        />
       ) : journeyStage && journeyStage !== "plan_assigned" ? (
         <div
           className={`managed-dashboard ${nutritionContent ? "has-meals" : ""}`}
@@ -690,15 +816,20 @@ export default function MobileDailyPlan({
             <ManagedOnboarding
               stage={journeyStage}
               submittedAt={user?.coachIntake?.submittedAt}
-              hasDraft={journeyStage === "evaluation_pending" && hasSavedIntakeDraft(user)}
+              hasDraft={
+                journeyStage === "evaluation_pending" &&
+                hasSavedIntakeDraft(user)
+              }
               hasFinalReceipt={hasFinalReceipt}
               planning={planningContext}
               onStartEvaluation={onStartEvaluation}
               onOpenScheduledPlan={onOpenScheduledPlan}
             />
-            {journeyStage !== "evaluation_pending" && !readOnly && onOpenCoachMessages && (
-              <CoachConversation coach={coach} onOpen={onOpenCoachMessages} />
-            )}
+            {journeyStage !== "evaluation_pending" &&
+              !readOnly &&
+              onOpenCoachMessages && (
+                <CoachConversation coach={coach} onOpen={onOpenCoachMessages} />
+              )}
             {hasFinalReceipt && trackingSection}
           </div>
           {nutritionContent}
@@ -711,23 +842,27 @@ export default function MobileDailyPlan({
               onOpen={onOpenWorkout}
               readOnly={readOnly}
             />
-            {workoutCompleted && trackingSection}
             {nutritionContent}
+            {workoutCompleted && trackingSection}
           </div>
           <div className="daily-workspace__insights">
             {workoutCompleted && seriesRecordedDays < 2 ? (
               <PreviewChart
                 title="Series por entrenamiento"
                 message="Aquí verás tus series por músculo"
-                detail={seriesRecordedDays === 1
-                  ? "Completa series en un día más para ver la gráfica."
-                  : "Completa series en dos días distintos para ver la gráfica."}
+                detail={
+                  seriesRecordedDays === 1
+                    ? "Completa series en un día más para ver la gráfica."
+                    : "Completa series en dos días distintos para ver la gráfica."
+                }
               />
-            ) : <WorkoutSeriesCard
-              rows={workoutSeries}
-              date={date}
-              onOpenDetails={onOpenMuscleDetails}
-            />}
+            ) : (
+              <WorkoutSeriesCard
+                rows={workoutSeries}
+                date={date}
+                onOpenDetails={onOpenMuscleDetails}
+              />
+            )}
             {activePlanContext && (
               <DashboardPlanTrend
                 ownerId={planTrend?.ownerId || ""}
@@ -735,7 +870,11 @@ export default function MobileDailyPlan({
                 recentTrainings={planTrend?.trainings || []}
                 variant="sparkline"
                 renderEmptyTrend={(detail) => (
-                  <PreviewChart message="Aquí verás cómo cambian tus marcas" detail={detail} trend />
+                  <PreviewChart
+                    message="Aquí verás cómo cambian tus marcas"
+                    detail={detail}
+                    trend
+                  />
                 )}
                 renderPlanCard={(summary, chart) => (
                   <ActivePlanContext

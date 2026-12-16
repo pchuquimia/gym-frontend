@@ -67,7 +67,7 @@ export default function CoachPlanTemplates({
 
   if (!templates.length) {
     return (
-      <section className="mt-5 rounded-[1.5rem] border border-[color:var(--border)] bg-[color:var(--card)] px-5 py-14 text-center sm:py-20">
+      <section className="coach-template-empty mt-5 rounded-[1.5rem] border border-[color:var(--border)] bg-[color:var(--card)] px-5 py-10 text-center">
         <span className="mx-auto grid h-16 w-16 place-items-center rounded-[1.25rem] bg-[color:var(--surface-subtle)]">
           <CalendarDays className="h-7 w-7" />
         </span>
@@ -163,10 +163,10 @@ export default function CoachPlanTemplates({
               type="button"
               disabled={processingId === id}
               onClick={() => onOpen(template)}
-              className="grid min-h-[142px] w-full grid-cols-[88px_minmax(0,1fr)_24px] items-center gap-4 rounded-[1.5rem] border border-[color:var(--border)] bg-[color:var(--card)] p-4 text-left shadow-[0_8px_24px_rgba(25,25,25,0.035)] transition active:scale-[0.99] disabled:opacity-60"
+              className="coach-template-row grid w-full grid-cols-[52px_minmax(0,1fr)_20px] items-center gap-3 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-3 text-left transition active:scale-[0.99] disabled:opacity-60"
             >
-              <span className="grid h-[80px] w-[80px] place-items-center rounded-[1.15rem] bg-[color:var(--surface-subtle)] text-[color:var(--text)]">
-                <Dumbbell className="h-9 w-9" strokeWidth={1.8} />
+              <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[color:var(--surface-subtle)] text-[color:var(--text)]">
+                <Dumbbell className="h-6 w-6" strokeWidth={1.8} />
               </span>
               <span className="min-w-0">
                 <strong className="block truncate text-[17px] font-bold tracking-[-0.025em]">

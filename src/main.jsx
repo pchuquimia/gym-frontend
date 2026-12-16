@@ -2,6 +2,7 @@ import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./index.css";
+import "./components/coach/coachCards.css";
 import App from "./App.jsx";
 import AppToaster from "./components/system/AppToaster.jsx";
 import MobileQueryLifecycle from "./components/system/MobileQueryLifecycle.jsx";

@@ -684,7 +684,7 @@ function MobileAthletePlanView({
                     : routineName
                 }
                 onClick={() => onOpenRoutine(day)}
-                className={`grid min-h-[74px] w-full grid-cols-[64px_54px_minmax(0,1fr)_32px] items-center gap-3 text-left ${
+                className={`coach-session-row grid min-h-[74px] w-full grid-cols-[64px_54px_minmax(0,1fr)_32px] items-center gap-3 text-left ${
                   detailMode
                     ? "rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] px-2 py-1"
                     : "py-1"
@@ -944,7 +944,7 @@ function MobileAthleteHistoryView({
                   key={training._id || training.id}
                   type="button"
                   onClick={() => onOpenTraining(training)}
-                  className="grid min-h-[64px] w-full grid-cols-[80px_minmax(0,1fr)_auto_22px] items-center gap-3 py-1 text-left"
+                  className="coach-history-row grid min-h-[64px] w-full grid-cols-[80px_minmax(0,1fr)_auto_22px] items-center gap-3 py-1 text-left"
                 >
                   <img
                     src={activityImageFor(training.routineName)}
@@ -1037,7 +1037,7 @@ function CoachInvitationPanel({
   onRetry,
 }) {
   return (
-    <section className="mt-4 rounded-[22px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+    <section className="coach-invitations mt-4 rounded-[22px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-lg font-semibold tracking-tight">Invitar alumno</h3>
         <Button variant="ghost" size="icon" aria-label="Cerrar invitaciones" onClick={onClose}>
@@ -1162,7 +1162,7 @@ function WeeklyReportPanel({
     );
   if (!report)
     return (
-      <section className="border-y border-[color:var(--border)] py-10 text-center">
+      <section className="coach-report-empty border-y border-[color:var(--border)] py-10 text-center">
         <FileText className="mx-auto h-8 w-8 text-[color:var(--text-muted)]" />
         <p className="mt-3 text-sm font-semibold" role={error ? "status" : undefined}>
           {error || "El informe semanal aún no está disponible."}
@@ -1205,7 +1205,7 @@ function WeeklyReportPanel({
     ],
   ];
   return (
-    <section className="mt-5 space-y-5">
+    <section className="coach-report mt-5 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[10px] font-black uppercase text-[#181918] dark:text-[#eeeae2]">
@@ -1229,7 +1229,7 @@ function WeeklyReportPanel({
         {metrics.map(([label, value, detail]) => (
           <article
             key={label}
-            className="border border-[color:var(--border)] bg-[color:var(--card)] p-3"
+            className="coach-report-metric border border-[color:var(--border)] bg-[color:var(--card)] p-3"
           >
             <p className="text-[10px] font-black uppercase text-[color:var(--text-muted)]">
               {label}
@@ -1254,9 +1254,9 @@ function WeeklyReportPanel({
           </ul>
         </section>
       )}
-      <article className="border-l-4 border-[color:var(--accent)] bg-[color:var(--accent)] p-4 text-[color:var(--accent-contrast)]">
+      <article className="coach-recommendation p-4">
         <p className="text-[10px] font-black uppercase text-current/75">
-          Recomendacion
+          Recomendación
         </p>
         <p className="mt-2 text-sm font-bold">{report.recommendation}</p>
       </article>
@@ -2653,7 +2653,7 @@ export default function CoachDashboard({
       ) : null}
 
       {coachWelcome ? (
-        <section className="mt-4 overflow-hidden rounded-[22px] bg-[#181918] px-5 py-5 text-white shadow-[0_22px_55px_rgba(0,0,0,0.16)] dark:bg-[#eeeae2] dark:text-black sm:px-6 sm:py-6">
+        <section className="coach-welcome mt-4 overflow-hidden rounded-[22px] px-5 py-5 text-white sm:px-6 sm:py-6">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="max-w-xl">
               <span className="grid h-10 w-10 place-items-center rounded-full border border-current/20 bg-white/10 dark:bg-black/5">
@@ -3244,7 +3244,7 @@ export default function CoachDashboard({
                             (day, index) => (
                               <article
                                 key={day.slotId || day.dayIndex || index}
-                                className="flex min-h-[72px] items-center gap-3 bg-[color:var(--card)] px-2 py-3 sm:px-3"
+                                className="coach-session-row flex min-h-[72px] items-center gap-3 bg-[color:var(--card)] px-2 py-3 sm:px-3"
                               >
                                 <img
                                   src={
@@ -3431,6 +3431,7 @@ export default function CoachDashboard({
 
       {pendingStatusChange && (
         <Modal
+          dialogClassName="coach-confirm"
           portal
           size="small"
           title={pendingStatusChange.status === "completed" ? "Finalizar plan" : "Desactivar planificación"}
