@@ -203,33 +203,30 @@ export default function WorkoutSeriesCard({ rows = [], date, onOpenDetails }) {
         </div>
         {onOpenDetails && <ChevronRight aria-hidden="true" />}
       </div>
-      {hasSeries ? (
-        <>
-          <div
-            className="workout-series__weeks"
-            aria-label="Semanas mostradas"
-            style={{
-              gridTemplateColumns: weeks
-                .map((week) => `${week.days.length}fr`)
-                .join(" "),
-            }}
+      <div
+        className="workout-series__weeks"
+        aria-label="Semanas mostradas"
+        style={{
+          gridTemplateColumns: weeks
+            .map((week) => `${week.days.length}fr`)
+            .join(" "),
+        }}
+      >
+        {weeks.map((week) => (
+          <span
+            key={week.range[0].key}
+            aria-label={`${week.label}: ${formatWorkoutDate(week.range[0].date, true)} – ${formatWorkoutDate(week.range.at(-1).date, true)}`}
           >
-            {weeks.map((week) => (
-              <span
-                key={week.range[0].key}
-                aria-label={`${week.label}: ${formatWorkoutDate(week.range[0].date, true)} – ${formatWorkoutDate(week.range.at(-1).date, true)}`}
-              >
-                {week.current ? (
-                  <strong>{formatWeekRange(week.range)}</strong>
-                ) : (
-                  formatWeekRange(week.range)
-                )}
-              </span>
-            ))}
-          </div>
-          <WorkoutMuscleBars rows={visible} compact calendar />
-        </>
-      ) : (
+            {week.current ? (
+              <strong>{formatWeekRange(week.range)}</strong>
+            ) : (
+              formatWeekRange(week.range)
+            )}
+          </span>
+        ))}
+      </div>
+      <WorkoutMuscleBars rows={visible} compact calendar />
+      {!hasSeries && (
         <p className="workout-series__empty">
           Completa una serie para ver qué grupos musculares trabajaste.
         </p>

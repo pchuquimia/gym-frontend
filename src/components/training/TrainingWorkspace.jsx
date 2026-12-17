@@ -238,6 +238,8 @@ export function RoutineListRow({
   image,
   exerciseCount,
   estimatedMinutes,
+  focus,
+  usage,
   label,
   onSelect,
   disabled,
@@ -259,10 +261,12 @@ export function RoutineListRow({
       >
         <RoutineThumbnail routine={routine} image={image} />
         <span className="training-routine-row__copy">
-          <strong>{routine.name}</strong>
+          <strong>{pressed === undefined ? routine.name : routine.name?.replaceAll(" · ", "\u00a0· ")}</strong>
           <small id={detailsId}>
+            {focus && <span className="training-routine-row__focus">{focus}</span>}
             {exerciseCount} {exerciseCount === 1 ? "ejercicio" : "ejercicios"}
             {estimatedMinutes > 0 ? ` · ${estimatedMinutes} min aprox.` : ""}
+            {usage && <span className="training-routine-row__usage">{usage}</span>}
           </small>
         </span>
         {action}

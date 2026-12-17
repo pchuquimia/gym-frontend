@@ -315,7 +315,7 @@ describe("MobileDailyPlan", () => {
     expect(onOpenWorkout).toHaveBeenCalledOnce();
   });
 
-  it("pone los registros debajo del resumen y muestra cuánto falta para las gráficas", async () => {
+  it("pone los registros debajo del resumen y muestra las series desde el primer día", async () => {
     const onOpenWeighIn = vi.fn();
     const props = {
       workoutTask: { type: "completed", title: "Upper A", actionLabel: "Ver resumen" },
@@ -332,13 +332,12 @@ describe("MobileDailyPlan", () => {
     expect(within(saved).getByRole("img", { name: "Completado" })).toBeVisible();
     await userEvent.click(saved);
     expect(onOpenWeighIn).toHaveBeenCalledOnce();
-    expect(screen.getByText("Aquí verás tus series por músculo")).toBeVisible();
-    expect(screen.getByText("Completa series en un día más para ver la gráfica.")).toBeVisible();
+    expect(screen.getByRole("img", { name: /3 series .*Pecho: 3/ })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Tu planificación" })).toBeNull();
 
     first.unmount();
     renderPlan({ ...props, workoutSeries: [firstDay, { ...firstDay, date: "2026-09-08" }] });
-    expect(screen.queryByText("Aquí verás tus series por músculo")).toBeNull();
+    expect(screen.getAllByRole("img", { name: /3 series .*Pecho: 3/ })).toHaveLength(2);
   });
 
   it("abre el perfil al tocar la foto del usuario", async () => {
@@ -538,6 +537,9 @@ describe("MobileDailyPlan", () => {
 
   it("no inventa barras cuando no hay series completadas", () => {
     renderPlan({ journeyStage: "plan_assigned" });
+    const chart = screen.getByRole("group", { name: /Series diarias por músculo/ });
+    expect(chart).toBeVisible();
+    expect(within(chart).getAllByRole("img")).toHaveLength(10);
 
     expect(
       screen.getByText(

@@ -733,11 +733,11 @@ const buildStarterRoutine = (catalog, branch) => {
   };
 };
 
-const readRoutineLibraryDraft = () => {
+const readRoutineLibraryDraft = (key = ROUTINE_LIBRARY_DRAFT_KEY) => {
   if (typeof localStorage === "undefined") return null;
-  const raw = localStorage.getItem(ROUTINE_LIBRARY_DRAFT_KEY);
-  if (!raw) return null;
   try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
     const draft = JSON.parse(raw);
     return draft?.routine ? draft : null;
   } catch {
@@ -972,7 +972,35 @@ function DeleteRoutineSheet({ routine, onConfirm, onClose }) {
   );
 }
 
+// Keep a routine started from an athlete's week separate from the library draft.
+export function CoachWeekRoutineModal({ onSave, onClose, draftKey, customization, ...props }) {
+  const [draft] = useState(() => customization?.routine || hydrateRoutineDraft(readRoutineLibraryDraft(draftKey)));
+  const close = ({ keepDraft = false } = {}) => {
+    try {
+      if (!customization && !keepDraft) localStorage.removeItem(draftKey);
+    } catch {
+      // Closing the editor still works when storage is unavailable.
+    }
+    onClose();
+  };
+  return (
+    <RoutineModal
+      {...props}
+      initialData={draft}
+      mode={customization ? "edit" : "create"}
+      personalizingDay={Boolean(customization)}
+      draftKey={draftKey}
+      onClose={close}
+      onSave={async (routine) => {
+        await onSave(routine);
+        close();
+      }}
+    />
+  );
+}
+
 export function RoutineModal({
+  draftKey = ROUTINE_LIBRARY_DRAFT_KEY,
   mode = "create",
   initialData,
   onSave,
@@ -988,6 +1016,7 @@ export function RoutineModal({
   defaultBranch = "sopocachi",
   allowedBranches = BRANCH_OPTIONS,
   contextLabel = "",
+  personalizingDay = false,
   replacementPlanDay = null,
 }) {
   const starter = mode === "create" && initialData?.__draftEditor?.starter === true;
@@ -1733,6 +1762,14 @@ export function RoutineModal({
       setError("Agrega al menos un ejercicio.");
       return;
     }
+    if (personalizingDay && !exercises.some(item => !item.isExtra)) {
+      setError("Incluye al menos un ejercicio obligatorio.");
+      return;
+    }
+    if (personalizingDay && (routineName.length > 100 || exercises.length > 100)) {
+      setError("Usa un nombre de hasta 100 caracteres y un máximo de 100 ejercicios.");
+      return;
+    }
     setError("");
     setIsSaving(true);
     try {
@@ -1921,7 +1958,7 @@ export function RoutineModal({
     if (mode !== "create" || !hasUnsavedChanges) return undefined;
     const timeoutId = window.setTimeout(() => {
       try {
-        localStorage.setItem(ROUTINE_LIBRARY_DRAFT_KEY, JSON.stringify({
+        localStorage.setItem(draftKey, JSON.stringify({
           ...draftSnapshot, origin: "autosave", savedAt: Date.now(),
         }));
       } catch {
@@ -1929,7 +1966,7 @@ export function RoutineModal({
       }
     }, 350);
     return () => window.clearTimeout(timeoutId);
-  }, [draftSnapshot, hasUnsavedChanges, mode]);
+  }, [draftKey, draftSnapshot, hasUnsavedChanges, mode]);
 
   const requestClose = () => {
     if (isSaving) return;
@@ -1943,7 +1980,7 @@ export function RoutineModal({
 
   const saveDraftAndExit = () => {
     try {
-      localStorage.setItem(ROUTINE_LIBRARY_DRAFT_KEY, JSON.stringify({
+      localStorage.setItem(draftKey, JSON.stringify({
         ...draftSnapshot, origin: "manual", savedAt: Date.now(),
       }));
     } catch {
@@ -1962,7 +1999,7 @@ export function RoutineModal({
     <Modal
       mobilePage
       title={
-        starter
+        personalizingDay ? "Personalizar rutina" : starter
           ? "Rutina de inicio"
           : mode === "create"
             ? "Nueva rutina"
@@ -2017,7 +2054,7 @@ export function RoutineModal({
               ) : mode === "create" ? (
                 "Crear rutina"
               ) : (
-                "Guardar rutina"
+                personalizingDay ? "Aplicar al día" : "Guardar rutina"
               )}
             </Button>
             {starter && (
@@ -2043,7 +2080,7 @@ export function RoutineModal({
             </span>
             <span className="min-w-0">
               <strong className="block text-sm font-semibold">
-                Rutina del alumno
+                {personalizingDay ? "Solo para este día del plan" : "Rutina del alumno"}
               </strong>
               <span className="block truncate text-xs text-[color:var(--text-muted)]">
                 {contextLabel}
@@ -2051,7 +2088,11 @@ export function RoutineModal({
             </span>
           </div>
         ) : null}
-        {starter ? (
+        {personalizingDay ? (
+          <p className="mb-4 text-sm text-[color:var(--text-muted)]">
+            La plantilla se conserva. Los cambios se guardan con el plan.
+          </p>
+        ) : starter ? (
           <p className="mb-4 text-sm leading-relaxed text-[color:var(--text-muted)]">
             Revisa los ejercicios y ajusta las series antes de empezar.
           </p>
@@ -2957,13 +2998,13 @@ export function RoutineModal({
                         <ChevronRight className="h-4 w-4 shrink-0 text-[color:var(--text-muted)]" />
                       )}
                     </button>
-                    <button
+                    {onOpenLibrary && <button
                       type="button"
                       onClick={handleOpenLibrary}
                       className="mx-auto block min-h-10 px-3 text-xs font-medium text-[color:var(--text-muted)] underline-offset-4 hover:underline"
                     >
                       Gestionar biblioteca de ejercicios
-                    </button>
+                    </button>}
                   </div>
                 ) : null}
 
@@ -3720,10 +3761,11 @@ export function RoutineModal({
           <DraftExitDialog
             error={draftExitError}
             onSave={saveDraftAndExit}
+            saveLabel={personalizingDay ? null : undefined}
             onDiscard={() => onClose()}
             onContinue={() => setCloseConfirmationOpen(false)}
           >
-            Guarda tus cambios para retomar la rutina más tarde.
+            {personalizingDay ? "Se perderán los cambios de esta rutina. Tu planificación se conserva." : "Guarda tus cambios para retomar la rutina más tarde."}
           </DraftExitDialog>
         )}
       </div>
@@ -4839,6 +4881,7 @@ function PlanTemplateDetailsModal({
 }
 
 function Routines({
+  pageId,
   onNavigate,
   onMobileNavVisibilityChange,
   dataOwnerId = "",
@@ -4848,7 +4891,7 @@ function Routines({
   const dashboardBootstrap = useDashboardBootstrap();
   const { user } = useAuth();
   const { profile } = useUserProfile();
-  const isCoach = user?.role === "Entrenador";
+  const isCoach = user?.role === "Entrenador" || pageId === "coach_plans";
   const isManagedClient =
     user?.role === "Cliente" && user?.trainingMode === "coach_managed";
   const routineOwnerName =
@@ -4937,7 +4980,7 @@ function Routines({
   }, []);
   const [showPlanHistory, setShowPlanHistory] = useState(planListFromTraining);
   const [trainingPlans, setTrainingPlans] = useState(() =>
-    Array.isArray(cachedTrainingPlans)
+    isCoach ? [] : Array.isArray(cachedTrainingPlans)
       ? cachedTrainingPlans
       : bootstrapActivePlan
         ? [bootstrapActivePlan]
@@ -5445,7 +5488,7 @@ function Routines({
   const routineTrainingCountMap = useMemo(
     () =>
       new Map(
-        routineTrainingCounts.map((item) => [
+        (Array.isArray(routineTrainingCounts) ? routineTrainingCounts : []).map((item) => [
           String(item.routineId),
           Number(item.count) || 0,
         ]),
@@ -6458,10 +6501,10 @@ function Routines({
                 </h1>
                 <p className="mt-1.5 text-[0.8125rem] text-[color:var(--text-muted)]">
                   {workspaceView === "plans"
-                    ? isCoach
-                      ? `${planTemplates.length} plantillas de planificación`
-                      : `${visibleTrainingPlans.length} ${visibleTrainingPlans.length === 1 ? "planificación" : "planificaciones"}`
-                    : `${routines.length} ${routines.length === 1 ? "rutina" : "rutinas"}`}
+                    ? `${coachPlans.length} ${coachPlans.length === 1 ? "plan asignado" : "planes asignados"}`
+                    : workspaceView === "templates"
+                      ? `${planTemplates.length} ${planTemplates.length === 1 ? "plantilla" : "plantillas"}`
+                      : `${routines.length} ${routines.length === 1 ? "rutina" : "rutinas"}`}
                 </p>
               </>
             )}
@@ -7469,6 +7512,8 @@ function Routines({
               : user?.name || "Mi planificacion",
           }}
           templates={isCoach ? routines : []}
+          suspended={Boolean(modalMode)}
+          onCreateRoutine={isCoach ? () => openCreate() : undefined}
           planTemplates={planTemplates}
           initialData={editingPlan}
           loadCoachSettings={isCoach}

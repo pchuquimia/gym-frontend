@@ -19,6 +19,7 @@ const mobileIcons = {
   dashboard: LayoutDashboard,
   registrar: Dumbbell,
   rutinas: ClipboardList,
+  coach_plans: ClipboardList,
   library: Library,
   perfil: UserRound,
   trainer: House,
@@ -40,6 +41,8 @@ const getMobileLabel = (item, user) => {
       return "Inicio";
     case "registrar":
       return "Entrenar";
+    case "coach_plans":
+      return "Planes";
     case "rutinas":
       if (user?.role === "Entrenador") return "Planes";
       if (user?.trainingMode === "coach_managed") return "Plan";
@@ -88,6 +91,7 @@ function SolidNavIcon({ name, className = "" }) {
           <rect x="19" y="8" width="3" height="8" rx="1.25" />
         </svg>
       );
+    case "coach_plans":
     case "rutinas":
       return (
         <svg {...commonProps}>

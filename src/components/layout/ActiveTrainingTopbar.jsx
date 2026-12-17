@@ -21,9 +21,7 @@ function ActiveTrainingTopbar({ training, onReturn }) {
   const duration = formatDuration(training.elapsed || 0);
   const routineName = getRoutineName(training);
   const statusLabel = training.isRunning ? "En curso" : "Pausado";
-  const contextLabel = training.athleteName
-    ? `Entrenando a ${training.athleteName}`
-    : routineName;
+  const contextLabel = training.athleteName || routineName;
 
   return (
     <div
@@ -41,7 +39,7 @@ function ActiveTrainingTopbar({ training, onReturn }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-condensed text-[10px] font-black uppercase tracking-[0.14em] text-[#181918] dark:text-[#e2ff00]">
-            Entrenamiento en curso
+            {training.athleteName ? (training.isRunning ? "En curso" : "En pausa") : "Entrenamiento en curso"}
           </span>
           <span className="mt-0.5 block truncate text-xs font-bold text-[color:var(--text)]">
             {contextLabel}

@@ -1,4 +1,4 @@
-import { within, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, within, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CoachPlanModal from "./CoachPlanModal";
@@ -121,81 +121,107 @@ describe("CoachPlanModal", () => {
     expect(screen.getByText("Escribe un nombre para el plan.")).toBeVisible();
   });
 
-  it("ofrece solo dos formas de crear y abre directamente una planificación desde cero", async () => {
-    render(
-      <CoachPlanModal
-        athlete={{
-          name: "Laura M.",
-          profile: { goal: "strength" },
-        }}
-        manageRoutinesSeparately
-        onSave={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
+  const routines = [{ _id: "routine_1", name: "Torso", exercises: [] }];
+  const click = (name) => userEvent.click(screen.getByRole("button", { name }));
 
-    expect(screen.getByText("¿Cómo quieres empezar?")).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: /Usar una plantilla/ }),
-    ).toBeVisible();
-    expect(screen.queryByText("Recomendado")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Duplicar plan anterior/ }),
-    ).toBeNull();
-    expect(screen.queryByRole("button", { name: /Plan rápido/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Continuar" })).toBeNull();
-
-    await userEvent.click(
-      screen.getByRole("button", { name: /Crear planificación desde cero/ }),
-    );
-    expect(screen.getByText("Datos del plan")).toBeVisible();
-  });
-
-  it("personaliza la plantilla elegida sin asignarla antes de confirmar", async () => {
+  it("abre la misma semana, crea una plantilla y deja libres los días sin rutina", async () => {
     const onSave = vi.fn();
-    render(
-      <CoachPlanModal
-        athlete={{ name: "Laura" }}
-        planTemplates={[
-          {
-            ...initialPlan,
-            _id: "template-1",
-            name: "Fuerza base",
-            durationWeeks: 6,
-          },
-        ]}
-        onSave={onSave}
-        onClose={vi.fn()}
-      />,
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: /Usar una plantilla/ }),
-    );
-    await userEvent.click(screen.getByRole("button", { name: /Fuerza base/ }));
-    expect(screen.getByLabelText("Nombre del plan")).toHaveValue("Fuerza base");
-    expect(screen.getByText("Datos del plan")).toBeVisible();
-    expect(onSave).not.toHaveBeenCalled();
+    render(<CoachPlanModal templates={routines} onSave={onSave} onClose={vi.fn()} />);
+    expect(screen.getByRole("dialog", { name: "Organiza tu semana" })).toBeVisible();
+    expect(screen.queryByText("Usar una plantilla")).toBeNull();
+    expect(screen.queryByText("Seguimiento")).toBeNull();
+    await click("Lunes: Añadir rutina");
+    await click("Torso");
+    await click("Guardar plantilla");
+    expect(getCoachWorkflowSettings).not.toHaveBeenCalled();
+    const [plan, action] = onSave.mock.calls[0];
+    expect(action.activate).toBe(false);
+    expect(plan.weeklySchedule[0]).toMatchObject({ type: "training", sourceRoutineId: "routine_1" });
+    expect(plan.weeklySchedule.slice(1).every((slot) => slot.type === "rest")).toBe(true);
+    expect(plan.durationWeeks).toBe(4);
   });
 
-  it("permite crear desde cero cuando todavía no hay plantillas", async () => {
-    render(
-      <CoachPlanModal
-        athlete={{ name: "Laura" }}
-        onSave={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: /Usar una plantilla/ }),
-    );
-    expect(screen.getByText("Todavía no tienes plantillas")).toBeVisible();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Crear planificación desde cero" }),
-    );
-    expect(screen.getByLabelText("Nombre del plan")).toHaveValue(
-      "Nueva planificación",
-    );
-    expect(screen.queryByText("Plantillas disponibles")).toBeNull();
+  it("adapta una plantilla de catálogo y confirma antes de asignar", async () => {
+    const onSave = vi.fn();
+    const plan = { ...initialPlan, catalogSource: "training_plan", weeklySchedule: createFixedSchedule().slice(0, 1) };
+    render(<CoachPlanModal athletePlan athlete={{name:"Laura"}} templates={routines} planTemplates={[plan]} onSave={onSave} onClose={vi.fn()} />);
+    await click("Usar una plantilla");
+    await click(/Plan actual/);
+    expect(screen.getByRole("button", {name:"Lunes: Torso"})).toBeVisible();
+    await click("Activar plan");
+    expect(onSave).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByLabelText("Notificar al alumno"));
+    await click("Confirmar y activar");
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      name: plan.name, sourcePlanId: plan._id, planTemplateId: null,
+      followUp: expect.objectContaining({ useCoachDefaults: true }),
+    }), { activate: true, notifyAthlete: false });
+  });
+
+  it("conserva las asignaciones al cancelar el cambio de plantilla", async () => {
+    render(<CoachPlanModal athletePlan athlete={{ name:"Laura" }} templates={routines}
+      planTemplates={[initialPlan]} onSave={vi.fn()} onClose={vi.fn()} />);
+    await click("Martes: Añadir rutina");
+    await click("Torso");
+    await click("Usar una plantilla");
+    await click(/Plan actual/);
+    await click("Conservar mis cambios");
+    expect(screen.getByRole("button", {name:"Martes: Torso"})).toBeVisible();
+  });
+
+  it("retoma un borrador del alumno sin perder días ni identificadores de un ciclo largo", async () => {
+    const onSave = vi.fn();
+    const draft = {
+      ...initialPlan, status: "draft", startDate: "2099-01-01", scheduleMode: "sequential_cycle",
+      weeklySchedule: Array.from({length: 9}, (_, i) => ({
+        dayIndex: i + 1, slotId: `original_${i}`, type: i === 8 ? "training" : "rest",
+        sourceRoutineId: i === 8 ? "routine_1" : "",
+      })),
+    };
+    render(<CoachPlanModal athletePlan initialData={draft} athlete={{ name: "Laura" }}
+      templates={routines} onSave={onSave} onClose={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Día 9: Torso" })).toBeVisible();
+    await click("Día 2: Descanso");
+    await click("Torso");
+    await click("Volver");
+    await click("Guardar como borrador");
+    const [saved, options] = onSave.mock.calls[0];
+    expect(options.activate).toBe(false);
+    expect(saved.weeklySchedule).toHaveLength(9);
+    expect(saved.scheduleMode).toBe("sequential_cycle");
+    expect(saved.weeklySchedule[8]).toMatchObject({ slotId: "original_8", sourceRoutineId: "routine_1" });
+  });
+
+  it.each(["active", "scheduled", "paused"])("edita la semana del alumno sin reactivar el plan %s", async (status) => {
+    const onSave = vi.fn();
+    const slot = { ...createFixedSchedule()[0], routineId: "personal", focus: "" };
+    render(<CoachPlanModal athletePlan athlete={{ name: "Ana" }} loadCoachSettings={false}
+      templates={routines} assignedRoutines={[{ _id: "personal", name: "Torso individual", exercises: [] }]}
+      initialData={{ ...initialPlan, status, startDate: "2024-01-01", durationWeeks: 65,
+        endDate: "2025-03-31", weeklySchedule: [slot] }}
+      onSave={onSave} onClose={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Lunes: Torso individual" })).toBeVisible();
+    await click("Guardar cambios");
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      startDate: "2024-01-01", durationWeeks: 65, weeklySchedule: expect.arrayContaining([expect.objectContaining(slot)]),
+    }), { activate: false }));
+  });
+
+  it("permite volver a la plantilla al reabrir un día personalizado", async () => {
+    const onSave = vi.fn();
+    const slot = { ...createFixedSchedule()[0], routineId: "personal", focus: "Adaptada" };
+    render(<CoachPlanModal athletePlan athlete={{ name: "Ana" }} loadCoachSettings={false}
+      templates={routines} onCustomizeRoutine={vi.fn()}
+      assignedRoutines={[{ _id: "personal", trainingPlanSlotId: slot.slotId, name: "Adaptada", exercises: [] }]}
+      initialData={{ ...initialPlan, status: "active", weeklySchedule: [slot] }}
+      onSave={onSave} onClose={vi.fn()} />);
+    await click("Lunes: Adaptada");
+    await click("Torso");
+    await click("Guardar cambios");
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0].weeklySchedule[0]).toMatchObject({
+      sourceRoutineId: "routine_1", routineId: "", focus: "Torso",
+    });
   });
 
   it("protege los cambios sin guardar antes de cerrar", async () => {
@@ -521,7 +547,7 @@ describe("CoachPlanModal", () => {
     );
   });
 
-  it("precarga la base del plan desde la evaluación del alumno", () => {
+  it("precarga la base del plan desde la evaluación del alumno", async () => {
     render(
       <CoachPlanModal
         athlete={{
@@ -537,57 +563,30 @@ describe("CoachPlanModal", () => {
             answers: [],
           },
         }}
+        athletePlan
         initialSource="evaluation"
         onSave={vi.fn()}
         onClose={vi.fn()}
       />,
     );
 
-    expect(screen.getByText("Sugerido desde su evaluación")).toBeVisible();
-    expect(screen.getByLabelText("Nombre del plan")).toHaveValue(
-      "Fuerza · Bloque inicial",
-    );
-    expect(
-      screen.getByRole("button", { name: "Ganar fuerza" }),
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("3 días por semana")).toBeVisible();
+    await click("Detalles del plan");
+    expect(screen.getByDisplayValue("Ganar fuerza")).toBeVisible();
+    expect(screen.getByDisplayValue("Intermedio")).toBeVisible();
   });
 
-  it("permite activar ahora o programar el inicio al revisar un plan nuevo", async () => {
-    render(
-      <CoachPlanModal
-        athlete={{
-          name: "Laura M.",
-          coachIntake: {
-            status: "submitted",
-            submittedAt: "2026-09-09T12:00:00.000Z",
-            answers: [],
-          },
-        }}
-        initialSource="evaluation"
-        manageRoutinesSeparately
-        onSave={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
-
-    await userEvent.click(
-      screen.getByRole("button", { name: /Continuar: organizar semana/ }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: /Revisar planificación/ }),
-    );
-
-    expect(screen.getByText("Inicio del plan")).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Activar ahora" }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(
-      screen.getByRole("button", { name: "Programar fecha" }),
-    );
-    expect(screen.getByText("Fecha de activación")).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Crear planificación" }),
-    ).toBeVisible();
+  it("permite programar una semana del alumno para una fecha futura", async () => {
+    const onSave = vi.fn();
+    render(<CoachPlanModal athletePlan athlete={{ name: "Laura" }} templates={routines} onSave={onSave} onClose={vi.fn()} />);
+    await click("Martes: Añadir rutina");
+    await click("Torso");
+    await click("Inicio y duración");
+    fireEvent.change(screen.getByLabelText("Fecha de inicio"), { target: { value: "2099-12-20" } });
+    await click("Listo");
+    await click("Programar plan");
+    await click("Confirmar programación");
+    expect(onSave.mock.calls[0][0].startDate).toBe("2099-12-20");
   });
 
   it("gestiona el seguimiento del alumno en cards editables sin abrir otro panel", async () => {

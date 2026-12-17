@@ -123,37 +123,6 @@
   color: #fff;
   font-size: 12px;
 }
-.coach-home__metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 16px 0 22px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
-}
-.coach-home__metrics button {
-  display: flex;
-  min-height: 44px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  color: var(--text-muted);
-}
-.coach-home__metrics button + button {
-  border-left: 1px solid var(--border);
-}
-.coach-home__metrics strong {
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--text);
-}
-.coach-home__metrics span {
-  font-size: 11px;
-}
-.coach-home__metrics button[aria-pressed="true"] > span {
-  color: var(--text);
-}
 .coach-home__workspace,
 .coach-home__side {
   display: grid;
@@ -388,16 +357,6 @@
   list-style: none;
 }
 .coach-home__activity[open] > summary > svg {
-  transform: rotate(90deg);
-}
-.coach-home__priority-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--text-muted);
-  font-size: 11px;
-}
-.coach-home__activity[open] .coach-home__priority-count > svg {
   transform: rotate(90deg);
 }
 .coach-home button:focus-visible,

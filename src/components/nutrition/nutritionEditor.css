@@ -24,9 +24,7 @@
 .nutrition-editor {
   max-width: 760px;
   margin: 0 auto;
-  background: var(--meal-bg);
-  border: 1px solid var(--meal-line);
-  border-radius: 24px;
+  font-family: var(--journal-font);
 }
 .nutrition-editor button,
 .nutrition-dialog button {
@@ -49,8 +47,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 24px 24px 20px;
-  border-bottom: 1px solid var(--meal-line);
+  padding: 18px 0;
 }
 .nutrition-editor-header h1 {
   font-size: 24px;
@@ -87,67 +84,25 @@
 .nutrition-editor-content {
   min-width: 0;
   border: 0;
-  padding: 0 30px 20px;
+  padding: 0 0 20px;
 }
-.nutrition-plan-summary {
-  display: grid;
-  grid-template-columns: 138px minmax(0, 1fr);
-  align-items: center;
-  gap: 32px;
-  padding: 28px 0;
+.nutrition-editor .diet-plan__summary {
+  margin-bottom: 12px;
 }
-.nutrition-calorie-total {
-  aspect-ratio: 1;
-  border: 6px solid var(--meal-yellow);
-  border-radius: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+.nutrition-editor .diet-meal__top time {
+  color: var(--diet-muted);
 }
-.nutrition-calorie-total strong {
-  font-size: 26px;
-  font-weight: 750;
-  letter-spacing: -0.05em;
+.nutrition-editor .diet-meal button {
+  scroll-margin-block: 90px 175px;
 }
-.nutrition-calorie-total span {
-  color: var(--meal-muted);
-  font-size: 12px;
-}
-.nutrition-summary-macros {
-  display: grid;
-  gap: 14px;
-}
-.nutrition-summary-macros > div > div:first-child {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-}
-.nutrition-summary-macros strong {
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.nutrition-summary-macros strong small {
-  font-size: inherit;
-  font-weight: 400;
-  color: var(--meal-muted);
-}
-.nutrition-macro-track {
-  height: 4px;
-  background: var(--meal-surface);
-  overflow: hidden;
-  border-radius: 5px;
-  margin-top: 5px;
-}
-.nutrition-macro-track span {
-  display: block;
-  height: 100%;
+.nutrition-editor .diet-meal__details button {
   min-width: 0;
-  background: var(--meal-yellow);
-  border-radius: inherit;
-  transition: width 0.2s ease;
+}
+.nutrition-editor .diet-meal__heading {
+  flex: 1;
+}
+.nutrition-editor .diet-plan__meals {
+  margin-top: 18px;
 }
 .nutrition-incomplete-macros,
 .nutrition-version-note {
@@ -162,7 +117,10 @@
   margin-top: 14px;
 }
 .nutrition-plan-details {
-  border-block: 1px solid var(--meal-line);
+  background: var(--diet-card);
+  border: 1px solid var(--diet-line);
+  border-radius: 20px;
+  padding-inline: 16px;
 }
 .nutrition-plan-details summary {
   display: flex;
@@ -229,66 +187,6 @@
   outline: 2px solid var(--meal-yellow);
   outline-offset: 2px;
 }
-.nutrition-meal {
-  padding-top: 20px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--meal-line);
-}
-.nutrition-meal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 3px;
-}
-.nutrition-meal-header > div {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.nutrition-meal-header h2 {
-  font-size: 18px;
-  font-weight: 750;
-  overflow-wrap: anywhere;
-}
-.nutrition-meal-header > div:first-child > span {
-  color: var(--meal-muted);
-  font-size: 11px;
-}
-.nutrition-meal-header .nutrition-icon-button {
-  width: 36px;
-  height: 36px;
-}
-.nutrition-meal-calories {
-  font-size: 11px;
-  color: var(--meal-muted);
-  white-space: nowrap;
-}
-.nutrition-add-food {
-  display: flex;
-  width: 100%;
-  min-height: 46px;
-  align-items: center;
-  gap: 16px;
-  padding-left: 11px;
-  border-radius: 8px;
-  font-size: 12px !important;
-  text-align: left;
-}
-.nutrition-add-food svg {
-  color: #c99d00;
-  stroke-width: 2.5;
-}
-.nutrition-add-food:hover {
-  background: var(--meal-yellow-soft);
-}
-.nutrition-meal-note {
-  padding: 6px 0 0 51px;
-  color: var(--meal-muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
 .nutrition-add-meal {
   display: flex;
   align-items: center;
@@ -311,14 +209,14 @@
 .nutrition-editor-footer {
   position: sticky;
   z-index: 20;
-  bottom: 80px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   display: flex;
   gap: 12px;
   align-items: center;
   border-top: 1px solid var(--meal-line);
   background: var(--meal-bg);
   padding: 16px 24px;
-  border-radius: 0 0 24px 24px;
+  border-radius: 24px;
   box-shadow: 0 -8px 24px rgb(0 0 0 / 0.025);
 }
 .nutrition-primary-button {
@@ -568,7 +466,10 @@
   gap: 8px;
   padding: 19px 0;
   margin-top: 5px;
-  border-block: 1px solid var(--meal-line);
+  background: var(--diet-card);
+  border: 1px solid var(--diet-line);
+  border-radius: 20px;
+  padding-inline: 16px;
   text-align: center;
 }
 .nutrition-food-macros strong {
@@ -663,7 +564,7 @@
     border-radius: 18px;
   }
   .nutrition-editor-header {
-    padding: 18px 12px;
+    padding: 18px 0;
     gap: 6px;
   }
   .nutrition-editor-header h1 {
@@ -674,28 +575,8 @@
     margin-right: 4px;
     padding: 5px 7px;
   }
-  .nutrition-editor-content {
-    padding-inline: 18px;
-  }
-  .nutrition-plan-summary {
-    grid-template-columns: 112px minmax(0, 1fr);
-    gap: 23px;
-    padding: 24px 0;
-  }
-  .nutrition-calorie-total {
-    border-width: 5px;
-  }
-  .nutrition-calorie-total strong {
-    font-size: 24px;
-  }
-  .nutrition-summary-macros {
-    gap: 11px;
-  }
   .nutrition-details-fields {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .nutrition-meal-header h2 {
-    font-size: 17px;
   }
   .nutrition-editor-footer {
     padding: 12px;
@@ -729,8 +610,5 @@
   .nutrition-dialog,
   .nutrition-dialog-overlay {
     animation: none;
-  }
-  .nutrition-macro-track span {
-    transition: none;
   }
 }

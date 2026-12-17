@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowLeft,
@@ -62,6 +62,8 @@ import { SessionHistory } from "./TrainingAdmin";
 import { useAuth } from "../context/AuthContext";
 import { useUserProfile } from "../context/UserContext";
 import { useRoutines } from "../context/RoutineContext";
+import { useTrainingData } from "../context/TrainingContext";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../services/api";
 import { getAppHistoryPage } from "../utils/appNavigation";
 import {
@@ -75,6 +77,7 @@ const storeCoachRoutineIntent = (plan, slot) => {
     routineId: slot.routineId,
     planId: plan._id || plan.id,
     slotId: slot.slotId,
+    startSession: true,
     createdAt: Date.now(),
   }));
 };
@@ -112,10 +115,7 @@ const COACH_REQUESTED_VIEW_KEY = "rirfit_coach_requested_view";
 const COACH_REQUESTED_PLAN_KEY = "rirfit_coach_requested_plan";
 const COACH_PLAN_TEMPLATE_ASSIGNMENT_KEY =
   "rirfit_coach_plan_template_assignment";
-const TRAINING_ROUTINE_EDIT_TARGET_KEY = "training_routine_edit_target";
-const COACH_ROUTINE_OWNER_KEY = "rirfit_coach_routine_owner";
-const COACH_ROUTINE_OWNER_NAME_KEY = "rirfit_coach_routine_owner_name";
-const COACH_ROUTINE_RETURN_PLAN_KEY = "rirfit_coach_routine_return_plan";
+
 
 const formatDate = (value) => {
   if (!value) return "Sin entrenamientos";
@@ -234,34 +234,23 @@ function PortfolioOverview({ portfolio, onSelectAthlete }) {
   const summary = portfolio?.summary || {};
   const alerts = portfolio?.alerts || [];
   const metrics = [
-    ["Atletas", summary.athletes || 0, Users],
-    ["Requieren atencion", summary.attention || 0, AlertTriangle],
+    ["Alumnos", summary.athletes || 0, Users],
+    ["Por revisar", summary.attention || 0, AlertTriangle],
     ["Sesiones esta semana", summary.sessionsThisWeek || 0, BarChart3],
     ["Adherencia global", summary.adherence == null ? "—" : `${summary.adherence}%`, Target],
   ];
   return (
-    <section className="min-w-0 space-y-5">
-      <div>
-        <p className="text-[10px] font-black uppercase text-[#181918] dark:text-[#eeeae2]">
-          Coach Pro
-        </p>
-        <h2 className="mt-1 text-2xl font-black uppercase">
-          Centro de control
-        </h2>
-        <p className="mt-2 text-sm font-semibold text-[color:var(--text-muted)]">
-          Prioridades calculadas con actividad, planificacion y recuperacion
-          reciente.
-        </p>
-      </div>
+    <section className="coach-portfolio min-w-0 space-y-4">
+      <h2 className="text-xl font-semibold tracking-tight">Resumen del equipo</h2>
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
         {metrics.map(([label, value, Icon]) => (
           <article
             key={label}
-            className="border border-[color:var(--border)] bg-[color:var(--card)] p-4"
+            className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-4"
           >
             <Icon className="h-4 w-4 text-[#181918] dark:text-[#eeeae2]" />
             <p className="mt-4 text-2xl font-black">{value}</p>
-            <p className="mt-1 text-[10px] font-black uppercase text-[color:var(--text-muted)]">
+            <p className="mt-1 text-sm text-[color:var(--text-muted)]">
               {label}
             </p>
           </article>
@@ -269,7 +258,7 @@ function PortfolioOverview({ portfolio, onSelectAthlete }) {
       </div>
       <section>
         <div className="mb-2 flex items-center justify-between gap-3">
-          <h3 className="text-sm font-black uppercase">Alertas prioritarias</h3>
+          <h3>Alertas prioritarias</h3>
           <span className="text-xs font-black text-[color:var(--text-muted)]">
             {alerts.length}
           </span>
@@ -280,7 +269,7 @@ function PortfolioOverview({ portfolio, onSelectAthlete }) {
               <button
                 key={`${alert.athleteId}-${alert.code}-${index}`}
                 type="button"
-                onClick={() => onSelectAthlete(alert.athleteId)}
+                onClick={() => onSelectAthlete(alert.athleteId, alert)}
                 className="grid min-h-16 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-2 py-3 text-left hover:bg-[color:var(--card)] sm:px-3"
               >
                 <span
@@ -302,7 +291,7 @@ function PortfolioOverview({ portfolio, onSelectAthlete }) {
               <CheckCircle2 className="mx-auto h-7 w-7 text-[color:var(--text)]" />
               <p className="mt-2 text-sm font-black">Todo bajo control</p>
               <p className="mt-1 text-xs font-semibold text-[color:var(--text-muted)]">
-                No hay alertas que requieran intervencion.
+                No tienes avisos pendientes.
               </p>
             </div>
           )}
@@ -1289,6 +1278,43 @@ function WeeklyReportPanel({
   );
 }
 
+const CoachWeekRoutineModal = lazy(() =>
+  import("./Routines").then(({ CoachWeekRoutineModal }) => ({ default: CoachWeekRoutineModal })),
+);
+
+function CoachPlanRoutine({ templates, onClose, onAdded, user, athleteId, athleteName, customization }) {
+  const { addRoutine } = useRoutines();
+  const { exerciseCatalogOptions, branch, locationMode, allowedBranches } = useTrainingData();
+  const catalog = useQuery(exerciseCatalogOptions);
+  return (
+    <Suspense fallback={<OperationLoader active title="Abriendo rutina" />}>
+      <CoachWeekRoutineModal
+        draftKey={`rirfit_coach_week_routine_${user?.id || user?._id}_${athleteId}`}
+        customization={customization}
+        contextLabel={customization ? `${athleteName} · ${customization.day}` : ""}
+        existingRoutines={templates}
+        availableExercises={catalog.data || []}
+        libraryLoading={catalog.isFetching && !catalog.data?.length}
+        libraryError={!catalog.data?.length ? catalog.error : null}
+        onRetryLibrary={() => catalog.refetch()}
+        searchScopeKey={user?.id || user?._id || "self"}
+        locationMode={locationMode}
+        defaultBranch={branch}
+        allowedBranches={allowedBranches}
+        onClose={onClose}
+        onSave={async (routine) => {
+          if (customization) {
+            customization.apply(routine);
+            return;
+          }
+          const saved = await addRoutine(routine);
+          onAdded(String(saved.id || saved._id));
+        }}
+      />
+    </Suspense>
+  );
+}
+
 export default function CoachDashboard({
   onNavigate = () => {},
   onBack,
@@ -1362,6 +1388,8 @@ export default function CoachDashboard({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [loadingOverview, setLoadingOverview] = useState(false);
+  const [addingPlanRoutine, setAddingPlanRoutine] = useState(false);
+  const [addedPlanRoutineId, setAddedPlanRoutineId] = useState("");
   const [creatingPlan, setCreatingPlan] = useState(false);
   const [initialPlanTemplateId, setInitialPlanTemplateId] = useState("");
   const [editingPlan, setEditingPlan] = useState(null);
@@ -1414,6 +1442,8 @@ export default function CoachDashboard({
     pendingPlanRef.current = null;
     selectionVersion.current += 1;
     setCreatingPlan(false);
+    setAddedPlanRoutineId("");
+    setAddingPlanRoutine(false);
     setEditingPlan(null);
     setPlanDraft(null);
     setDraftLoading(false);
@@ -2070,8 +2100,7 @@ export default function CoachDashboard({
       ? (activeTrainingPlan.weeklySchedule || []).find(
           (day) =>
             Number(day.dayIndex) === currentDayIndex &&
-            day.type === "training" &&
-            day.routineId,
+            (day.type === "rest" || day.routineId),
         )
       : (activeTrainingPlan.weeklySchedule || [])[
           Number(activeTrainingPlan.cycleProgress?.currentIndex || 0)
@@ -2120,6 +2149,9 @@ export default function CoachDashboard({
       setOverviewAttempt((attempt) => attempt + 1);
       void loadAthletes({ silent: true });
       setCreatingPlan(false);
+      setInitialPlanTemplateId("");
+      setAddedPlanRoutineId("");
+      setAddingPlanRoutine(false);
       setEditingPlan(null);
       setPlanDraft(null);
       setPlanCreationSource("");
@@ -2324,6 +2356,11 @@ export default function CoachDashboard({
   };
 
   const startTraining = (requestedPlanDay) => {
+    if (activeAthleteId) {
+      if (String(selectedId) === activeAthleteId) onNavigate("registrar");
+      else toast.info("Continúa o finaliza la sesión en curso antes de cambiar de alumno.");
+      return;
+    }
     const intendedPlanDay = (activeTrainingPlan?.weeklySchedule || []).find(
       (day) =>
         day.type === "training" &&
@@ -2341,8 +2378,10 @@ export default function CoachDashboard({
           String(routine._id || routine.id) ===
           String(intendedPlanDay.routineId),
       )
-    )
+    ) {
+      toast.error("La rutina no está disponible. Revisa el plan del alumno.");
       return;
+    }
     const selected = onSelectCoachAthlete({
       id: selectedId,
       name: selectedAthlete.name,
@@ -2355,9 +2394,6 @@ export default function CoachDashboard({
       return;
     }
     storeCoachRoutineIntent(activeTrainingPlan, intendedPlanDay);
-    toast.success("Sesión preparada", {
-      description: `Registrarás el entrenamiento de ${selectedAthlete.name}.`,
-    });
     onNavigate("registrar");
   };
 
@@ -2550,11 +2586,10 @@ export default function CoachDashboard({
       >
         <div>
           <p className="text-[10px] font-black uppercase text-[#181918] dark:text-[#eeeae2]">
-            Coach · {athletes.length}{" "}
-            {athletes.length === 1 ? "atleta" : "atletas"}
+            {athletes.length} {athletes.length === 1 ? "alumno" : "alumnos"}
           </p>
           <h1 className="app-page-title">
-            Mis atletas
+            Alumnos
           </h1>
         </div>
         <div className="flex items-center gap-2">
@@ -2570,12 +2605,12 @@ export default function CoachDashboard({
           <CoachNotifications athletes={athletes} onOpenAthlete={openAthleteFromNotice} />
           <Button
             variant="outline"
-            className="h-11 gap-2 rounded-md px-3 text-xs font-black uppercase dark:rounded-[3px]"
+            className="h-11 gap-2 rounded-xl px-4 text-sm font-semibold"
             onClick={() => setInviteOpen((current) => !current)}
           >
             <Link2 className="h-4 w-4" />
             <span className="sm:hidden">Invitar</span>
-            <span className="hidden sm:inline">Invitar atleta</span>
+            <span className="hidden sm:inline">Invitar alumno</span>
           </Button>
         </div>
       </header>
@@ -2729,12 +2764,12 @@ export default function CoachDashboard({
           >
             <div className="lg:hidden">
               <div className="mb-4 flex items-center justify-between gap-4 px-1">
-                <h2 className="min-w-0 truncate text-[20px] font-semibold tracking-[-0.03em]">
+                <h2 className="min-w-0 truncate text-base font-semibold tracking-tight">
                   {athleteFilter === "attention"
                     ? "Requieren atención"
                     : athleteFilter === "on_track"
                       ? "Alumnos sin alertas"
-                      : "Todos los alumnos"}
+                      : athleteSort === "priority" ? "Por prioridad" : "Orden alfabético"}
                 </h2>
                 <button
                   type="button"
@@ -2803,8 +2838,8 @@ export default function CoachDashboard({
 
             <div className="hidden lg:block">
               <div className="mb-3 flex items-center justify-between">
-                <p className="text-[11px] font-black uppercase text-[color:var(--text-muted)]">
-                  Seleccionar atleta
+                <p className="text-base font-semibold">
+                  Elegir alumno
                 </p>
                 <span className="text-xs font-black">
                   {filteredAthletes.length}
@@ -2818,8 +2853,8 @@ export default function CoachDashboard({
                     setSearch(event.target.value);
                     setAthletePage(1);
                   }}
-                  placeholder="Buscar atleta"
-                  className="theme-accent-focus h-11 w-full rounded-md border border-[color:var(--border)] bg-[color:var(--card)] pl-10 pr-3 text-sm font-semibold outline-none dark:rounded-[3px]"
+                  placeholder="Buscar alumno"
+                  className="theme-accent-focus h-11 w-full rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] pl-10 pr-3 outline-none"
                 />
               </label>
               <div className="mt-2 max-h-[calc(100dvh-11rem)] space-y-1 overflow-y-auto pr-1">
@@ -2869,7 +2904,7 @@ export default function CoachDashboard({
             <div className="hidden lg:block">
               <PortfolioOverview
                 portfolio={portfolio}
-                onSelectAthlete={openAthlete}
+                onSelectAthlete={openAthleteFromNotice}
               />
             </div>
           ) : overviewError && !loadingOverview ? (
@@ -2897,17 +2932,11 @@ export default function CoachDashboard({
                 goal={overview.athlete.profile?.goal && goalLabel(overview.athlete.profile.goal)}
                 activeSession={activeSession}
                 title={planDetailMode ? "Plan del alumno" : "Perfil del alumno"}
-                planDetail={planDetailMode}
                 onBack={returnInsideAthlete}
                 backLabel={planDetailMode && !canGoBackInAthletes ? "Volver a planificaciones"
                   : openedFromCoachHome && !canGoBackInAthletes ? "Volver al inicio del coach"
                   : canGoBackInAthletes || athleteView !== "summary" ? "Volver a la vista anterior" : "Volver a alumnos"}
                 onMessage={() => openAthleteMessages(selectedId)}
-                onEditPlan={athleteView === "plan" && !selectedPlan ? () => {
-                  if (canEditCurrentPlan) setEditingPlan(activePlan);
-                  else setCreatingPlan(true);
-                } : undefined}
-                planActionLabel={canEditCurrentPlan ? "Editar plan" : "Crear plan"}
                 onRelease={releaseAthlete}
               />
 
@@ -2946,7 +2975,7 @@ export default function CoachDashboard({
                             {actionAlerts.length}
                           </span>
                         </span>
-                        {actionAlerts.length === 1 && (
+                        {actionAlerts.length > 0 && (
                           <small className="athlete-review__preview">{actionAlerts[0].title}</small>
                         )}
                       </span>
@@ -3009,6 +3038,8 @@ export default function CoachDashboard({
                     activePlan={summaryPlan}
                     activePlanTimeProgress={summaryPlan ? getPlanTimeProgress(summaryPlan) : null}
                     recommendedPlanDay={recommendedPlanDay}
+                    currentSession={activeAthleteId && activeAthleteId === String(selectedId) ? activeSession : null}
+                    onRegisterSession={startTraining}
                     routineNameById={routineNameById}
                     latestCheckIn={latestCheckIn}
                     activityImageFor={activityImageFor}
@@ -3021,6 +3052,7 @@ export default function CoachDashboard({
                     }}
                     onOpenPlan={() => openAthleteView("plan")}
                     onOpenHistory={() => openAthleteView("activity")}
+                    onOpenFollowUp={() => openAthleteView("insights")}
                     onReviewIntake={openIntakeReview}
                     onCreatePlan={() => setCreatingPlan(true)}
                   />
@@ -3082,12 +3114,7 @@ export default function CoachDashboard({
                   <div className="hidden lg:block">
                     <section className="mt-5 flex items-center justify-between gap-3 border-b border-[color:var(--border)] pb-3">
                       <div className="min-w-0">
-                        <p className="theme-accent-text text-[11px] font-black uppercase">
-                          {selectedPlanId
-                            ? "Detalle de planificación"
-                            : "Programas del atleta"}
-                        </p>
-                        <h3 className="mt-1 truncate text-xl font-black">
+                        <h3 className="truncate text-xl font-semibold tracking-tight">
                           {selectedPlanId
                             ? activePlan?.name
                             : "Planificaciones"}
@@ -3105,13 +3132,13 @@ export default function CoachDashboard({
                         <button
                           type="button"
                           onClick={() => openAthleteView("plan")}
-                          className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] px-3 text-xs font-black uppercase dark:rounded-[3px]"
+                          className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] px-3 text-sm font-semibold"
                         >
                           <ArrowLeft className="h-4 w-4" /> Todas
                         </button>
                       ) : (
                         <Button
-                          className="h-11 shrink-0 gap-2 rounded-md px-3 text-xs font-black uppercase dark:rounded-[3px]"
+                          className="h-11 shrink-0 gap-2 rounded-xl px-3 text-sm font-semibold"
                           onClick={() => setCreatingPlan(true)}
                         >
                           <CalendarPlus className="h-4 w-4" /> Nueva
@@ -3475,8 +3502,19 @@ export default function CoachDashboard({
       )}
 
       {(creatingPlan || editingPlan || planDraft) && selectedAthlete ? (
+        <>
+        {addingPlanRoutine && <CoachPlanRoutine
+          user={user} templates={templates} athleteId={selectedId}
+          athleteName={overview?.athlete?.name || selectedAthlete.name}
+          customization={addingPlanRoutine === true ? null : addingPlanRoutine}
+          onAdded={setAddedPlanRoutineId}
+          onClose={() => setAddingPlanRoutine(false)}
+        />}
         <CoachPlanModal
           athletePlan
+          suspended={Boolean(addingPlanRoutine)}
+          onCreateRoutine={() => setAddingPlanRoutine(true)}
+          addedRoutineId={addedPlanRoutineId}
           athlete={overview?.athlete || selectedAthlete}
           templates={templates}
           assignedRoutines={overview?.routines || []}
@@ -3486,49 +3524,21 @@ export default function CoachDashboard({
           initialPlanTemplateId={initialPlanTemplateId}
           initialSource={planCreationSource}
           initialData={editingPlan || planDraft?.plan}
-          onEditRoutine={(routine, day) => {
-            const routineId = String(
-              day?.routineId || routine?.id || routine?._id || "",
-            );
-            if (!routineId) return;
-            if (typeof localStorage !== "undefined") {
-              localStorage.setItem(
-                TRAINING_ROUTINE_EDIT_TARGET_KEY,
-                JSON.stringify({ routineId, savedAt: Date.now() }),
-              );
-            }
-            if (typeof sessionStorage !== "undefined") {
-              sessionStorage.setItem(COACH_ROUTINE_OWNER_KEY, selectedId);
-              sessionStorage.setItem(
-                COACH_ROUTINE_OWNER_NAME_KEY,
-                String(selectedAthlete?.name || overview?.athlete?.name || ""),
-              );
-              const planId = String(
-                editingPlan?._id ||
-                  editingPlan?.id ||
-                  activePlan?._id ||
-                  activePlan?.id ||
-                  "",
-              );
-              if (planId) {
-                sessionStorage.setItem(COACH_ROUTINE_RETURN_PLAN_KEY, planId);
-              } else {
-                sessionStorage.removeItem(COACH_ROUTINE_RETURN_PLAN_KEY);
-              }
-            }
-            onNavigate("rutinas");
-          }}
+          onCustomizeRoutine={(routine, day, apply) => setAddingPlanRoutine({ routine, day, apply })}
           onSave={savePlan}
           onClose={() => {
             if (pendingPlanRef.current) setOverviewAttempt((attempt) => attempt + 1);
             pendingPlanRef.current = null;
             setCreatingPlan(false);
+            setAddedPlanRoutineId("");
+            setAddingPlanRoutine(false);
             setInitialPlanTemplateId("");
             setEditingPlan(null);
             setPlanDraft(null);
             setPlanCreationSource("");
           }}
         />
+        </>
       ) : null}
     </main>
   );

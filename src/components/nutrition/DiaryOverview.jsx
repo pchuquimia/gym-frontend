@@ -46,6 +46,7 @@ function CompactTotals({ summary }) {
 }
 
 export function DiaryCalendar({
+  athleteId,
   summary,
   date,
   user,
@@ -87,8 +88,9 @@ export function DiaryCalendar({
       user?.id || user?._id,
       user?.assignedTrainerId || "",
       start,
+      athleteId || "self",
     ],
-    queryFn: ({ signal }) => api.getNutritionWeek(start, { signal }),
+    queryFn: ({ signal }) => api.getNutritionWeek(start, { signal, athleteId }),
     staleTime: 30000,
     retry: false,
   });
@@ -299,12 +301,25 @@ function EnergyArc({ total, goal }) {
   );
 }
 
-export function DiaryOverview({ summary, completedCount, count, children }) {
-  const [energy, ...macros] = summary;
+export function DiaryOverview({
+  summary,
+  completedCount,
+  count,
+  children,
+  planning = false,
+  empty = false,
+}) {
+  const [energy, ...macros] = planning
+    ? summary.map((item) => ({
+        ...item,
+        completed: empty ? 0 : item.planned,
+        planned: null,
+      }))
+    : summary;
   return (
     <div className="diet-plan__summary">
       <div className="diet-plan__energy-copy">
-        <span>kcal</span>
+        <span>{planning ? "kcal al día" : "kcal"}</span>
         <p>
           <strong>{displayNutrient(energy.completed)}</strong>
           {energy.planned != null && " / " + displayNutrient(energy.planned)}
@@ -335,18 +350,20 @@ export function DiaryOverview({ summary, completedCount, count, children }) {
           </div>
         ))}
       </div>
-      <div
-        role="progressbar"
-        aria-label="Comidas completadas"
-        aria-valuemin={0}
-        aria-valuenow={completedCount}
-        aria-valuemax={count}
-        className={completedCount === count ? "diary-complete" : "sr-only"}
-      >
-        {completedCount === count
-          ? "Todas las comidas completadas"
-          : completedCount + " de " + count + " comidas"}
-      </div>
+      {!planning && (
+        <div
+          role="progressbar"
+          aria-label="Comidas completadas"
+          aria-valuemin={0}
+          aria-valuenow={completedCount}
+          aria-valuemax={count}
+          className={completedCount === count ? "diary-complete" : "sr-only"}
+        >
+          {completedCount === count
+            ? "Todas las comidas completadas"
+            : completedCount + " de " + count + " comidas"}
+        </div>
+      )}
     </div>
   );
 }

@@ -13,6 +13,8 @@ export default function CoachPlanActivationDialog({
   saving,
   error,
   onConfirm,
+  notifyAthlete,
+  onNotifyChange,
   onClose,
 }) {
   const date = String(plan.startDate || "").slice(0, 10);
@@ -44,6 +46,7 @@ export default function CoachPlanActivationDialog({
     >
       <div className="space-y-3 text-sm">
         <p>
+          {athlete?.name && <span className="block mb-1 text-[color:var(--text-muted)]">{athleteName}</span>}
           <strong>{plan.name}</strong>{" "}
           {future && hasValidDate ? `comenzará el ${formatPlanStartDate(date)}.` : "quedará disponible en Entrenar."}
         </p>
@@ -75,6 +78,12 @@ export default function CoachPlanActivationDialog({
             <strong className="block">Evaluación inicial pendiente</strong>
             {athleteName} aún no envió sus respuestas.
           </p>
+        )}
+        {onNotifyChange && (
+          <label className="flex items-center gap-2 min-h-11">
+            <input type="checkbox" checked={notifyAthlete} onChange={(event) => onNotifyChange(event.target.checked)} disabled={saving} />
+            Notificar al alumno
+          </label>
         )}
         {error && <p role="alert" className="text-[color:var(--danger)]">{error}</p>}
       </div>

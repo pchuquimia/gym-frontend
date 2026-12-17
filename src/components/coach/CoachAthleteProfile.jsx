@@ -79,13 +79,10 @@ export function CoachAthleteHeader({
   goal,
   activeSession,
   title,
-  planDetail,
   onBack,
   backLabel = "Volver a alumnos",
   onMessage,
-  onEditPlan,
   onRelease,
-  planActionLabel,
 }) {
   return (
     <div className="athlete-profile-header">
@@ -135,11 +132,6 @@ export function CoachAthleteHeader({
           </div>
         </div>
         <div className="athlete-profile-header__actions">
-          {!planDetail && onEditPlan && (
-            <button type="button" onClick={onEditPlan} className="is-primary max-lg:!hidden">
-              {planActionLabel}
-            </button>
-          )}
           <button type="button" onClick={onMessage} className="athlete-profile-header__message" aria-label="Mensaje" title="Enviar mensaje">
             <MessageCircle size={19} aria-hidden="true" />
           </button>
@@ -154,10 +146,13 @@ export function CoachAthleteSummary({
   activePlan,
   activePlanTimeProgress,
   recommendedPlanDay,
+  currentSession,
+  onRegisterSession,
   routineNameById,
   latestCheckIn,
   onOpenPlan,
   onOpenHistory,
+  onOpenFollowUp,
   onReviewIntake,
   onCreatePlan,
   onOpenNutrition,
@@ -193,7 +188,10 @@ export function CoachAthleteSummary({
   );
   const restDay =
     recommendedPlanDay?.type && recommendedPlanDay.type !== "training";
+  const canRegister = Boolean(onRegisterSession && (currentSession ||
+    (activePlan?.status === "active" && !todayTraining && plannedName && !restDay)));
   const todayTitle =
+    currentSession?.selectedRoutine?.name ||
     todayTraining?.routineName ||
     (restDay
       ? "Descanso y recuperación"
@@ -216,7 +214,7 @@ export function CoachAthleteSummary({
         ),
       )
     : 1;
-  const showActivity = Boolean(todayTraining || trainings.length || plannedName || restDay);
+  const showActivity = currentSession || (live ? Boolean(todayTraining || plannedName || restDay) : trainings.length > 0);
   const showCheckIn = Boolean(latestCheckIn || ["completed", "pending"].includes(overview.checkInStatus));
   const weeklyMetrics = [
     [weekly.length, "Entrenos"],
@@ -278,25 +276,80 @@ export function CoachAthleteSummary({
             </span>
           )}
         </AthletePhotoCard>
-        <div className="athlete-overview__shortcuts">
-          <AthletePhotoCard
-            className="athlete-photo-card--shortcut"
-            image="/images/daily-checkin-card.webp"
-            title="Evaluación inicial"
-            description={intakeSubmitted ? "Completada" : "Pendiente"}
-            actionLabel={intakeSubmitted ? "Ver evaluación del alumno" : "Ver estado de la evaluación del alumno"}
-            onClick={onReviewIntake}
-          />
-          <AthletePhotoCard
-            className="athlete-photo-card--shortcut"
-            image="/images/nutrition/lunch.webp"
-            title="Alimentación"
-            actionLabel="Ver alimentación del alumno"
-            onClick={onOpenNutrition}
-          />
-        </div>
       </div>
       {(weekly.length > 0 || adherence !== null || showActivity || showCheckIn) && <div className="athlete-overview__data">
+        {(showActivity || showCheckIn) && <section
+          className="athlete-profile-panel"
+          aria-label="Última actividad del alumno"
+        >
+          <header>
+            <h3>{live ? "Hoy" : "Actividad reciente"}</h3>
+          </header>
+          {showActivity && <button
+            className="athlete-activity-preview"
+            type="button"
+            onClick={canRegister ? () => onRegisterSession(recommendedPlanDay) : live && !todayTraining ? onOpenPlan : onOpenHistory}
+          >
+            <img
+              src={
+                restDay && !todayTraining
+                  ? "/images/dashboard-rest-recovery.webp"
+                  : activityImageFor(
+                      live ? todayTitle : trainings[0]?.routineName,
+                    )
+              }
+              alt=""
+              width={80}
+              height={80}
+            />
+            <span>
+              <strong>
+                {live || currentSession
+                  ? todayTitle
+                  : trainings[0]?.routineName || "Aún sin sesiones"}
+              </strong>
+              <small>
+                {currentSession ? "Sesión en curso" : canRegister ? "Sesión presencial" : live
+                  ? todayTraining
+                    ? "Entrenamiento completado"
+                    : restDay
+                      ? "Recuperación programada"
+                      : plannedName
+                        ? "Programado"
+                        : "Revisa su planificación"
+                  : trainings[0]
+                    ? formatDate(trainings[0].date)
+                    : "El historial aparecerá aquí"}
+              </small>
+            </span>
+            {canRegister ? (
+              <b className="theme-accent-solid shrink-0 rounded-full px-3 py-2 text-xs font-semibold">
+                {currentSession ? "Continuar" : "Registrar"}
+              </b>
+            ) : <ChevronRight size={16} />}
+          </button>}
+          {showCheckIn && <button type="button" className="athlete-activity-preview" onClick={onOpenFollowUp}>
+            <img
+              src="/images/daily-checkin-wellness.webp"
+              alt=""
+              width={80}
+              height={80}
+            />
+            <span>
+              <strong>Check-in de bienestar</strong>
+              <small>
+                {latestCheckIn
+                  ? formatDate(latestCheckIn.dateKey || latestCheckIn.date)
+                  : "Sin registros"}
+              </small>
+            </span>
+            <small>
+              {overview.checkInStatus === "completed" ? "Registrado"
+                : overview.checkInStatus === "pending" ? "Pendiente hoy"
+                  : ""}
+            </small>
+          </button>}
+        </section>}
         {(weekly.length > 0 || adherence !== null) && <section
           className="athlete-profile-panel"
           aria-label="Actividad de la semana"
@@ -327,75 +380,24 @@ export function CoachAthleteSummary({
             ))}
           </div>
         </section>}
-        {(showActivity || showCheckIn) && <section
-          className="athlete-profile-panel"
-          aria-label="Última actividad del alumno"
-        >
-          <header>
-            <h3>{live ? "Hoy" : "Actividad reciente"}</h3>
-          </header>
-          {showActivity && <button
-            className="athlete-activity-preview"
-            type="button"
-            onClick={onOpenHistory}
-          >
-            <img
-              src={
-                restDay && !todayTraining
-                  ? "/images/dashboard-rest-recovery.webp"
-                  : activityImageFor(
-                      live ? todayTitle : trainings[0]?.routineName,
-                    )
-              }
-              alt=""
-              width={80}
-              height={80}
-            />
-            <span>
-              <strong>
-                {live
-                  ? todayTitle
-                  : trainings[0]?.routineName || "Aún sin sesiones"}
-              </strong>
-              <small>
-                {live
-                  ? todayTraining
-                    ? "Entrenamiento completado"
-                    : restDay
-                      ? "Recuperación programada"
-                      : plannedName
-                        ? "Programado"
-                        : "Revisa su planificación"
-                  : trainings[0]
-                    ? formatDate(trainings[0].date)
-                    : "El historial aparecerá aquí"}
-              </small>
-            </span>
-            <ChevronRight size={16} />
-          </button>}
-          {showCheckIn && <div className="athlete-activity-preview">
-            <img
-              src="/images/daily-checkin-wellness.webp"
-              alt=""
-              width={80}
-              height={80}
-            />
-            <span>
-              <strong>Check-in de bienestar</strong>
-              <small>
-                {latestCheckIn
-                  ? formatDate(latestCheckIn.dateKey || latestCheckIn.date)
-                  : "Sin registros"}
-              </small>
-            </span>
-            <small>
-              {overview.checkInStatus === "completed" ? "Registrado"
-                : overview.checkInStatus === "pending" ? "Pendiente hoy"
-                  : ""}
-            </small>
-          </div>}
-        </section>}
       </div>}
+        <div className="athlete-overview__shortcuts">
+          <AthletePhotoCard
+            className="athlete-photo-card--shortcut"
+            image="/images/daily-checkin-card.webp"
+            title="Evaluación inicial"
+            description={intakeSubmitted ? "Completada" : "Pendiente"}
+            actionLabel={intakeSubmitted ? "Ver evaluación del alumno" : "Ver estado de la evaluación del alumno"}
+            onClick={onReviewIntake}
+          />
+          <AthletePhotoCard
+            className="athlete-photo-card--shortcut"
+            image="/images/nutrition/lunch.webp"
+            title="Alimentación"
+            actionLabel="Ver alimentación del alumno"
+            onClick={onOpenNutrition}
+          />
+        </div>
     </div>
   );
 }

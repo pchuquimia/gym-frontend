@@ -38,6 +38,7 @@ const methods = [
 ];
 export function MealMethodBar({
   active,
+  planning = false,
   allowPhoto,
   onMethod,
   iconsOnly = false,
@@ -45,6 +46,7 @@ export function MealMethodBar({
   return (
     <div className="catalog-methods">
       {methods
+        .filter(([key]) => !planning || key !== "recipes")
         .filter(([key]) => key !== "photo" || allowPhoto)
         .map(([key, label, Icon]) => (
           <button
@@ -64,6 +66,7 @@ export function MealMethodBar({
 }
 
 export function FoodListEntry({
+  planning = false,
   records,
   activeId,
   onActive,
@@ -107,6 +110,11 @@ export function FoodListEntry({
       name: record.meal.name,
       limit: remaining(record),
       entries: getLines(record.meal.mealId)
+        .flatMap((line) =>
+          planning
+            ? line.split(/;|,\s+|(?<!\d),(?=\d)|\s+y\s+(?=\d)/i)
+            : [line],
+        )
         .map((line) => line.trim())
         .filter(Boolean),
     }))
@@ -282,7 +290,9 @@ export function FoodListEntry({
                           aria-label={"Alimento " + (i + 1) + " de " + name}
                           placeholder={
                             active && i === 0
-                              ? "Avena - 400 g"
+                              ? planning
+                                ? "5 huevos y 200 g de pollo"
+                                : "Avena - 400 g"
                               : "Escribe un alimento"
                           }
                           value={value}
@@ -398,6 +408,7 @@ export function FoodListEntry({
             <Check size={24} strokeWidth={3.5} />
           </button>
           <MealMethodBar
+            planning={planning}
             active={voice ? "voice" : "list"}
             allowPhoto={allowPhoto}
             iconsOnly

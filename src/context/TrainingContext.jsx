@@ -182,7 +182,7 @@ export function TrainingProvider({
   const [allowedBranches, setAllowedBranches] = useState([DEFAULT_BRANCH]);
   const [goals, setGoals] = useState(initialGoals);
 
-  const exercisesQuery = useQuery({
+  const exerciseCatalogOptions = {
     queryKey: exercisesKey,
     queryFn: async () => {
       const list = await api.getVersionedExerciseCatalog({
@@ -195,6 +195,9 @@ export function TrainingProvider({
     staleTime: 10 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: false,
+  };
+  const exercisesQuery = useQuery({
+    ...exerciseCatalogOptions,
     enabled: enabled && loadExercises,
   });
 
@@ -662,6 +665,7 @@ export function TrainingProvider({
   const value = {
     sessions,
     exercises,
+    exerciseCatalogOptions,
     photos,
     trainings,
     trainingsLoading: useBootstrap

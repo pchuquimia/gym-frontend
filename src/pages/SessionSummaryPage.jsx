@@ -590,7 +590,7 @@ export default function SessionSummaryPage({
         title="Resumen diario"
         variant="detail"
         onBack={() =>
-          onBack ? onBack("dashboard") : onNavigate?.("dashboard")
+          (onBack || onNavigate)?.(dataOwnerId ? "coach_athletes" : "dashboard")
         }
         mobileOnly={false}
         className="session-summary-page__header border-b border-[color:var(--border)]"

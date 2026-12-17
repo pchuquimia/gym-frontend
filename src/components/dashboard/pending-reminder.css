@@ -1,0 +1,103 @@
+.daily-workspace.has-pending-records,
+.coach-home.has-pending-records {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+.daily-tracking-reminder {
+  position: fixed;
+  z-index: 39;
+  bottom: calc(84px + max(0px, env(safe-area-inset-bottom) - 6px));
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  margin-inline: auto;
+  max-width: 31rem;
+}
+
+@media (min-width: 1024px) {
+  .daily-tracking-reminder { left: auto; right: 28px; bottom: 24px; width: 370px; }
+}
+.daily-reminder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 62px;
+  padding: 10px 12px;
+  text-align: left;
+  background: #242320f5;
+  border: 1px solid #ffffff29;
+  backdrop-filter: blur(22px);
+  color: white;
+  border-radius: 23px;
+  box-shadow:
+    0 10px 27px #0003,
+    inset 0 1px 1px #fff1;
+}
+.daily-reminder__stack {
+  display: flex;
+  flex: none;
+}
+.daily-reminder__stack > * {
+  width: 38px;
+  height: 38px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 2px solid #242320;
+}
+.daily-reminder__stack > * + * {
+  margin-left: -20px;
+}
+.daily-reminder__copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.25;
+}
+.daily-reminder__copy strong {
+  font-weight: 560;
+  letter-spacing: 0;
+}
+.daily-reminder__copy small {
+  color: #cccac2;
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.daily-reminder__arrow {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  background: #ffca0c;
+  color: #1e1b14;
+}
+@media (max-width: 380px) {
+  .daily-reminder {
+    gap: 8px;
+  }
+  .daily-reminder__stack > * {
+    height: 34px;
+    width: 34px;
+  }
+  .daily-reminder__copy {
+    font-size: 13px;
+  }
+}
+@media (max-width: 639px) {
+  .daily-pending-sheet {
+    height: auto;
+    max-height: 85dvh;
+    padding: 8px 0 max(12px, env(safe-area-inset-bottom));
+    border-radius: 26px 26px 0 0;
+    background: var(--bg);
+  }
+  .daily-pending-overlay {
+    background: #0007;
+    backdrop-filter: blur(4px);
+  }
+}

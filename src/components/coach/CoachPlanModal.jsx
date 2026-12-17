@@ -1,3 +1,5 @@
+import QuickPlanSetup from "../training/QuickPlanSetup";
+import Modal from "../shared/Modal";
 import CoachPlanActivationDialog from "./CoachPlanActivationDialog";
 import { getLocalPlanDate } from "../../utils/quickPlan";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -6,7 +8,6 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
-  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -23,7 +24,6 @@ import {
   Save,
   Play,
   Plus,
-  Ruler,
   Scale,
   Target,
   X,
@@ -56,6 +56,8 @@ const GOALS = [
   ["Hipertrofia", "Hipertrofia"],
   ["Perdida de grasa", "Perder grasa"],
   ["Acondicionamiento", "Mejorar condición"],
+  ["Mantenimiento", "Mantenimiento"],
+  ["General", "Entrenamiento general"],
 ];
 const UNIT_OPTIONS = [
   ["day", "días"],
@@ -111,11 +113,12 @@ const DEFAULT_FOLLOW_UP = {
 const profileGoal = (value) => {
   const normalized = String(value || "").toLowerCase();
   if (["strength", "fuerza"].includes(normalized)) return "Fuerza";
-  if (["muscle_gain", "hypertrophy", "hipertrofia"].includes(normalized)) {
+  if (["maintenance", "mantenimiento", "maintain"].includes(normalized)) return "Mantenimiento";
+  if (["muscle_gain", "hypertrophy", "hipertrofia", "volumen"].includes(normalized)) {
     return "Hipertrofia";
   }
   if (
-    ["fat_loss", "perdida de grasa", "pérdida de grasa"].includes(normalized)
+    ["fat_loss", "perdida de grasa", "pérdida de grasa", "definicion"].includes(normalized)
   ) {
     return "Perdida de grasa";
   }
@@ -124,7 +127,7 @@ const profileGoal = (value) => {
   ) {
     return "Acondicionamiento";
   }
-  return "Fuerza";
+  return "General";
 };
 
 const suggestedPlanName = (goal) => {
@@ -413,7 +416,7 @@ function FrequencyEditor({ value, onChange, showWeekday = false }) {
 }
 
 function FollowUpCard({
-  icon: Icon,
+  image,
   title,
   subtitle,
   enabled,
@@ -436,11 +439,7 @@ function FollowUpCard({
           aria-expanded={enabled ? expanded : false}
           className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default"
         >
-          <span
-            className={`plan-editor__task-icon grid h-10 w-10 shrink-0 place-items-center rounded-[12px] ${enabled ? "bg-[#181918] text-white dark:bg-[#eeeae2] dark:text-black" : "bg-[color:var(--surface-subtle)] text-[color:var(--text-muted)]"}`}
-          >
-            <Icon className="h-5 w-5" strokeWidth={1.8} />
-          </span>
+          <img className="plan-editor__task-photo" src={image} alt="" width="56" height="56" />
           <span className="min-w-0 flex-1">
             <strong className="block text-sm font-semibold">{title}</strong>
             <span className="mt-0.5 block text-xs text-[color:var(--text-muted)]">
@@ -481,7 +480,543 @@ function FollowUpCard({
   );
 }
 
-export default function CoachPlanModal({
+function invalidFollowUp(followUp) {
+    if (!followUp.useCoachDefaults) {
+      const invalid = ["weight", "photos", "measurements"].some((key) => {
+        const rule = followUp[key];
+        const count = Number(rule.frequencyInterval ?? rule.intervalWeeks);
+        return (
+          rule.enabled && (!Number.isInteger(count) || count < 1 || count > 90)
+        );
+      });
+      const reviewInvalid =
+        followUp.review.enabled &&
+        (!Number.isInteger(Number(followUp.review.intervalWeeks)) ||
+          Number(followUp.review.intervalWeeks) < 1 ||
+          Number(followUp.review.intervalWeeks) > 12 ||
+          !Number.isInteger(Number(followUp.review.leadDays)) ||
+          Number(followUp.review.leadDays) < 0 ||
+          Number(followUp.review.leadDays) > 14);
+      if (
+        invalid ||
+        reviewInvalid ||
+        (followUp.photos.enabled && !followUp.photos.views.length) ||
+        (followUp.measurements.enabled && !followUp.measurements.fields.length)
+      ) {
+        return true;
+      }
+    }
+    return false;
+}
+
+function usePlanFollowUp(athlete, initialData, loadCoachSettings) {
+  const [followUpDraft, setFollowUpDraft] = useState(() =>
+    initialData?.followUp?.useCoachDefaults === false
+      ? mergeFollowUp(initialData.followUp)
+      : null,
+  );
+  const [needsCoachFollowUp] = useState(
+    loadCoachSettings &&
+      initialData?.followUp?.useCoachDefaults !== false &&
+      !initialData?.effectiveFollowUp,
+  );
+  const [coachFollowUp, setCoachFollowUp] = useState(
+    initialData?.effectiveFollowUp,
+  );
+  const [followUpLoading, setFollowUpLoading] = useState(needsCoachFollowUp);
+  const [followUpError, setFollowUpError] = useState("");
+  const [followUpAttempt, setFollowUpAttempt] = useState(0);
+  const followUp = followUpDraft || {
+    ...mergeFollowUp(coachFollowUp),
+    useCoachDefaults: true,
+  };
+  useEffect(() => {
+    if (!needsCoachFollowUp) return;
+    let active = true;
+    api
+      .getCoachWorkflowSettings()
+      .then((settings) => {
+        if (!active) return;
+        if (!settings?.followUp) throw new Error("Missing follow-up settings");
+        setCoachFollowUp(settings.followUp);
+        setFollowUpLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setFollowUpError("No se pudieron cargar tus tareas de seguimiento.");
+        setFollowUpLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [needsCoachFollowUp, followUpAttempt]);
+
+  const updateFollowUp = (key, changes) =>
+    setFollowUpDraft((current) => ({
+      ...(current || followUp),
+      useCoachDefaults: false,
+      [key]: { ...(current || followUp)[key], ...changes },
+    }));
+
+  const enabledFollowUpCount = [
+    followUp.checkIn,
+    followUp.weight,
+    followUp.photos,
+    followUp.measurements,
+    followUp.review,
+    followUp.finalEvaluation,
+  ].filter((item) => item.enabled).length;
+
+  const activeFollowUpLabels = [
+    ["Check-in", followUp.checkIn.enabled],
+    ["Peso", followUp.weight.enabled],
+    ["Fotos", followUp.photos.enabled],
+    ["Medidas", followUp.measurements.enabled],
+    ["Revisión", followUp.review.enabled],
+    ["Evaluación final", followUp.finalEvaluation.enabled],
+  ]
+    .filter(([, enabled]) => enabled)
+    .map(([label]) => label);
+
+  const followUpScreen = () => (
+    <div className="plan-editor__followup space-y-4">
+      <AthleteContext athlete={athlete} compact />
+      {followUpLoading ? (
+        <p
+          role="status"
+          className="py-4 text-sm text-[color:var(--text-muted)]"
+        >
+          Cargando tus tareas de seguimiento…
+        </p>
+      ) : followUpError ? (
+        <div role="alert" className="space-y-2 text-sm">
+          <p>{followUpError}</p>
+          <button
+            type="button"
+            className="min-h-11 underline"
+            onClick={() => {
+              setFollowUpError("");
+              setFollowUpLoading(true);
+              setFollowUpAttempt((current) => current + 1);
+            }}
+          >
+            Reintentar
+          </button>
+        </div>
+      ) : (
+        <>
+          <header className="plan-editor__followup-heading flex items-end justify-between gap-3 px-0.5">
+            <div className="min-w-0">
+              <h1 className="text-xs font-bold uppercase tracking-[0.08em] text-[color:var(--text-muted)]">
+                Tareas de seguimiento
+              </h1>
+              <p className="plan-editor__followup-hint mt-0.5 text-[11px] leading-4 text-[color:var(--text-muted)]">
+                Personaliza las tareas del alumno.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-[color:var(--surface-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[color:var(--text-muted)]">
+              {enabledFollowUpCount} {enabledFollowUpCount === 1 ? "activa" : "activas"}
+            </span>
+          </header>
+          <div className="space-y-2.5">
+            <FollowUpCard
+              image="/images/daily-checkin-card.webp"
+              title="Check-in"
+              subtitle={
+                followUp.checkIn.cadence === "workout_days"
+                  ? "Cada día de entrenamiento"
+                  : followUp.checkIn.cadence === "daily"
+                    ? "Todos los días"
+                    : `Cada semana, ${DAY_NAMES[(followUp.checkIn.weekdays?.[0] || 1) - 1]}`
+              }
+              enabled={followUp.checkIn.enabled}
+              onEnabled={(enabled) => updateFollowUp("checkIn", { enabled })}
+            >
+              <select
+                value={followUp.checkIn.cadence}
+                onChange={(event) =>
+                  updateFollowUp("checkIn", { cadence: event.target.value })
+                }
+                className="min-h-11 w-full rounded-xl bg-[color:var(--surface-subtle)] px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]"
+              >
+                <option value="workout_days">Días de entrenamiento</option>
+                <option value="daily">Todos los días</option>
+                <option value="weekly">Una vez por semana</option>
+              </select>
+              {followUp.checkIn.cadence === "weekly" ? (
+                <select
+                  value={followUp.checkIn.weekdays?.[0] || 1}
+                  onChange={(event) =>
+                    updateFollowUp("checkIn", {
+                      weekdays: [Number(event.target.value)],
+                    })
+                  }
+                  className="mt-2 min-h-11 w-full rounded-xl bg-[color:var(--surface-subtle)] px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]"
+                >
+                  {WEEKDAY_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+            </FollowUpCard>
+            <FollowUpCard
+              image="/images/daily-weight-card.webp"
+              title="Peso"
+              subtitle={`${cadenceText(followUp.weight)}${(followUp.weight.frequencyUnit || "week") === "week" ? ` · ${DAY_NAMES[(followUp.weight.weekday || 1) - 1]}` : ""}`}
+              enabled={followUp.weight.enabled}
+              onEnabled={(enabled) => updateFollowUp("weight", { enabled })}
+              required={followUp.weight.required}
+              onRequired={(required) => updateFollowUp("weight", { required })}
+            >
+              <FrequencyEditor
+                value={followUp.weight}
+                onChange={(changes) => updateFollowUp("weight", changes)}
+                showWeekday
+              />
+            </FollowUpCard>
+            <FollowUpCard
+              image="/images/daily-progress-photos-card.webp"
+              title="Fotos de progreso"
+              subtitle={`${cadenceText(followUp.photos)} · ${followUp.photos.views.length} ${followUp.photos.views.length === 1 ? "vista" : "vistas"}`}
+              enabled={followUp.photos.enabled}
+              onEnabled={(enabled) => updateFollowUp("photos", { enabled })}
+              required={followUp.photos.required}
+              onRequired={(required) => updateFollowUp("photos", { required })}
+            >
+              <FrequencyEditor
+                value={followUp.photos}
+                onChange={(changes) => updateFollowUp("photos", changes)}
+              />
+              <div className="mt-4">
+                <PhotoViewSelector
+                  multiple
+                  label="Vistas solicitadas"
+                  hint="El alumno verá estas opciones al registrar su progreso."
+                  options={PHOTO_VIEWS}
+                  value={followUp.photos.views}
+                  onChange={(views) => updateFollowUp("photos", { views })}
+                />
+              </div>
+            </FollowUpCard>
+            <FollowUpCard
+              image="/images/daily-measurements-card.webp"
+              title="Medidas"
+              subtitle={cadenceText(followUp.measurements)}
+              enabled={followUp.measurements.enabled}
+              onEnabled={(enabled) =>
+                updateFollowUp("measurements", { enabled })
+              }
+              required={followUp.measurements.required}
+              onRequired={(required) =>
+                updateFollowUp("measurements", { required })
+              }
+            >
+              <FrequencyEditor
+                value={followUp.measurements}
+                onChange={(changes) => updateFollowUp("measurements", changes)}
+              />
+              <div className="mt-3 flex flex-wrap gap-2">
+                {MEASUREMENT_FIELDS.map(([value, label]) => {
+                  const selected = followUp.measurements.fields.includes(value);
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() =>
+                        updateFollowUp("measurements", {
+                          fields: selected
+                            ? followUp.measurements.fields.filter(
+                                (item) => item !== value,
+                              )
+                            : [...followUp.measurements.fields, value],
+                        })
+                      }
+                      className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${selected ? "bg-[#181918] text-white dark:bg-[#eeeae2] dark:text-black" : "bg-[color:var(--surface-subtle)]"}`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </FollowUpCard>
+            <FollowUpCard
+              image="/images/daily-planning-card.webp"
+              title="Revisión del plan"
+              subtitle={`Cada ${followUp.review.intervalWeeks} semanas`}
+              enabled={followUp.review.enabled}
+              onEnabled={(enabled) => updateFollowUp("review", { enabled })}
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <label className="plan-type-label text-[color:var(--text-muted)]">
+                  Revisar cada (semanas)
+                  <input
+                    type="number"
+                    min="1"
+                    max="12"
+                    value={followUp.review.intervalWeeks}
+                    onChange={(event) =>
+                      updateFollowUp("review", {
+                        intervalWeeks: Number(event.target.value),
+                      })
+                    }
+                    className="mt-1 min-h-11 w-full rounded-xl bg-[color:var(--surface-subtle)] px-3 text-sm text-[color:var(--text)]"
+                  />
+                </label>
+                <label className="plan-type-label text-[color:var(--text-muted)]">
+                  Avisarme antes (días)
+                  <input
+                    type="number"
+                    min="0"
+                    max="14"
+                    value={followUp.review.leadDays}
+                    onChange={(event) =>
+                      updateFollowUp("review", {
+                        leadDays: Number(event.target.value),
+                      })
+                    }
+                    className="mt-1 min-h-11 w-full rounded-xl bg-[color:var(--surface-subtle)] px-3 text-sm text-[color:var(--text)]"
+                  />
+                </label>
+              </div>
+            </FollowUpCard>
+            <FollowUpCard
+              image="/images/daily-final-assessment-card.webp"
+              title="Evaluación final"
+              subtitle="Al finalizar el bloque"
+              enabled={followUp.finalEvaluation.enabled}
+              onEnabled={(enabled) =>
+                updateFollowUp("finalEvaluation", { enabled })
+              }
+            >
+              <p className="text-xs leading-5 text-[color:var(--text-muted)]">
+                Se solicitará antes de preparar el siguiente bloque.
+              </p>
+            </FollowUpCard>
+          </div>
+          <p className="plan-editor__mission-hint rounded-[14px] bg-[#eeebe5] px-3 py-2.5 text-center text-xs font-medium text-[#514d46]">
+            Check-in, peso, fotos, medidas y evaluación aparecerán en las
+            misiones de {athlete?.name?.split(" ")[0]}. La revisión del plan es
+            un recordatorio privado para ti.
+          </p>
+        </>
+      )}
+    </div>
+  );
+
+
+  return { followUp, followUpDraft, followUpScreen, followUpLoading, followUpError, enabledFollowUpCount, activeFollowUpLabels };
+}
+
+const planId = (plan) => String(plan?._id || plan?.id || "");
+
+export default function CoachPlanModal(props) {
+  const { initialData, initialPlanTemplateId, planTemplates = [], manageRoutinesSeparately } = props;
+  const [picked, setPicked] = useState(null);
+  const template = picked || (!planId(initialData) && initialPlanTemplateId && planTemplates.find((item) => planId(item) === initialPlanTemplateId));
+  if ((planId(initialData) && !props.athletePlan) || manageRoutinesSeparately) {
+    return <PlanEditor {...props} initialPlanTemplateId={planId(template) || initialPlanTemplateId} />;
+  }
+  return <CoachWeekEditor {...props} template={template} onPick={setPicked} />;
+}
+
+function CoachWeekEditor({
+  athlete, athletePlan = false, initialData, templates = [], planTemplates = [],
+  template, onPick, currentPlan, scheduledPlan, onSave, onClose,
+  onCreateRoutine, suspended, addedRoutineId, loadCoachSettings = true,
+  assignedRoutines = [], onCustomizeRoutine,
+}) {
+  const [panel, setPanel] = useState("");
+  const [pending, setPending] = useState(null);
+  const [notify, setNotify] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [replacement, setReplacement] = useState(null);
+  const {
+    followUp, followUpDraft, followUpScreen, enabledFollowUpCount, followUpLoading, followUpError,
+  } = usePlanFollowUp(athlete, initialData, athletePlan && loadCoachSettings);
+  const base = template || initialData;
+  const slots = base?.weeklySchedule || [];
+  const cycle = base?.scheduleMode && base.scheduleMode !== "fixed";
+  const existing = Boolean(planId(initialData));
+  const editing = existing && initialData.status !== "draft";
+  const [originalFollowUp] = useState(followUpDraft);
+  const library = new Map(templates.map(item => [String(item.id || item._id), item]));
+  const individualDays = {};
+  if (existing) {
+    slots.forEach((slot, index) => {
+      if (!slot.routineId || !slot.sourceRoutineId) return;
+      const copy = assignedRoutines.find(item => String(item.id || item._id) === String(slot.routineId));
+      if (!copy) return;
+      const id = String(slot.sourceRoutineId);
+      const assigned = { ...copy, id, _id: id, trainingPlanId: planId(initialData) };
+      if (copy.trainingPlanSlotId) individualDays[slot.dayIndex || index + 1] = assigned;
+      else library.set(id, assigned);
+    });
+  }
+  const goal = athlete?.profile?.goal;
+  const warning = athletePlan && intakeWarning(athlete);
+  const frequency = athlete?.profile?.weeklyFrequency;
+  const initial = {
+    individualDays, editing, status: initialData?.status, endDate: initialData?.endDate,
+    goal: base?.goal || (goal ? profileGoal(goal) : "General"),
+    level: base?.level || athlete?.profile?.experienceLevel || "beginner",
+    durationWeeks: base?.durationWeeks || 4,
+    startDate: String(initialData?.startDate || "").slice(0, 10) || getLocalPlanDate(),
+    name: base?.name || "",
+    notes: base?.notes || base?.description || "",
+    dayRoutines: {},
+    restDays: [],
+  };
+  slots.forEach((slot, i) => {
+    const day = normalizeDayActivity(slot);
+    const index = day.dayIndex || i + 1;
+    if (day.type === "rest") initial.restDays.push(index);
+    else if (day.sourceRoutineId || day.routineId) {
+      initial.dayRoutines[index] = String(day.sourceRoutineId || day.routineId);
+    }
+  });
+  const buildPlan = ({ overrides, individualDays: edits, startDate, name, durationWeeks, goal, level, notes }) => {
+    const catalog = template?.catalogSource === "training_plan";
+    const weeklySchedule = (cycle ? slots : DAY_NAMES).map((_, i) => {
+      const dayIndex = i + 1;
+      const id = overrides[dayIndex] || "";
+      const slot = slots.find((day, index) => (day.dayIndex || index + 1) === dayIndex);
+      const custom = edits?.[dayIndex];
+      const unchanged = existing && id && initial.dayRoutines[dayIndex] === id &&
+        (!individualDays[dayIndex] || custom);
+      const focus = custom?.localEdit ? custom.name : unchanged ? slot?.focus : library.get(id)?.name;
+      return {
+        dayIndex, order: (existing && slot?.order) || dayIndex, slotId: (existing && slot?.slotId) || `slot_${dayIndex}`,
+        type: id ? "training" : "rest",
+        ...(custom?.localEdit && { customRoutine: {
+          name: custom.name, exercises: custom.exercises, exerciseOrderMode: custom.exerciseOrderMode,
+        } }),
+        focus: (focus || "").slice(0, 80),
+        sourceRoutineId: id, routineId: unchanged ? slot?.routineId || "" : "",
+      };
+    });
+    return {
+      name, durationWeeks, level, goal, weeklySchedule, scheduleMode: base?.scheduleMode || "fixed",
+      ...(athletePlan ? {
+        startDate, notes: notes.trim(), followUp,
+        planTemplateId: existing ? initialData.planTemplateId : !catalog && template ? planId(template) : null,
+        sourcePlanId: existing ? initialData.sourcePlanId : catalog ? planId(template) : null,
+      } : { description: notes.trim() }),
+    };
+  };
+
+  const prepare = async (values, draft = false) => {
+    if (!values.selectedDays.length) throw new Error("Elige al menos una rutina para guardar el borrador.");
+    if (invalidFollowUp(followUp)) throw new Error("Revisa las frecuencias, vistas y medidas de Seguimiento.");
+    const payload = buildPlan(values);
+    if (draft || !athletePlan || editing) {
+      await onSave(payload, { activate: false });
+      return;
+    }
+    setError("");
+    setPending(payload);
+  };
+  const confirm = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onSave(pending, { activate: true, notifyAthlete: notify });
+    } catch (failure) {
+      setError(failure?.response?.data?.message || failure.message || "No se pudo asignar el plan.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const closePanel = () => { setPanel(""); setReplacement(null); };
+  const select = (item) => {
+    closePanel();
+    onPick(item);
+  };
+  const followUpLabel = followUpLoading ? "Cargando tareas…" : followUpError
+    ? "Revisar configuración" : `${enabledFollowUpCount} ${enabledFollowUpCount === 1 ? "activa" : "activas"} · ${followUp.useCoachDefaults ? "Según tu perfil" : "Personalizadas"}`;
+  return (
+    <>
+      <QuickPlanSetup
+        key={planId(template) || planId(initialData)}
+        routines={Array.from(library.values())}
+        onCustomizeRoutine={athletePlan ? onCustomizeRoutine : undefined}
+        initialValues={initial}
+        cycleLength={cycle ? slots.length : 0}
+        additionalGoals={GOALS}
+        covered={Boolean(panel || pending)}
+        externalChanges={Boolean(template || (initialData && !existing) || followUpDraft !== originalFollowUp)}
+        onCreateRoutine={onCreateRoutine}
+        suspended={suspended}
+        addedRoutineId={addedRoutineId}
+        onClose={onClose}
+        onCreate={prepare}
+        onSaveDraft={athletePlan && !editing ? (values) => prepare(values, true) : undefined}
+        durationOnly={!athletePlan}
+        saveLabel={editing ? "Guardar cambios" : athletePlan ? undefined : "Guardar plantilla"}
+        context={(changed) => (
+          <>
+            <div className="coach-week-context">
+              <div>
+                <strong>{athletePlan ? athlete.name : "Plantilla reutilizable"}</strong>
+                {athletePlan && frequency > 0 && <small>{frequency} {Number(frequency) === 1 ? "día" : "días"} por semana</small>}
+              </div>
+              {!existing && planTemplates.length > 0 && (
+                <button type="button" aria-haspopup="dialog" onClick={() => setPanel(changed ? "replace" : "templates")}>
+                  {template ? "Cambiar plantilla" : "Usar una plantilla"}
+                </button>
+              )}
+            </div>
+            {warning && <p className="quick-plan__notice"><strong>Ten en cuenta</strong> · {warning}</p>}
+          </>
+        )}
+        extraSettings={athletePlan && (
+          <button type="button" className="quick-plan__setting" aria-haspopup="dialog" aria-label="Seguimiento" onClick={() => setPanel("followUp")}>
+            <ClipboardCheck className="quick-plan__setting-icon" aria-hidden="true" />
+            <span className="quick-plan__setting-copy"><strong>Seguimiento</strong><span>{followUpLabel}</span></span>
+            <ChevronRight size={17} aria-hidden="true" />
+          </button>
+        )}
+      />
+      {panel && (
+        <Modal portal size="small" title={panel === "followUp" ? "Seguimiento" : "Usar una plantilla"}
+          onClose={closePanel} overlayClassName="quick-plan-day-overlay"
+          dialogClassName={panel === "followUp" ? "coach-week-sheet quick-plan-settings-dialog" : "coach-week-sheet"}
+          contentClassName={panel === "followUp" ? "quick-plan-settings-dialog__body" : ""}
+          footerClassName={panel === "followUp" ? "quick-plan-settings-dialog__footer" : ""}
+          footer={panel === "followUp" ? <Button className="w-full" onClick={closePanel}>Listo</Button> : undefined}
+        >
+          {panel === "followUp" ? followUpScreen() : replacement ? (
+            <div className="grid gap-3 text-sm">
+              <p>«{replacement.name}» reemplazará los días y detalles de esta semana.</p>
+              <Button onClick={() => select(replacement)}>Reemplazar semana</Button>
+              <Button variant="ghost" onClick={closePanel}>Conservar mis cambios</Button>
+            </div>
+          ) : planTemplates.map((item) => (
+            <button key={planId(item)} className="quick-plan__setting" type="button"
+              onClick={() => panel === "replace" ? setReplacement(item) : select(item)}>
+              <span className="quick-plan__setting-copy">
+                <strong>{item.name}</strong>
+                <span>{item.durationWeeks} semanas · {item.scheduleMode && item.scheduleMode !== "fixed" ? "Ciclo flexible" : "Semana fija"}</span>
+              </span>
+              <ChevronRight size={17} aria-hidden="true" />
+            </button>
+          ))}
+        </Modal>
+      )}
+      {pending && (
+        <CoachPlanActivationDialog
+          athlete={athlete} plan={pending} currentPlan={currentPlan} scheduledPlan={scheduledPlan}
+          notifyAthlete={notify} onNotifyChange={setNotify}
+          saving={saving} error={error} onConfirm={confirm} onClose={() => setPending(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function PlanEditor({
   athlete,
   templates = [],
   planTemplates = [],
@@ -580,26 +1115,10 @@ export default function CoachPlanModal({
       : initialData?.scheduleMode || requestedTemplate?.scheduleMode || "fixed",
   );
   const [notes, setNotes] = useState(initialData?.notes || "");
-  const [followUpDraft, setFollowUpDraft] = useState(() =>
-    initialData?.followUp?.useCoachDefaults === false
-      ? mergeFollowUp(initialData.followUp)
-      : null,
-  );
-  const [needsCoachFollowUp] = useState(
-    loadCoachSettings &&
-      initialData?.followUp?.useCoachDefaults !== false &&
-      !initialData?.effectiveFollowUp,
-  );
-  const [coachFollowUp, setCoachFollowUp] = useState(
-    initialData?.effectiveFollowUp,
-  );
-  const [followUpLoading, setFollowUpLoading] = useState(needsCoachFollowUp);
-  const [followUpError, setFollowUpError] = useState("");
-  const [followUpAttempt, setFollowUpAttempt] = useState(0);
-  const followUp = followUpDraft || {
-    ...mergeFollowUp(coachFollowUp),
-    useCoachDefaults: true,
-  };
+  const {
+    followUp, followUpDraft, followUpScreen, followUpLoading, followUpError,
+    enabledFollowUpCount, activeFollowUpLabels,
+  } = usePlanFollowUp(athlete, initialData, loadCoachSettings);
   const [schedule, setSchedule] = useState(() => {
     const value = initialData?.weeklySchedule?.length
       ? initialData.weeklySchedule
@@ -691,27 +1210,6 @@ export default function CoachPlanModal({
   const dirty = signature !== initialSignature;
 
   useEffect(() => {
-    if (!needsCoachFollowUp) return;
-    let active = true;
-    api
-      .getCoachWorkflowSettings()
-      .then((settings) => {
-        if (!active) return;
-        if (!settings?.followUp) throw new Error("Missing follow-up settings");
-        setCoachFollowUp(settings.followUp);
-        setFollowUpLoading(false);
-      })
-      .catch(() => {
-        if (!active) return;
-        setFollowUpError("No se pudieron cargar tus tareas de seguimiento.");
-        setFollowUpLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [needsCoachFollowUp, followUpAttempt]);
-
-  useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     dialogRef.current?.focus();
@@ -762,13 +1260,6 @@ export default function CoachPlanModal({
     }
     else onClose();
   };
-
-  const updateFollowUp = (key, changes) =>
-    setFollowUpDraft((current) => ({
-      ...(current || followUp),
-      useCoachDefaults: false,
-      [key]: { ...(current || followUp)[key], ...changes },
-    }));
 
   const updateDay = (index, changes) =>
     setSchedule((current) =>
@@ -963,28 +1454,7 @@ export default function CoachPlanModal({
       setSaveError("Añade al menos una sesión de entrenamiento.");
       return;
     }
-    if (!followUp.useCoachDefaults) {
-      const invalid = ["weight", "photos", "measurements"].some((key) => {
-        const rule = followUp[key];
-        const count = Number(rule.frequencyInterval ?? rule.intervalWeeks);
-        return (
-          rule.enabled && (!Number.isInteger(count) || count < 1 || count > 90)
-        );
-      });
-      const reviewInvalid =
-        followUp.review.enabled &&
-        (!Number.isInteger(Number(followUp.review.intervalWeeks)) ||
-          Number(followUp.review.intervalWeeks) < 1 ||
-          Number(followUp.review.intervalWeeks) > 12 ||
-          !Number.isInteger(Number(followUp.review.leadDays)) ||
-          Number(followUp.review.leadDays) < 0 ||
-          Number(followUp.review.leadDays) > 14);
-      if (
-        invalid ||
-        reviewInvalid ||
-        (followUp.photos.enabled && !followUp.photos.views.length) ||
-        (followUp.measurements.enabled && !followUp.measurements.fields.length)
-      ) {
+    if (invalidFollowUp(followUp)) {
         setCloseConfirmationOpen(false);
         setStep(3);
         if (!isEditing) setCustomizingFollowUp(true);
@@ -992,7 +1462,6 @@ export default function CoachPlanModal({
           "Revisa las frecuencias y selecciona al menos una vista de fotos o medida en las tareas activas.",
         );
         return;
-      }
     }
     setSaveError("");
     setSaving(true);
@@ -1372,6 +1841,8 @@ export default function CoachPlanModal({
               ChartNoAxesColumnIncreasing,
               Flame,
               Activity,
+              Scale,
+              Target,
             ][index];
             return (
               <button
@@ -1705,253 +2176,6 @@ export default function CoachPlanModal({
         <Info className="h-4 w-4" />
         Marca los días de entrenamiento. Los demás son descanso.
       </p>
-    </div>
-  );
-
-  const enabledFollowUpCount = [
-    followUp.checkIn,
-    followUp.weight,
-    followUp.photos,
-    followUp.measurements,
-    followUp.review,
-    followUp.finalEvaluation,
-  ].filter((item) => item.enabled).length;
-
-  const activeFollowUpLabels = [
-    ["Check-in", followUp.checkIn.enabled],
-    ["Peso", followUp.weight.enabled],
-    ["Fotos", followUp.photos.enabled],
-    ["Medidas", followUp.measurements.enabled],
-    ["Revisión", followUp.review.enabled],
-    ["Evaluación final", followUp.finalEvaluation.enabled],
-  ]
-    .filter(([, enabled]) => enabled)
-    .map(([label]) => label);
-
-  const followUpScreen = () => (
-    <div className="plan-editor__followup space-y-4">
-      <AthleteContext athlete={athlete} compact />
-      {followUpLoading ? (
-        <p
-          role="status"
-          className="py-4 text-sm text-[color:var(--text-muted)]"
-        >
-          Cargando tus tareas de seguimiento…
-        </p>
-      ) : followUpError ? (
-        <div role="alert" className="space-y-2 text-sm">
-          <p>{followUpError}</p>
-          <button
-            type="button"
-            className="min-h-11 underline"
-            onClick={() => {
-              setFollowUpError("");
-              setFollowUpLoading(true);
-              setFollowUpAttempt((current) => current + 1);
-            }}
-          >
-            Reintentar
-          </button>
-        </div>
-      ) : (
-        <>
-          <header className="plan-editor__followup-heading flex items-end justify-between gap-3 px-0.5">
-            <div className="min-w-0">
-              <h1 className="text-xs font-bold uppercase tracking-[0.08em] text-[color:var(--text-muted)]">
-                Tareas de seguimiento
-              </h1>
-              <p className="plan-editor__followup-hint mt-0.5 text-[11px] leading-4 text-[color:var(--text-muted)]">
-                Ajusta tus tareas del perfil para este alumno.
-              </p>
-            </div>
-            <span className="shrink-0 rounded-full bg-[color:var(--surface-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[color:var(--text-muted)]">
-              {enabledFollowUpCount} activas
-            </span>
-          </header>
-          <div className="space-y-2.5">
-            <FollowUpCard
-              icon={ClipboardCheck}
-              title="Check-in"
-              subtitle={
-                followUp.checkIn.cadence === "workout_days"
-                  ? "Cada día de entrenamiento"
-                  : followUp.checkIn.cadence === "daily"
-                    ? "Todos los días"
-                    : `Cada semana, ${DAY_NAMES[(followUp.checkIn.weekdays?.[0] || 1) - 1]}`
-              }
-              enabled={followUp.checkIn.enabled}
-              onEnabled={(enabled) => updateFollowUp("checkIn", { enabled })}
-            >
-              <select
-                value={followUp.checkIn.cadence}
-                onChange={(event) =>
-                  updateFollowUp("checkIn", { cadence: event.target.value })
-                }
-                className="min-h-11 w-full rounded-xl bg-[color:var(--surface-subtle)] px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]"
-              >
-                <option value="workout_days">Días de entrenamiento</option>
-                <option value="daily">Todos los días</option>
-                <option value="weekly">Una vez por semana</option>
-              </select>
-              {followUp.checkIn.cadence === "weekly" ? (
-                <select
-                  value={followUp.checkIn.weekdays?.[0] || 1}
-                  onChange={(event) =>
-                    updateFollowUp("checkIn", {
-                      weekdays: [Number(event.target.value)],
-                    })
-                  }
-                  className="mt-2 min-h-11 w-full rounded-xl bg-[color:var(--surface-subtle)] px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]"
-                >
-                  {WEEKDAY_OPTIONS.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-            </FollowUpCard>
-            <FollowUpCard
-              icon={Scale}
-              title="Peso"
-              subtitle={`${cadenceText(followUp.weight)}${(followUp.weight.frequencyUnit || "week") === "week" ? ` · ${DAY_NAMES[(followUp.weight.weekday || 1) - 1]}` : ""}`}
-              enabled={followUp.weight.enabled}
-              onEnabled={(enabled) => updateFollowUp("weight", { enabled })}
-              required={followUp.weight.required}
-              onRequired={(required) => updateFollowUp("weight", { required })}
-            >
-              <FrequencyEditor
-                value={followUp.weight}
-                onChange={(changes) => updateFollowUp("weight", changes)}
-                showWeekday
-              />
-            </FollowUpCard>
-            <FollowUpCard
-              icon={Camera}
-              title="Fotos de progreso"
-              subtitle={`${cadenceText(followUp.photos)} · ${followUp.photos.views.length} ${followUp.photos.views.length === 1 ? "vista" : "vistas"}`}
-              enabled={followUp.photos.enabled}
-              onEnabled={(enabled) => updateFollowUp("photos", { enabled })}
-              required={followUp.photos.required}
-              onRequired={(required) => updateFollowUp("photos", { required })}
-            >
-              <FrequencyEditor
-                value={followUp.photos}
-                onChange={(changes) => updateFollowUp("photos", changes)}
-              />
-              <div className="mt-4">
-                <PhotoViewSelector
-                  multiple
-                  label="Vistas solicitadas"
-                  hint="El alumno verá estas opciones al registrar su progreso."
-                  options={PHOTO_VIEWS}
-                  value={followUp.photos.views}
-                  onChange={(views) => updateFollowUp("photos", { views })}
-                />
-              </div>
-            </FollowUpCard>
-            <FollowUpCard
-              icon={Ruler}
-              title="Medidas"
-              subtitle={cadenceText(followUp.measurements)}
-              enabled={followUp.measurements.enabled}
-              onEnabled={(enabled) =>
-                updateFollowUp("measurements", { enabled })
-              }
-              required={followUp.measurements.required}
-              onRequired={(required) =>
-                updateFollowUp("measurements", { required })
-              }
-            >
-              <FrequencyEditor
-                value={followUp.measurements}
-                onChange={(changes) => updateFollowUp("measurements", changes)}
-              />
-              <div className="mt-3 flex flex-wrap gap-2">
-                {MEASUREMENT_FIELDS.map(([value, label]) => {
-                  const selected = followUp.measurements.fields.includes(value);
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() =>
-                        updateFollowUp("measurements", {
-                          fields: selected
-                            ? followUp.measurements.fields.filter(
-                                (item) => item !== value,
-                              )
-                            : [...followUp.measurements.fields, value],
-                        })
-                      }
-                      className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${selected ? "bg-[#181918] text-white dark:bg-[#eeeae2] dark:text-black" : "bg-[color:var(--surface-subtle)]"}`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </FollowUpCard>
-            <FollowUpCard
-              icon={Target}
-              title="Revisión del plan"
-              subtitle={`Cada ${followUp.review.intervalWeeks} semanas`}
-              enabled={followUp.review.enabled}
-              onEnabled={(enabled) => updateFollowUp("review", { enabled })}
-            >
-              <div className="grid grid-cols-2 gap-2">
-                <label className="plan-type-label text-[color:var(--text-muted)]">
-                  Revisar cada (semanas)
-                  <input
-                    type="number"
-                    min="1"
-                    max="12"
-                    value={followUp.review.intervalWeeks}
-                    onChange={(event) =>
-                      updateFollowUp("review", {
-                        intervalWeeks: Number(event.target.value),
-                      })
-                    }
-                    className="mt-1 min-h-11 w-full rounded-xl bg-[color:var(--surface-subtle)] px-3 text-sm text-[color:var(--text)]"
-                  />
-                </label>
-                <label className="plan-type-label text-[color:var(--text-muted)]">
-                  Avisarme antes (días)
-                  <input
-                    type="number"
-                    min="0"
-                    max="14"
-                    value={followUp.review.leadDays}
-                    onChange={(event) =>
-                      updateFollowUp("review", {
-                        leadDays: Number(event.target.value),
-                      })
-                    }
-                    className="mt-1 min-h-11 w-full rounded-xl bg-[color:var(--surface-subtle)] px-3 text-sm text-[color:var(--text)]"
-                  />
-                </label>
-              </div>
-            </FollowUpCard>
-            <FollowUpCard
-              icon={FileText}
-              title="Evaluación final"
-              subtitle="Al finalizar el bloque"
-              enabled={followUp.finalEvaluation.enabled}
-              onEnabled={(enabled) =>
-                updateFollowUp("finalEvaluation", { enabled })
-              }
-            >
-              <p className="text-xs leading-5 text-[color:var(--text-muted)]">
-                Se solicitará antes de preparar el siguiente bloque.
-              </p>
-            </FollowUpCard>
-          </div>
-          <p className="plan-editor__mission-hint rounded-[14px] bg-[#eeebe5] px-3 py-2.5 text-center text-xs font-medium text-[#514d46]">
-            Check-in, peso, fotos, medidas y evaluación aparecerán en las
-            misiones de {athlete?.name?.split(" ")[0]}. La revisión del plan es
-            un recordatorio privado para ti.
-          </p>
-        </>
-      )}
     </div>
   );
 

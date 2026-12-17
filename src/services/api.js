@@ -161,8 +161,8 @@ export const api = {
   getNutritionDay: (params = {}, options = {}) =>
     request(`/api/nutrition/day?${new URLSearchParams(params)}`, options),
   getRecentNutrition: (options = {}) => request("/api/nutrition/recent", options),
-  getNutritionWeek: (start, options = {}) =>
-    request(`/api/nutrition/week?${new URLSearchParams({ start })}`, options),
+  getNutritionWeek: (start, { athleteId, ...options } = {}) =>
+    request(`/api/nutrition/week?${new URLSearchParams({ start, ...(athleteId && { athleteId }) })}`, options),
   getFoodPortions: (foodId, options = {}) =>
     request(
       `/api/nutrition/foods/${encodeURIComponent(foodId)}/portions`,

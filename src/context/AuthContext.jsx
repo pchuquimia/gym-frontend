@@ -77,7 +77,7 @@ const clearUserScopedStorage = () => {
   try {
     USER_STORAGE_KEYS.forEach((key) => window.localStorage.removeItem(key));
     Object.keys(window.localStorage)
-      .filter((key) => key.startsWith("exercise_thumb_") || key.startsWith("rirfit_invitation_links_"))
+      .filter((key) => key.startsWith("exercise_thumb_") || key.startsWith("rirfit_invitation_links_") || key.startsWith("rirfit_coach_week_routine_"))
       .forEach((key) => window.localStorage.removeItem(key));
   } catch {
     // Some mobile browsers restrict storage in private mode.

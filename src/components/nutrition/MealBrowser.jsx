@@ -72,6 +72,7 @@ export default function MealBrowser({
   library,
   allowPhoto,
   foods,
+  planning = false,
   pendingCount = 0,
   planned,
   step,
@@ -82,7 +83,7 @@ export default function MealBrowser({
   const recipes = tab === "recipes";
   const database = tab === "search";
   const search = useFoodSearch(database ? query : "");
-  const meals = library.history.data?.meals || [];
+  const meals = library.history?.data?.meals || [];
   const matches = (food) => normalize(food.name).includes(normalize(query));
   const seen = new Set();
   const recent = meals
@@ -108,7 +109,7 @@ export default function MealBrowser({
       )
     : meals;
   const showHistory = recipes || (database && !searching);
-  const showMeals = showHistory && !step;
+  const showMeals = !planning && showHistory && !step;
   const planFoods = [
     ...new Map(planned.map((food) => [foodKey(food), food])).values(),
   ];
@@ -125,7 +126,8 @@ export default function MealBrowser({
           className="nutrition-dialog meal-browser"
           onOpenAutoFocus={(e) => {
             e.preventDefault();
-            e.currentTarget.focus();
+            if (planning) input.current.focus();
+            else e.currentTarget.focus();
           }}
           onEscapeKeyDown={(e) => {
             if (menu) {
@@ -145,7 +147,11 @@ export default function MealBrowser({
                   <Search size={19} strokeWidth={2.4} />
                   <input
                     ref={input}
-                    aria-label="Buscar alimentos"
+                    aria-label={
+                      planning
+                        ? "Buscar macros · " + mealName
+                        : "Buscar alimentos"
+                    }
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onFocus={() => setMenu(false)}
@@ -199,7 +205,7 @@ export default function MealBrowser({
                 <button type="button" onClick={onManual}>
                   Crear alimento
                 </button>
-                {!!planned.length && !step && (
+                {!planning && !!planned.length && !step && (
                   <button type="button" onClick={() => toggleTab("planned")}>
                     En tu plan
                   </button>
@@ -215,7 +221,22 @@ export default function MealBrowser({
               </div>
             )}
             {!recipes && (
-              <div className="catalog-tabs" role="group" aria-label="Catálogo">
+              <div
+                className={
+                  planning ? "catalog-tabs catalog-tabs--plan" : "catalog-tabs"
+                }
+                role="group"
+                aria-label="Catálogo"
+              >
+                {planning && !!planned.length && (
+                  <button
+                    type="button"
+                    aria-pressed={tab === "planned"}
+                    onClick={() => toggleTab("planned")}
+                  >
+                    En este plan
+                  </button>
+                )}
                 {tabs.map(([key, label, Icon]) => (
                   <button
                     type="button"
@@ -297,7 +318,7 @@ export default function MealBrowser({
             )}
             {personal && (
               <>
-                {tab === "created" && !searching && (
+                {!planning && tab === "created" && !searching && (
                   <button
                     type="button"
                     className="method-more"
@@ -376,6 +397,7 @@ export default function MealBrowser({
           <footer>
             {!step && (
               <MealMethodBar
+                planning={planning}
                 active={recipes ? "recipes" : "search"}
                 allowPhoto={allowPhoto}
                 onMethod={(key) => {
@@ -398,9 +420,13 @@ export default function MealBrowser({
               ) : (
                 <button
                   type="button"
-                  onClick={() => (foods.length ? onMethod("review") : onManual)}
+                  onClick={foods.length ? () => onMethod("review") : onManual}
                 >
-                  {foods.length ? "Ver (" + foods.length + ")" : "Crear"}{" "}
+                  {foods.length
+                    ? "Ver (" + foods.length + ")"
+                    : planning
+                      ? "Crear alimento"
+                      : "Crear"}{" "}
                   <ChevronRight size={16} />
                 </button>
               )}

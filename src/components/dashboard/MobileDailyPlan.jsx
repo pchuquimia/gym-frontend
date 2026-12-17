@@ -1,11 +1,9 @@
 import { hasSavedIntakeDraft } from "../../utils/coachIntakeQuestions";
-import { useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import Modal from "../shared/Modal";
-import { Check, ChevronRight, ArrowUpRight } from "lucide-react";
+import PendingReminder from "./PendingReminder";
+import { Check, ChevronRight } from "lucide-react";
 import DailyBanner from "./DailyBanner";
 import WorkoutSeriesCard from "./WorkoutMuscleChart";
-import { buildWorkoutWeeks } from "../../utils/workoutMuscleSeries";
+
 import DashboardPlanTrend from "./DashboardPlanTrend";
 import ProfileAvatar from "../profile/ProfileAvatar";
 import AthleteNotifications from "./AthleteNotifications";
@@ -322,64 +320,35 @@ const trackingStateLabels = {
 };
 
 function PendingRecords({ tasks, label, onOpen, readOnly }) {
-  const [open, setOpen] = useState(false);
-  const opener = useRef(null);
-  return createPortal(
-    <>
-      <div className="daily-tracking-reminder" role="status">
-        <button
-          type="button"
-          ref={opener}
-          className="daily-reminder"
-          aria-haspopup="dialog"
-          aria-label={label}
-          onClick={() => setOpen(true)}
-        >
-          <span className="daily-reminder__stack" aria-hidden="true">
-            {tasks.slice(0, 3).map((task) => (
-              <img
-                key={task.id || task.type}
-                src={DAILY_CARD_IMAGES[task.type] || DAILY_CARD_IMAGES.check_in}
-                alt=""
-              />
-            ))}
-          </span>
-          <span className="daily-reminder__copy">
-            <strong>{label}</strong>
-            <small>{tasks.map((task) => task.title).join(" · ")}</small>
-          </span>
-          <span className="daily-reminder__arrow">
-            <ArrowUpRight size={19} aria-hidden="true" />
-          </span>
-        </button>
-      </div>
-      {open && (
-        <Modal
-          title="Pendientes de hoy"
-          returnFocus={() => opener.current}
-          dialogClassName="daily-pending-sheet"
-          overlayClassName="daily-pending-overlay"
-          mobilePage
-          size="small"
-          onClose={() => setOpen(false)}
-        >
-          <div className="daily-tasks__cards">
-            {tasks.map((task) => (
-              <TrackingRegistration
-                key={task.id || task.type}
-                task={task}
-                readOnly={readOnly}
-                onOpen={() => {
-                  setOpen(false);
-                  onOpen(task);
-                }}
-              />
-            ))}
-          </div>
-        </Modal>
+  return (
+    <PendingReminder
+      label={label}
+      title="Pendientes de hoy"
+      detail={tasks.map((task) => task.title).join(" · ")}
+      images={tasks.slice(0, 3).map((task) => (
+        <img
+          key={task.id || task.type}
+          src={DAILY_CARD_IMAGES[task.type] || DAILY_CARD_IMAGES.check_in}
+          alt=""
+        />
+      ))}
+    >
+      {(close) => (
+        <div className="daily-tasks__cards">
+          {tasks.map((task) => (
+            <TrackingRegistration
+              key={task.id || task.type}
+              task={task}
+              readOnly={readOnly}
+              onOpen={() => {
+                close();
+                onOpen(task);
+              }}
+            />
+          ))}
+        </div>
       )}
-    </>,
-    document.body,
+    </PendingReminder>
   );
 }
 
@@ -526,41 +495,28 @@ function DailyTrackingRows({ tasks, onOpenTracking, readOnly }) {
   });
 }
 
-const SERIES_PREVIEW = [25, 62, 38, 75, 49, 85, 56, 70];
-
-function PreviewChart({ title, message, detail, trend = false }) {
+function PreviewChart({ message, detail }) {
   return (
     <div className="daily-chart-preview">
-      {title && <h2>{title}</h2>}
       <div className="daily-chart-preview__plot">
         <div className="daily-chart-preview__grid" aria-hidden="true">
-          {trend ? (
-            <svg
-              viewBox="0 0 300 100"
-              preserveAspectRatio="none"
-              className="daily-chart-preview__line"
-            >
-              <path
-                d="M0 81 L45 64 L93 72 L143 40 L192 49 L243 24 L300 11 V100 H0 Z"
-                fill="currentColor"
-                opacity=".22"
-              />
-              <path
-                d="M0 81 L45 64 L93 72 L143 40 L192 49 L243 24 L300 11"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-              />
-            </svg>
-          ) : (
-            SERIES_PREVIEW.map((height, index) => (
-              <span
-                key={index}
-                style={{ height: `${height}%` }}
-                data-stacked="true"
-              />
-            ))
-          )}
+          <svg
+            viewBox="0 0 300 100"
+            preserveAspectRatio="none"
+            className="daily-chart-preview__line"
+          >
+            <path
+              d="M0 81 L45 64 L93 72 L143 40 L192 49 L243 24 L300 11 V100 H0 Z"
+              fill="currentColor"
+              opacity=".22"
+            />
+            <path
+              d="M0 81 L45 64 L93 72 L143 40 L192 49 L243 24 L300 11"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+            />
+          </svg>
         </div>
         <div className="daily-chart-preview__veil">
           <p>
@@ -700,11 +656,6 @@ export default function MobileDailyPlan({
     !starterStage && (!journeyStage || journeyStage === "plan_assigned");
 
   const workoutCompleted = workoutTask?.type === "completed";
-  const seriesRecordedDays = workoutCompleted
-    ? buildWorkoutWeeks(workoutSeries, date)
-        .flat()
-        .filter((day) => day.completedSets > 0).length
-    : 0;
   const openTracking = (task) => {
     if (task.type === "weight") {
       onOpenWeighIn?.();
@@ -846,23 +797,11 @@ export default function MobileDailyPlan({
             {workoutCompleted && trackingSection}
           </div>
           <div className="daily-workspace__insights">
-            {workoutCompleted && seriesRecordedDays < 2 ? (
-              <PreviewChart
-                title="Series por entrenamiento"
-                message="Aquí verás tus series por músculo"
-                detail={
-                  seriesRecordedDays === 1
-                    ? "Completa series en un día más para ver la gráfica."
-                    : "Completa series en dos días distintos para ver la gráfica."
-                }
-              />
-            ) : (
-              <WorkoutSeriesCard
-                rows={workoutSeries}
-                date={date}
-                onOpenDetails={onOpenMuscleDetails}
-              />
-            )}
+            <WorkoutSeriesCard
+              rows={workoutSeries}
+              date={date}
+              onOpenDetails={onOpenMuscleDetails}
+            />
             {activePlanContext && (
               <DashboardPlanTrend
                 ownerId={planTrend?.ownerId || ""}
@@ -873,7 +812,6 @@ export default function MobileDailyPlan({
                   <PreviewChart
                     message="Aquí verás cómo cambian tus marcas"
                     detail={detail}
-                    trend
                   />
                 )}
                 renderPlanCard={(summary, chart) => (

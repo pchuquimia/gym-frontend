@@ -112,9 +112,7 @@ it("provides the dashboard a compact plan entry", async () => {
 });
 it("shows the coach the athlete's meal records without fetching or changing their own diary", async () => {
   wrap(<NutritionDiary readOnly dayData={data([mealId])} />);
-  expect(
-    screen.getByRole("img", { name: "Desayuno", exact: true }),
-  ).toHaveAttribute("src", "/images/nutrition/breakfast.webp");
+  expect(screen.getByRole("region", {name: "Alimentación del alumno"})).toHaveClass("diet-plan--journal");
   expect(
     screen.getByRole("img", { name: "Completada: Desayuno" }),
   ).toBeVisible();
@@ -123,9 +121,6 @@ it("shows the coach the athlete's meal records without fetching or changing thei
     screen.queryByRole("button", { name: /Completar|Desmarcar/ }),
   ).toBeNull();
   expect(screen.queryByRole("button", { name: "Día anterior" })).toBeNull();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Ver alimentos de Desayuno" }),
-  );
   expect(screen.getByText("1 porción")).toBeVisible();
   expect(mocks.day).not.toHaveBeenCalled();
   expect(mocks.complete).not.toHaveBeenCalled();
@@ -156,9 +151,6 @@ it("shows the coach the actual food alongside the original plan, without entry c
     [6, 10],
   ]);
   wrap(<NutritionDiary readOnly dayData={dayData} />);
-  fireEvent.click(
-    screen.getByRole("button", { name: "Ver alimentos de Desayuno" }),
-  );
   expect(screen.getByText("Tortilla")).toBeVisible();
   expect(screen.getByText(/Preparación del coach/)).toBeVisible();
   expect(
@@ -281,7 +273,7 @@ it("blocks assigning empty meals and keeps cancelled food edits out of the plan"
   fireEvent.change(screen.getByLabelText("Nombre del alimento"), {
     target: { value: "Borrador sin guardar" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Volver" }));
   expect(
     screen.queryByRole("button", { name: /Editar Borrador sin guardar/ }),
   ).toBeNull();

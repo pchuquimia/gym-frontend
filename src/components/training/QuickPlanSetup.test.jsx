@@ -276,7 +276,7 @@ describe("QuickPlanSetup", () => {
     ).toBeNull();
     await userEvent.clear(screen.getByRole("searchbox"));
     await userEvent.type(screen.getByRole("searchbox"), "no existe");
-    expect(screen.getByText("No hay rutinas con ese nombre.")).toBeVisible();
+    expect(screen.getByText("No hay coincidencias. Prueba con otro músculo o ejercicio.")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Descanso", exact: true }),
     ).toBeVisible();
@@ -286,6 +286,27 @@ describe("QuickPlanSetup", () => {
     expect(
       screen.getByRole("button", { name: "Torso", exact: true }),
     ).toBeVisible();
+  });
+  it("busca por ejercicio y músculo, y distingue otros días del día actual", async () => {
+    const push = { id: "push", name: "Push A", exercises: [
+      { primaryMuscleGroup: "Pecho", name: "Press inclinado" },
+      { muscleGroup: "Tríceps", exerciseName: "Extensiones" },
+    ] };
+    render(<QuickPlanSetup {...props} routines={[...routines, push]} />);
+    await choose("Lunes", "Push A");
+    await userEvent.click(screen.getByRole("button", { name: "Martes: Añadir rutina" }));
+    await userEvent.type(screen.getByRole("searchbox"), "TRICEPS");
+    const option = screen.getByRole("button", { name: "Push A" });
+    expect(option).toHaveTextContent("Pecho · Tríceps");
+    expect(option).toHaveTextContent("En el plan · Lun");
+    await userEvent.clear(screen.getByRole("searchbox"));
+    await userEvent.type(screen.getByRole("searchbox"), "inclinado");
+    await userEvent.click(screen.getByRole("button", { name: "Push A" }));
+    await userEvent.click(screen.getByRole("button", { name: "Martes: Push A" }));
+    const current = screen.getByRole("button", { name: "Push A" });
+    expect(current).toHaveAttribute("aria-pressed", "true");
+    expect(current).toHaveTextContent("En el plan · Lun");
+    expect(current).not.toHaveTextContent("Mar");
   });
   it("distinguishes routines with the same name by their source group", async () => {
     const onCreate = vi.fn().mockResolvedValue({ id: "plan" });

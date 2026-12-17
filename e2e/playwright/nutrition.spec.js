@@ -116,6 +116,13 @@ async function setup(
       return json(fixtures.dashboard);
     if (path === "/api/routines" && fixtures.dashboard)
       return json(fixtures.dashboard.routines);
+    if (path === "/api/trainings" && fixtures.planTrainings &&
+        url.searchParams.get("includeTrainingPlanId")) {
+      return json({
+        items: url.searchParams.get("athleteId") === user.id ? fixtures.planTrainings : [],
+        hasMore: false,
+      });
+    }
     if (path === "/api/notifications/read") {
       notifications = notifications.map((item) => ({
         ...item,
@@ -294,23 +301,6 @@ const noOverflow = async (page) =>
         document.documentElement.clientWidth,
     ),
   ).toBeLessThanOrEqual(1);
-
-const expectMealPhotos = async (card) => {
-  for (const [name, photo] of [
-    ["Desayuno", "breakfast"],
-    ["Almuerzo", "lunch"],
-    ["Cena", "dinner"],
-  ]) {
-    const image = card.getByRole("img", { name, exact: true });
-    await expect(image).toHaveAttribute(
-      "src",
-      `/images/nutrition/${photo}.webp`,
-    );
-    await expect
-      .poll(() => image.evaluate((element) => element.naturalWidth))
-      .toBeGreaterThan(0);
-  }
-};
 
 test("un atleta vinculado sin plan de comidas no tiene acceso a Alimentación", async ({
   page,
@@ -954,7 +944,7 @@ async function addManualFood(page, mealName, foodName, quantity) {
   await expect(dialog).toHaveCount(0);
 }
 
-test("el coach ve las comidas del alumno con fotos y conserva su registro al revisar una versión futura", async ({
+test("el coach ve el diario oficial del alumno y conserva su registro al revisar una versión futura", async ({
   page,
 }, testInfo) => {
   const activePlan = {
@@ -991,7 +981,9 @@ test("el coach ve las comidas del alumno con fotos y conserva su registro al rev
   await page.getByLabel("Alumno para alimentación").selectOption("athlete");
   const diary = page.getByRole("region", { name: "Alimentación del alumno" });
   await expect(diary).toBeVisible();
-  await expectMealPhotos(diary);
+  await expect(diary).toHaveClass(/diet-plan--journal/);
+  await expect(diary.locator(".diary-calendar")).toBeVisible();
+  await expect(diary.getByRole("heading", {name:"Almuerzo"})).toBeVisible();
   await expect(diary.getByRole("progressbar")).toHaveAttribute(
     "aria-valuenow",
     "1",
@@ -1005,9 +997,6 @@ test("el coach ve las comidas del alumno con fotos y conserva su registro al rev
   await expect(
     diary.getByRole("button", { name: /Completar|Desmarcar/ }),
   ).toHaveCount(0);
-  await diary
-    .getByRole("button", { name: "Ver alimentos de Almuerzo" })
-    .click();
   await expect(diary.getByText("1 porción").first()).toBeVisible();
   await noOverflow(page);
   for (const theme of ["light", "dark"]) {
@@ -1032,6 +1021,13 @@ test("el coach ve las comidas del alumno con fotos y conserva su registro al rev
     "0",
   );
   await expect(diary.getByText("Desde 29 de octubre")).toBeVisible();
+  await diary.getByRole("button", { name: "Día anterior" }).click();
+  await expect(diary.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+  const dayRequest = page.waitForRequest(request => request.url().includes("/api/nutrition/day?") &&
+    new URL(request.url()).searchParams.get("athleteId") === "athlete");
+  await diary.getByRole("button", { name: "Día anterior" }).click();
+  await dayRequest;
+  await expect(diary.getByRole("button", {name:/Agregar alimentos|Registrar /})).toHaveCount(0);
   await page.getByRole("button", { name: "Plan de hoy", exact: true }).click();
   await expect(diary.getByRole("progressbar")).toHaveAttribute(
     "aria-valuenow",
@@ -1072,9 +1068,35 @@ test("el coach crea una dieta dividida en comidas con macros opcionales", async 
   await expect(page.getByRole("status")).toContainText("Dieta asignada");
   expect(state.getSaved().meals).toHaveLength(3);
   expect(state.getSaved().meals[0].foods[0].calories).toBeNull();
-  await expect(
-    page.getByRole("heading", { name: "Plan de comidas", exact: true }),
-  ).toBeVisible();
+  const diary = page.getByRole("region", { name: "Alimentación del alumno" });
+  await expect(diary.getByRole("article")).toHaveCount(3);
+  await expect(diary.getByRole("article", { name: "Desayuno" })).toContainText(
+    "Preparación de desayuno",
+  );
+});
+
+test("el coach busca por texto varios alimentos sin registrarlos como consumidos", async ({ page }, testInfo) => {
+  const state = await setup(page, "Entrenador");
+  await page.getByLabel("Alumno para alimentación").selectOption("athlete");
+  await page.getByRole("button", { name: "Crear dieta" }).click();
+  await page.getByRole("button", { name: "Agregar alimento a Almuerzo" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Texto" }).click();
+  await dialog.getByLabel("Alimento 1 de Almuerzo").fill("5 huevos y 200 g de pollo");
+  await page.screenshot({ path: testInfo.outputPath("coach-text.png"), scale: "css" });
+  await dialog.getByRole("button", { name: "Revisar alimentos de Almuerzo" }).click();
+  await expect(dialog.getByText("1 de 2")).toBeVisible();
+  await dialog.getByRole("button", { name: /Huevo.*Crudo/ }).click();
+  await expect(dialog.getByLabel("Cantidad", { exact: true })).toHaveValue("5");
+  await dialog.getByRole("button", { name: "Agregar a Almuerzo" }).click();
+  await expect(dialog.getByText("2 de 2")).toBeVisible();
+  await expect(dialog.getByLabel("Buscar macros · Almuerzo")).toHaveValue("200 g de pollo");
+  await dialog.getByRole("button", { name: /Pechuga de pollo/ }).click();
+  await dialog.getByRole("button", { name: "Agregar a Almuerzo" }).click();
+  const lunch = page.getByRole("region", { name: "Almuerzo" });
+  await expect(lunch.getByRole("listitem")).toHaveCount(2);
+  await expect(lunch).toContainText("200 g");
+  expect(state.getSaved()).toBeUndefined();
 });
 
 test("escribir 200g de pollo trae los macros y cambiar gramos los recalcula", async ({
@@ -1307,6 +1329,7 @@ test("el plan mantiene el diseño claro y oscuro y conserva los cambios al reord
   await page
     .getByRole("button", { name: "Editar y asignar nueva versión" })
     .click();
+  await expect(page.locator(".nutrition-editor .diet-meal__add")).toHaveCount(3);
   const summary = page.getByRole("region", { name: "Resumen del plan" });
   await expect(summary).toContainText("1065");
   for (const theme of ["light", "dark"]) {
@@ -1315,6 +1338,7 @@ test("el plan mantiene el diseño claro y oscuro y conserva los cambios al reord
     await noOverflow(page);
     await page.screenshot({
       path: testInfo.outputPath(`meal-plan-${theme}.png`),
+      scale: "css",
       fullPage: true,
       animations: "disabled",
     });
@@ -1325,7 +1349,7 @@ test("el plan mantiene el diseño claro y oscuro y conserva los cambios al reord
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Nombre de la comida").fill("Primera comida");
   await dialog.getByRole("button", { name: "Bajar comida" }).click();
-  const mealNames = page.locator(".nutrition-meal h2");
+  const mealNames = page.locator(".nutrition-editor .diet-meal h2");
   await expect(mealNames).toHaveText(["Almuerzo", "Primera comida", "Cena"]);
   await page.getByRole("button", { name: "Agregar alimento a Cena" }).click();
   await dialog
@@ -1337,6 +1361,47 @@ test("el plan mantiene el diseño claro y oscuro y conserva los cambios al reord
   await expect(page.getByRole("status")).toContainText("Dieta asignada");
   expect(state.getSaved().meals[1].name).toBe("Primera comida");
   expect(state.getSaved().meals[2].foods).toHaveLength(3);
+});
+
+test("dashboard personal de admin conserva su gráfica y diario tras consultar un alumno", async ({ page }, testInfo) => {
+  await page.addInitScript(() => localStorage.setItem(
+    "coach_athlete_context", JSON.stringify({ id: "athlete", name: "Ana Alumna" }),
+  ));
+  await setup(page, "Admin", "dashboard", { id: "admin-own" }, nutritionPlan, {
+    dashboard: {
+      ownerId: "admin-own",
+      activePlan: {
+        _id: "training-plan", name: "Fuerza personal", status: "active",
+        startDate: "2026-10-01", endDate: "2026-11-25", durationWeeks: 8,
+        scheduleMode: "fixed",
+        weeklySchedule: [{ dayIndex: 3, type: "rest", routineId: null }],
+      },
+      planning: { status: "active" },
+      followUp: { missions: [] },
+      routines: [],
+      profile: { profile: userFor("Admin").profile },
+      preference: { branch: "sopocachi", goals: {} },
+      trainings: { summaries: [], details: [] },
+      dailyMetrics: [],
+    },
+    planTrainings: [50, 55].map((weightKg, index) => ({
+      _id: "t" + index, date: index ? "2026-10-22" : "2026-10-15",
+      trainingPlanId: "training-plan", progressScopeId: "training-plan",
+      routineId: "r1",
+      exercises: [{
+        exerciseId: "press", exerciseName: "Press", muscleGroup: "Pecho",
+        loadType: "external", weightBasis: "total",
+        sets: [{ weightKg, reps: 10, done: true }],
+      }],
+    })),
+  });
+  const graph = page.getByRole("img", { name: "Rendimiento de Fuerza personal" });
+  await expect(graph).toBeVisible();
+  await expect(page.getByRole("region", { name: "Alimentación" })).toBeVisible();
+  await graph.scrollIntoViewIfNeeded();
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("admin-graph.png") });
+  await page.getByRole("button", { name: "Abrir mi alimentación" }).click();
+  await expect(page.getByLabel("Alumno para alimentación")).toHaveValue("");
 });
 
 test("Admin registra su desayuno manualmente sin elegir ni modificar a un alumno", async ({

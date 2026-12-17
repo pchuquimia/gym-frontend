@@ -25,7 +25,7 @@ async function setup(page, initialPage, fixtures = {}) {
     id: "coach",
     name: "Diego Coach",
     email: "coach@example.invalid",
-    role: "Entrenador",
+    role: fixtures.role || "Entrenador",
     isActive: true,
     onboarding: { status: "complete" },
     trainingMode: "independent",
@@ -39,6 +39,7 @@ async function setup(page, initialPage, fixtures = {}) {
   let notifications = fixtures.notifications || [];
   await page.addInitScript(
     ({ user, initialPage }) => {
+      if (sessionStorage.getItem("gym_dev_auto_login_disabled") === "true") return;
       localStorage.clear();
       sessionStorage.clear();
       localStorage.setItem("active_page", initialPage);
@@ -125,7 +126,13 @@ async function setup(page, initialPage, fixtures = {}) {
       body = { profile: { name: user.name }, security: {}, capabilities: {} };
     else if (path === "/api/preferences")
       body = { branch: "sopocachi", allowedBranches: ["sopocachi"], goals: {} };
+    else if (path === "/api/exercises/catalog/version") body = { version: "test-coach" };
+    else if (path === "/api/exercises/catalog/system") body = { items: fixtures.exercises || [] };
+    else if (path === "/api/exercises/catalog/custom") body = { items: [] };
     else if (path === "/api/exercises") body = { items: [], total: 0 };
+    else if (path === "/api/routines" && route.request().method() === "POST")
+      body = { ...route.request().postDataJSON(), kind: "template" };
+    else if (path === "/api/coach/plans") body = fixtures.assigned || [];
     else if (path === "/api/plan-templates")
       body = fixtures.planTemplates || [];
     else if (path === "/api/routines" && fixtures.overview)
@@ -135,6 +142,7 @@ async function setup(page, initialPage, fixtures = {}) {
     else if (
       [
         "/api/plans/templates",
+        "/api/trainings/routine-counts",
         "/api/routines",
         "/api/trainings",
         "/api/plans",
@@ -147,6 +155,30 @@ async function setup(page, initialPage, fixtures = {}) {
     });
   });
   await page.goto("/");
+}
+
+for (const role of ["Admin", "Entrenador"]) {
+  test(`planes del equipo desde inicio coach como ${role}`, async ({ page }, testInfo) => {
+    await setup(page, "trainer", {
+      role,
+      assigned: [{ _id: "assigned", name: "Fuerza del alumno", status: "active",
+        startDate: today, durationWeeks: 5, athlete: athletes[0] }],
+      overview: { routines: [], plans: [{ _id: "personal", name: "Plan personal", status: "active" }] },
+    });
+    await page.getByRole("button", { name: /Planificaciones Organiza sus sesiones/ }).click();
+    const workspace = page.locator('[data-page-view="coach_plans"]');
+    await expect(workspace.getByRole("tab", {name:"Asignados"})).toHaveAttribute("aria-selected","true");
+    await expect(workspace).toContainText("Fuerza del alumno");
+    await expect(workspace).not.toContainText("Plan personal");
+    if (testInfo.project.name.includes("mobile")) {
+      await expect(page.locator(".mobile-bottom-nav").getByRole("button", {name:"Planes"})).toHaveAttribute("aria-current", "page");
+    }
+    await page.screenshot({scale:"css",path:testInfo.outputPath("equipo.png")});
+    await page.reload();
+    await expect(workspace).toContainText("Fuerza del alumno");
+    await workspace.getByText("Fuerza del alumno").click();
+    await expect(page.locator('[data-page-view="coach_athletes"]')).toBeVisible();
+  });
 }
 
 const noOverflow = async (page) =>
@@ -216,7 +248,7 @@ test("la ficha permite gestionar sus planes, guardar un borrador y resolver avis
   await profile.getByLabel("Opciones del plan").filter({ visible: true }).click();
   await expect(profile.getByRole("button", { name: "Desactivar planificación" })).toBeVisible();
   await noOverflow(page);
-  await page.screenshot({ path: testInfo.outputPath("acciones-de-plan.png"), animations: "disabled" });
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("acciones-de-plan.png"), animations: "disabled" });
   await profile.getByRole("button", { name: "Finalizar plan" }).click();
   const confirm = page.getByRole("dialog", { name: "Finalizar plan" });
   await expect(confirm).toContainText(active.name);
@@ -224,14 +256,14 @@ test("la ficha permite gestionar sus planes, guardar un borrador y resolver avis
   if (!mobile) await profile.getByLabel("Opciones del plan").filter({ visible: true }).click();
   const edit = page.getByRole("dialog", { name: "Editar planificación" });
   await profile.getByRole("button", { name: "Editar plan", exact: true }).click();
-  await edit.getByRole("tab", { name: "Semana", exact: true }).click();
-  await edit.getByRole("button", { name: "Entrenar Martes", exact: true }).click();
-  await expect(edit.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
-  await edit.getByRole("button", { name: "Asignar rutina para martes" }).click();
-  await edit.getByRole("button", { name: "Elegir rutina Torso", exact: true }).click();
+  await expect(edit.locator(".quick-plan__week button")).toHaveCount(7);
+  await expect(edit.getByRole("button", { name: "Lunes: Torso" })).toBeVisible();
+  await edit.getByRole("button", { name: "Martes: Descanso" }).click();
+  await page.getByRole("dialog", { name: "Rutina para el martes" }).getByRole("button", { name: "Torso", exact: true }).click();
   await expect(edit.getByRole("button", { name: "Guardar cambios" })).toBeEnabled();
-  await edit.getByRole("button", { name: "Cerrar", exact: true }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Descartar cambios" }).click();
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("editar-semana.png") });
+  await edit.getByRole("button", { name: "Volver" }).click();
+  await page.getByRole("button", { name: "Descartar cambios" }).click();
 
   if (mobile) await profile.getByText("Ver planificaciones", { exact: true }).click();
   else await profile.getByRole("button", { name: "Todas" }).click();
@@ -239,13 +271,15 @@ test("la ficha permite gestionar sus planes, guardar un borrador y resolver avis
   await expect(profile.getByText(draft.name, { exact: true }).filter({ visible: true }).first()).toBeVisible();
   if (!mobile) await profile.getByRole("button", { name: "Todas" }).click();
   await profile.getByRole("button", { name: mobile ? "Nueva planificación" : "Nueva", exact: true }).click();
-  const editor = page.getByRole("dialog", { name: "Crear planificación" });
-  await editor.getByRole("button", { name: /Crear planificación desde cero/ }).click();
-  await editor.getByLabel("Nombre del plan").fill("Borrador de diciembre");
+  const editor = page.getByRole("dialog", { name: "Organiza tu semana" });
+  await editor.getByRole("button", { name: /Lunes:/ }).click();
+  await page.getByRole("button", { name: "Torso", exact: true }).click();
+  await editor.getByRole("button", { name: "Detalles del plan" }).click();
+  await page.getByLabel("Nombre del plan").fill("Borrador de diciembre");
+  await page.getByRole("button", { name: "Listo" }).click();
   await editor.getByRole("button", { name: "Volver", exact: true }).click();
-  await editor.getByRole("button", { name: "Cerrar", exact: true }).click();
-  const exit = page.getByRole("alertdialog", { name: "¿Salir de la planificación?" });
-  await exit.getByRole("button", { name: "Guardar borrador y salir" }).click();
+  const exit = page.getByRole("dialog", { name: "¿Guardar el borrador?" });
+  await exit.getByRole("button", { name: "Guardar como borrador" }).click();
   await expect(editor).toHaveCount(0);
   await expect(profile.getByText("Borrador de diciembre", { exact: true }).filter({ visible: true }).first()).toBeVisible();
 
@@ -470,7 +504,7 @@ test("las notificaciones del coach presentan una lista compacta con filtros y de
       theme === "dark",
     );
     await noOverflow(page);
-    await page.screenshot({
+    await page.screenshot({ scale: "css",
       path: testInfo.outputPath(`coach-notifications-${theme}.png`),
       animations: "disabled",
     });
@@ -502,16 +536,42 @@ test("las notificaciones del coach presentan una lista compacta con filtros y de
   ).toContainText("Alumno 20");
 });
 
-test("crear planificación ofrece dos entradas visuales y permite personalizar una plantilla", async ({
+test("la biblioteca del coach guarda una semana reutilizable sin asignarla", async ({ page }) => {
+  await setup(page, "rutinas", {
+    overview: { plans: [], routines: [{ _id: "torso-base", name: "Torso base", kind: "template", exercises: [] }] },
+  });
+  await page.getByRole("tab", { name: "Plantillas" }).click();
+  await page.getByRole("button", { name: "Nueva plantilla" }).click();
+  const editor = page.getByRole("dialog", { name: "Organiza tu semana" });
+  await editor.getByRole("button", { name: /Lunes:/ }).click();
+  await page.getByRole("button", { name: "Torso base", exact: true }).click();
+  await expect(editor.getByRole("button", { name: "Seguimiento" })).toHaveCount(0);
+  const saved = [];
+  await page.route("**/api/plan-templates", (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: saved });
+    saved.push({ ...route.request().postDataJSON(), _id: "week-template" });
+    return route.fulfill({ json: saved[0] });
+  });
+  await editor.getByRole("button", { name: "Guardar plantilla" }).click();
+  await expect(editor).toHaveCount(0);
+  expect(saved).toHaveLength(1);
+  expect(saved[0].weeklySchedule[0].sourceRoutineId).toBe("torso-base");
+  expect(saved[0].startDate).toBeUndefined();
+});
+
+test("crear planificación usa la semana del atleta y permite personalizar una plantilla", async ({
   page,
 }, testInfo) => {
   if (testInfo.project.name.includes("mobile"))
     await page.setViewportSize({ width: 360, height: 800 });
   await setup(page, "coach_athletes", {
+    exercises: [{ _id: "banca", name: "Press de banca", muscle: "Pecho", branches: ["sopocachi"] }],
     overview: {
       athlete: athletes[19],
       plans: [],
-      routines: [{ _id: "torso-base", name: "Torso base", exercises: [] }],
+      routines: [{ _id: "torso-base", name: "Torso base", exercises: [
+        { exerciseId: "press", name: "Press inclinado", sets: 3, muscle: "Pecho" },
+      ] }],
       followUpRecords: { checkIns: [] },
     },
     workflowSettings: {
@@ -553,132 +613,85 @@ test("crear planificación ofrece dos entradas visuales y permite personalizar u
     .getByRole("button", { name: "Crear plan del alumno", exact: true })
     .click();
   const dialog = page.getByRole("dialog", {
-    name: "Crear planificación",
+    name: "Organiza tu semana",
     exact: true,
   });
-  await expect(dialog.locator(".plan-create__choices > button")).toHaveCount(2);
-  await expect(dialog.locator(".plan-create__choices img")).toHaveCount(2);
-  await expect(
-    dialog.getByRole("button", {
-      name: /Plan rápido|Duplicar plan anterior|^Continuar$/,
-    }),
-  ).toHaveCount(0);
-  for (const theme of ["light", "dark"]) {
+  await expect(dialog.locator(".quick-plan__week button")).toHaveCount(7);
+  await expect(dialog.getByRole("button", { name: "Activar plan" })).toBeDisabled();
+    for (const theme of ["light", "dark"]) {
     await page.evaluate(
       (dark) => document.documentElement.classList.toggle("dark", dark),
       theme === "dark",
     );
     await noOverflow(page);
-    await page.screenshot({
+    await page.screenshot({ scale: "css",
       path: testInfo.outputPath(`create-plan-${theme}.png`),
       animations: "disabled",
     });
   }
   await dialog.getByRole("button", { name: /Usar una plantilla/ }).click();
-  await expect(
-    dialog.getByRole("heading", { name: "Plantillas disponibles" }),
-  ).toBeVisible();
-  await expect(dialog.locator(".plan-create img")).toHaveCount(0);
-  await dialog.getByRole("button", { name: /Fuerza base/ }).click();
-  await expect(dialog.getByLabel("Nombre del plan")).toHaveValue("Fuerza base");
-  await expect(
-    dialog.locator(".plan-editor__general > header img"),
-  ).toHaveCount(0);
-  await noOverflow(page);
-  await page.screenshot({
-    path: testInfo.outputPath("plan-general-dark.png"),
-    animations: "disabled",
-  });
-  await dialog
-    .getByRole("button", { name: /Continuar: organizar semana/ })
-    .click();
-  const days = dialog.getByRole("group", { name: "Días de entrenamiento" });
-  await expect(days.getByRole("button")).toHaveCount(7);
-  await expect(
-    days.getByRole("button", { name: "Entrenar Martes", exact: true }),
-  ).toHaveAttribute("aria-pressed", "false");
-  await days
-    .getByRole("button", { name: "Entrenar Martes", exact: true })
-    .click();
-  await days
-    .getByRole("button", { name: "Entrenar Lunes", exact: true })
-    .click();
-  await expect(
-    days.getByRole("button", { name: "Entrenar Martes", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    dialog.getByRole("button", {
-      name: "Seleccionar rutina para Martes",
-      exact: true,
-    }),
-  ).toContainText("Entrenamiento");
-  await expect(
-    dialog.getByRole("button", {
-      name: "Seleccionar rutina para Lunes",
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  const restCard = dialog.getByRole("article", {
-    name: "Lunes: Descanso",
-    exact: true,
-  });
-  await expect(restCard).toContainText("Descanso");
-  const restSize = await restCard.boundingBox();
-  const trainingSize = await dialog
-    .getByRole("button", {
-      name: "Seleccionar rutina para Martes",
-      exact: true,
-    })
-    .boundingBox();
-  expect(restSize.width).toBe(trainingSize.width);
-  expect(restSize.height).toBe(trainingSize.height);
-  await expect(
-    dialog.getByText("Recuperación activa", { exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("dialog", { name: "Elegir actividad del día", exact: true }),
-  ).toHaveCount(0);
+  await page.getByRole("button", { name: /Fuerza base/ }).click();
+  await expect(dialog.getByRole("button", { name: "Detalles del plan" })).toContainText("Fuerza base");
+  await dialog.getByRole("button", { name: /Lunes:/ }).click();
+  await page.getByRole("button", { name: "Descanso" }).click();
+  await dialog.getByRole("button", { name: /Martes:/ }).click();
+  const picker = page.getByRole("dialog", { name: "Rutina para el martes" });
+  await picker.getByRole("button", { name: "Crear rutina" }).click();
+  const routineEditor = page.getByRole("dialog", { name: "Nueva rutina" });
+  await expect(routineEditor.getByText("Elige el enfoque de tu rutina")).toBeVisible();
+  await routineEditor.getByRole("radio", { name: /Empuje/ }).click();
+  await expect(routineEditor.getByRole("button", { name: "Elegir ejercicios" })).toBeEnabled();
+  await routineEditor.getByRole("radio", { name: /Elegir músculos/ }).click();
+  await routineEditor.getByRole("button", { name: "Pecho", exact: true }).click();
+  await routineEditor.getByRole("button", { name: "Elegir ejercicios" }).click();
+  await page.getByRole("button", { name: /Press de banca, Pecho/ }).click();
+  await page.getByRole("button", { name: "Añadir 1 ejercicio" }).click();
+  await routineEditor.getByLabel("Nombre de la rutina").fill("Pecho nuevo");
+  await routineEditor.getByRole("button", { name: "Crear rutina", exact: true }).click();
+  await expect(picker).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Pecho nuevo", exact: true })).toBeVisible();
+  await picker.getByRole("button", { name: "Limpiar búsqueda" }).click();
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("personalizar-picker.png") });
+  await picker.getByRole("button", { name: "Personalizar Torso base" }).click();
+  const custom = page.getByRole("dialog", { name: "Personalizar rutina" });
+  await expect(custom).toContainText("Press inclinado");
+  await custom.getByLabel("Nombre de la rutina").fill("Torso adaptado");
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("personalizar-editor.png") });
+  await custom.getByRole("button", { name: "Aplicar al día" }).click();
+  await expect(dialog.getByRole("button", { name: "Martes: Torso adaptado" })).toContainText("Personalizada");
+  await expect(dialog.getByRole("button", { name: "Lunes: Descanso" })).toBeVisible();
+  await expect(dialog.getByText("Recuperación activa")).toHaveCount(0);
   for (const theme of ["light", "dark"]) {
     await page.evaluate(
       (dark) => document.documentElement.classList.toggle("dark", dark),
       theme === "dark",
     );
     await noOverflow(page);
-    await page.screenshot({
+    await page.screenshot({ scale: "css",
       path: testInfo.outputPath(`plan-week-${theme}.png`),
       animations: "disabled",
     });
   }
-  await dialog.getByRole("button", { name: "Seleccionar rutina para Martes" }).click();
-  await dialog.getByRole("button", { name: "Elegir rutina Torso base" }).click();
-  await dialog.getByRole("button", { name: /Revisar planificación/ }).click();
-  await dialog.getByRole("button", { name: /5 de 6 tareas activas/ }).click();
-  await expect(
-    dialog.getByRole("button", { name: "General del coach", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    dialog.getByRole("button", { name: "Personalizado", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    dialog.getByRole("switch", { name: "Activar Fotos de progreso" }),
-  ).toHaveAttribute("aria-checked", "false");
-  await expect(dialog.getByRole("button", { name: /Peso/ })).toContainText(
-    "Cada 2 semanas · Viernes",
-  );
-  await expect(dialog.locator(".plan-editor__followup img")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Seguimiento" }).click();
+  const settings = page.getByRole("dialog", { name: "Seguimiento" });
+  const photos = settings.locator(".plan-editor__task-photo");
+  await expect(photos).toHaveCount(6);
+  await expect.poll(() => photos.evaluateAll(images => images.every(image => image.naturalWidth > 0))).toBe(true);
+  await expect(settings.getByRole("switch", { name: "Activar Fotos de progreso" })).toHaveAttribute("aria-checked", "false");
+  await expect(settings.getByRole("button", { name: /Peso/ })).toContainText("Cada 2 semanas · Viernes");
   for (const theme of ["light", "dark"]) {
     await page.evaluate(
       (dark) => document.documentElement.classList.toggle("dark", dark),
       theme === "dark",
     );
     await noOverflow(page);
-    await page.screenshot({
+    await page.screenshot({ scale: "css",
       path: testInfo.outputPath(`plan-followup-${theme}.png`),
       animations: "disabled",
     });
   }
-  await dialog.getByRole("switch", { name: "Activar Peso" }).click();
-  await dialog.getByRole("button", { name: /Volver a revisión/ }).click();
+  await settings.getByRole("switch", { name: "Activar Peso" }).click();
+  await settings.getByRole("button", { name: "Listo" }).click();
   let creations = 0;
   let activations = 0;
   let savedPlan;
@@ -699,19 +712,23 @@ test("crear planificación ofrece dos entradas visuales y permite personalizar u
       : route.fulfill({ json: { ...savedPlan, _id: "retry-plan", status: "scheduled", startDate: "2026-11-05" } });
   });
   const assign = async () => {
-    await dialog.getByRole("button", { name: "Crear planificación", exact: true }).click();
+    await dialog.getByRole("button", { name: "Activar plan", exact: true }).click();
     const confirmation = page.getByRole("dialog", { name: /(?:Activar|Programar) planificación/ });
     await expect(confirmation).toContainText("Evaluación inicial pendiente");
-    await page.screenshot({ path: testInfo.outputPath("confirmar-plan.png") });
+    await page.screenshot({ scale: "css", path: testInfo.outputPath("confirmar-plan.png") });
     await confirmation.getByRole("button", { name: /^Confirmar/ }).click();
   };
   await assign();
-  await expect(dialog.getByRole("alert")).toContainText("No se pudo activar");
-  await assign();
+  const retry = page.getByRole("dialog", { name: "Activar planificación" });
+  await expect(retry.getByRole("alert")).toContainText("No se pudo activar");
+  await retry.getByRole("button", { name: "Confirmar y activar" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Planificación programada", { exact: true }).first()).toBeVisible();
   expect(creations).toBe(1);
   expect(activations).toBe(2);
+  expect(savedPlan.weeklySchedule[1]).toMatchObject({
+    sourceRoutineId: "torso-base", customRoutine: { name: "Torso adaptado", exercises: [{ exerciseId: "press", sets: 3 }] },
+  });
   expect(savedPlan.weeklySchedule.map((day) => day.type)).toEqual([
     "rest",
     "training",
@@ -727,6 +744,66 @@ test("crear planificación ofrece dos entradas visuales y permite personalizar u
     photos: { enabled: false },
     review: { intervalWeeks: 8, leadDays: 3 },
   });
+});
+
+test("sesión presencial desde el resumen del alumno", async ({ page }, testInfo) => {
+  if (testInfo.project.name.includes("mobile")) await page.setViewportSize({ width: 360, height: 800 });
+  const athlete = athletes[19];
+  const exercise = { _id: "press", name: "Press de banca", muscle: "Pecho", branches: ["sopocachi"] };
+  const routine = { _id: "upper", name: "Torso A", ownerId: athlete.id, branch: "sopocachi",
+    trainingPlanId: "active-plan", isAvailableForTraining: true,
+    exercises: [{ exerciseId: "press", name: exercise.name, muscle: "Pecho", sets: 1 }] };
+  const plan = { _id: "active-plan", name: "Fuerza", status: "active", startDate: "2026-10-26",
+    endDate: "2026-11-29", durationWeeks: 5, scheduleMode: "fixed",
+    weeklySchedule: [{ slotId: "thu", dayIndex: 4, type: "training", routineId: "upper" }] };
+  const saved = [];
+  await setup(page, "coach_athletes", { exercises: [exercise], overview: {
+    athlete, plans: [plan], routines: [routine], recentTrainings: saved, followUpRecords: { checkIns: [] },
+  } });
+  await page.route("**/api/trainings**", async route => {
+    if (new URL(route.request().url()).pathname !== "/api/trainings") return route.fallback();
+    if (route.request().method() === "POST") {
+      saved.push({ ...route.request().postDataJSON(), _id: "saved-session" });
+      return route.fulfill({ json: saved[0] });
+    }
+    return route.fulfill({ json: saved });
+  });
+  await page.getByPlaceholder(/Buscar (alumno|atleta)/).filter({visible:true}).fill(athlete.name);
+  await page.locator(".coach-directory .coach-athlete-row").filter({visible:true}).first().click();
+  const register = page.getByRole("button", { name: /Torso A.*Registrar/ });
+  await expect(register).toBeVisible();
+  await page.screenshot({scale:"css",path:testInfo.outputPath("presencial.png")});
+  await register.click();
+  await expect(page.getByText("Entrenando a Alumno 20")).toBeVisible();
+  await expect(page.getByText("Press de banca", {exact:true}).filter({visible:true}).first()).toBeVisible();
+  await page.screenshot({scale:"css",path:testInfo.outputPath("series.png")});
+  const expand = page.getByRole("button", { name: "Expandir Press de banca" }).first();
+  if (await expand.isVisible()) await expand.click();
+  await page.getByRole("textbox", {name:/Peso.*Press de banca, serie 1/}).fill("25");
+  await page.getByRole("textbox", {name:/Repeticiones, Press de banca, serie 1/}).fill("8");
+  await page.getByRole("button", {name:"Volver a Mis atletas sin cerrar la sesión"}).click();
+  await expect(page.getByRole("button", {name:/Torso A.*Continuar/})).toBeVisible();
+  const banner = page.locator("[data-active-training-banner]");
+  await expect(banner).toContainText(athlete.name);
+  await page.screenshot({scale:"css",path:testInfo.outputPath("volver.png")});
+  await banner.getByRole("button", {name:/Volver al entrenamiento/}).click();
+  await expect(page.getByText("Entrenando a Alumno 20")).toBeVisible();
+  await expect(page.getByRole("textbox", {name:/Peso.*Press de banca, serie 1/})).toHaveValue("25");
+  await expect(page.getByRole("textbox", {name:/Repeticiones, Press de banca, serie 1/})).toHaveValue("8");
+  await page.getByRole("button", {name:"Completar Press de banca, serie 1"}).click();
+  await page.screenshot({scale:"css",path:testInfo.outputPath("revisar.png")});
+  await page.getByRole("button", { name: "Guardar entrenamiento" }).click();
+  await expect(page.locator('[data-page-view="resumen_sesion"]')).toBeVisible();
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).toMatchObject({ownerId: athlete.id, routineId:"upper", trainingPlanId:"active-plan", trainingPlanSlotId:"thu"});
+  expect(saved[0].exercises[0].sets[0]).toMatchObject({ weightKg: 25, reps: 8, done: true });
+  await expect(page.getByRole("region", {name:"Resumen de la sesión"})).toBeVisible();
+  await page.screenshot({scale:"css",path:testInfo.outputPath("resumen.png")});
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("active_training_snapshot"))).toBeNull();
+  await page.goBack();
+  await expect(page.locator(".coach-athlete-profile")).toContainText("Alumno 20");
+  await expect(page.getByText("Entrenamiento completado", {exact:true}).first()).toBeVisible();
+  await expect(banner).toHaveCount(0);
 });
 
 test("una rutina del plan activo abre el registro con el alumno y el día seleccionados", async ({
@@ -836,13 +913,18 @@ test("el inicio del coach mantiene veinte alumnos en una lista compacta, paginad
       window.scrollTo(0, 0);
     }, theme === "dark");
     await noOverflow(page);
-    await page.screenshot({
+    await page.screenshot({ scale: "css",
       path: testInfo.outputPath(`coach-home-${theme}.png`),
       fullPage: true,
       animations: "disabled",
     });
   }
-  await roster.locator(".coach-athlete-row").first().click();
+  await page.getByRole("button", { name: "3 alumnos por revisar" }).click();
+  const pending = page.getByRole("dialog", { name: "Alumnos por revisar" });
+  await expect(pending.locator(".coach-athlete-row")).toHaveCount(3);
+  await expect(pending.locator(".coach-athlete-row").first()).toContainText("Revisar su planificación");
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("coach-pending.png") });
+  await pending.locator(".coach-athlete-row").first().click();
   const profile = page.locator(".coach-athlete-profile");
   await profile.getByRole("tab", { name: "Seguimiento" }).click();
   await profile.getByRole("button", { name: "Volver a la vista anterior" }).click();
@@ -878,7 +960,7 @@ test("el listado completo pagina veinte alumnos y permite abrir al último desde
       window.scrollTo(0, 0);
     }, theme === "dark");
     await noOverflow(page);
-    await page.screenshot({
+    await page.screenshot({ scale: "css",
       path: testInfo.outputPath(`coach-directory-${theme}.png`),
       fullPage: true,
       animations: "disabled",
@@ -1296,7 +1378,7 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
   await expect(portrait).toHaveAttribute("src", "/images/avatars/rirfit-build-female-medium.webp");
   await expect.poll(() => portrait.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   expect(await summary.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("evaluacion-inicial-coach.png"), animations: "disabled" });
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("evaluacion-inicial-coach.png"), animations: "disabled" });
   await page.getByRole("button", { name: "Respuestas (1)", exact: true }).click();
   const responses = page.getByRole("region", { name: "Respuestas del formulario" });
   await expect(responses).toBeInViewport();
@@ -1379,7 +1461,7 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
         window.scrollTo(0, 0);
       }, theme === "dark");
       await noOverflow(page);
-      await page.screenshot({
+      await page.screenshot({ scale: "css",
         path: testInfo.outputPath(`athlete-${file}-${theme}.png`),
         fullPage: true,
         animations: "disabled",
@@ -1394,7 +1476,7 @@ test("el perfil del alumno presenta sus cuatro pestañas con imágenes y registr
         }),
       ).toBeVisible();
       await noOverflow(page);
-      await page.screenshot({
+      await page.screenshot({ scale: "css",
         path: testInfo.outputPath("athlete-plan-detail-dark.png"),
         fullPage: true,
         animations: "disabled",

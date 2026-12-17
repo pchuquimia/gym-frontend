@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const user = {
+const admin = {
   id: "muscle-test",
   _id: "muscle-test",
   name: "Atleta",
@@ -40,12 +40,11 @@ const trainings = Array.from({ length: 100 }, (_, index) => {
   };
 });
 
-async function openDashboard(page) {
+async function openDashboard(page, { user = admin, recent = trainings.slice(-30), activePlan = null } = {}) {
   await page.clock.setFixedTime(new Date("2026-10-20T16:00:00Z"));
-  const recent = trainings.slice(-30);
   const snapshot = {
     ownerId: user.id,
-    activePlan: null,
+    activePlan,
     planning: {},
     followUp: { missions: [] },
     profile: { profile: {} },
@@ -104,6 +103,25 @@ async function openDashboard(page) {
   await page.goto("/");
   return () => historyRequests;
 }
+
+test("el alumno con coach ve las barras desde su primer entrenamiento", async ({ page }, testInfo) => {
+  await openDashboard(page, {
+    user: {
+      ...admin, role: "Cliente", trainingMode: "coach_managed", assignedTrainerId: "coach",
+      coachIntake: { status: "submitted", submittedAt: "2026-10-01", coachId: "coach" },
+    },
+    recent: [trainings.at(-1)],
+    activePlan: {
+      _id: "plan", name: "Fuerza", status: "active", startDate: "2026-10-19", durationWeeks: 4,
+      scheduleMode: "fixed", weeklySchedule: [{ dayIndex: 2, type: "training", routineId: "upper" }],
+    },
+  });
+  const chart = page.getByRole("group", { name: /Series diarias por músculo/ });
+  await expect(chart.getByRole("img", { name: /9 series .*Pecho: 4/ })).toBeVisible();
+  await page.locator(".workout-series-card").filter({ visible: true }).screenshot({
+    path: testInfo.outputPath("series-alumno.png"), scale: "css",
+  });
+});
 
 test("grafico compacto y detalle de 100 entrenamientos", async ({
   page,

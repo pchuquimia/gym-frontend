@@ -10,15 +10,15 @@ import {
   Trash2,
 } from "lucide-react";
 import FoodEditorDialog from "./FoodEditorDialog";
+import { FoodListEntry } from "./MealMethods";
 import NutritionDialog from "./NutritionDialog";
-import {
-  NUTRIENTS,
-  nutritionDate,
-  nutritionSummary,
-  nutrientTotal,
-} from "./nutritionUtils";
+import { NUTRIENTS, nutritionDate, nutritionSummary } from "./nutritionUtils";
 import FoodRow from "./FoodRow";
-import { displayNutrient } from "./foodPresentation";
+import { DiaryOverview, MealMacros } from "./DiaryOverview";
+import { useSavedFoods } from "./useMealLibrary";
+import "./nutritionDiary.css";
+import "./diaryJournal.css";
+import "./mealFlows.css";
 import "./nutritionEditor.css";
 
 const mealNames = [
@@ -147,6 +147,7 @@ function MealSettings({
 export default function NutritionPlanEditor({
   initialPlan,
   athleteName,
+  coachId,
   onSave,
   onCancel,
   saving,
@@ -173,20 +174,17 @@ export default function NutritionPlanEditor({
     })) || [blankMeal("Desayuno"), blankMeal("Almuerzo"), blankMeal("Cena")],
   }));
   const [foodDialog, setFoodDialog] = useState(null);
+  const [lines, setLines] = useState({});
+  const selectedMeal = foodDialog && form.meals[foodDialog.mealIndex];
+  const batch = foodDialog?.batch;
+  const chooseMethod = (method) =>
+    setFoodDialog({ ...foodDialog, method, batch: null });
+  const inTextMode = ["list", "voice"].includes(foodDialog?.method);
   const [mealDialog, setMealDialog] = useState(null);
   const [validation, setValidation] = useState("");
   const mealButtons = useRef(new Map());
   const summary = nutritionSummary(form.meals);
-  const macroEnergy = form.meals
-    .flatMap((meal) => meal.foods)
-    .reduce(
-      (total, food) =>
-        total +
-        Number(food.protein || 0) * 4 +
-        Number(food.carbs || 0) * 4 +
-        Number(food.fat || 0) * 9,
-      0,
-    );
+  const library = useSavedFoods(coachId);
   const hasFoods = form.meals.some((meal) => meal.foods.length);
   const hasMissingMacros =
     hasFoods && summary.some(({ planned }) => planned === null);
@@ -197,11 +195,22 @@ export default function NutritionPlanEditor({
         i === index ? { ...meal, ...patch } : meal,
       ),
     }));
-  const closeFood = () => setFoodDialog(null);
+  const closeFood = () => {
+    const mealId = form.meals[foodDialog.mealIndex].mealId;
+    setFoodDialog(null);
+    setLines({});
+    requestAnimationFrame(() =>
+      mealButtons.current.get(mealId)?.focus({ preventScroll: true }),
+    );
+  };
   const saveFood = (food) => {
-    const meal = form.meals[foodDialog.mealIndex];
-    const foods = [...meal.foods];
-    if (foodDialog.foodIndex == null) foods.push(food);
+    const items = [...(batch?.items || []), food];
+    if (batch && items.length < batch.entries.length) {
+      setFoodDialog({ ...foodDialog, batch: { ...batch, items } });
+      return;
+    }
+    const foods = [...selectedMeal.foods];
+    if (foodDialog.foodIndex == null) foods.push(...items);
     else foods[foodDialog.foodIndex] = food;
     setMeal(foodDialog.mealIndex, { foods });
     setValidation("");
@@ -254,7 +263,7 @@ export default function NutritionPlanEditor({
     <>
       <form
         onSubmit={submit}
-        className="nutrition-editor"
+        className="nutrition-editor diet-plan diet-plan--journal"
         aria-label="Editor de alimentación"
       >
         <header className="nutrition-editor-header">
@@ -276,42 +285,8 @@ export default function NutritionPlanEditor({
           </span>
         </header>
         <fieldset disabled={saving} className="nutrition-editor-content">
-          <section
-            className="nutrition-plan-summary"
-            aria-label="Resumen del plan"
-          >
-            <div className="nutrition-calorie-total">
-              <strong>
-                {hasFoods ? displayNutrient(summary[0].planned) : "0"}
-              </strong>
-              <span>kcal al día</span>
-            </div>
-            <div className="nutrition-summary-macros">
-              {summary.slice(1).map(({ key, label, planned }) => {
-                const percent =
-                  macroEnergy && planned != null
-                    ? Math.min(
-                        100,
-                        ((planned * (key === "fat" ? 9 : 4)) / macroEnergy) *
-                          100,
-                      )
-                    : 0;
-                return (
-                  <div key={key}>
-                    <div>
-                      <span>{key === "carbs" ? "Carbs" : label}</span>
-                      <strong>
-                        {hasFoods ? displayNutrient(planned) : "0"}
-                        <small> g</small>
-                      </strong>
-                    </div>
-                    <div className="nutrition-macro-track" aria-hidden="true">
-                      <span style={{ width: `${percent}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+          <section aria-label="Resumen del plan">
+            <DiaryOverview summary={summary} planning empty={!hasFoods} />
           </section>
           {hasMissingMacros && (
             <p className="nutrition-incomplete-macros">
@@ -381,48 +356,48 @@ export default function NutritionPlanEditor({
               aplicarán a los días sin registro.
             </p>
           )}
-          <div className="nutrition-meals">
+          <div className="diet-plan__meals">
             {form.meals.map((meal, mealIndex) => (
               <section
-                className="nutrition-meal"
+                className="diet-meal"
                 key={meal.mealId}
                 aria-label={meal.name}
               >
-                <header className="nutrition-meal-header">
-                  <div>
+                <header className="diet-meal__top">
+                  <div className="diet-meal__heading">
                     <h2>{meal.name}</h2>
-                    {meal.time && <span>{meal.time}</span>}
+                    <MealMacros foods={meal.foods} />
                   </div>
-                  <div>
-                    <span className="nutrition-meal-calories">
-                      {meal.foods.length
-                        ? displayNutrient(nutrientTotal(meal.foods, "calories"))
-                        : "0"}{" "}
-                      kcal
-                    </span>
-                    <button
-                      type="button"
-                      className="nutrition-icon-button"
-                      aria-label={`Editar ${meal.name}`}
-                      onClick={() => setMealDialog(mealIndex)}
-                    >
-                      <MoreHorizontal size={21} />
-                    </button>
-                  </div>
+                  {meal.time && <time>{meal.time}</time>}
+                  <button
+                    type="button"
+                    className="nutrition-icon-button"
+                    aria-label={`Editar ${meal.name}`}
+                    onClick={() => setMealDialog(mealIndex)}
+                  >
+                    <MoreHorizontal size={21} />
+                  </button>
                 </header>
-                <div className="nutrition-food-list">
-                  {meal.foods.map((food, foodIndex) => (
-                    <button
-                      type="button"
-                      key={foodIndex}
-                      className="food-row-button"
-                      aria-label={`Editar ${food.name} de ${meal.name}`}
-                      onClick={() => setFoodDialog({ mealIndex, foodIndex })}
-                    >
-                      <FoodRow food={food} origin="Del plan" />
-                    </button>
-                  ))}
-                </div>
+                {meal.foods.length > 0 && (
+                  <div className="diet-meal__details">
+                    <ul>
+                      {meal.foods.map((food, foodIndex) => (
+                        <li key={foodIndex}>
+                          <button
+                            type="button"
+                            className="food-row-button"
+                            aria-label={`Editar ${food.name} de ${meal.name}`}
+                            onClick={() =>
+                              setFoodDialog({ mealIndex, foodIndex })
+                            }
+                          >
+                            <FoodRow simple food={food} origin="Del plan" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <button
                   type="button"
                   ref={(node) => {
@@ -430,16 +405,13 @@ export default function NutritionPlanEditor({
                     else mealButtons.current.delete(meal.mealId);
                   }}
                   disabled={meal.foods.length >= 30}
-                  className="nutrition-add-food"
+                  className="diet-meal__add"
                   onClick={() => setFoodDialog({ mealIndex, foodIndex: null })}
                   aria-label={`Agregar alimento a ${meal.name}`}
                 >
-                  <Plus size={19} />
-                  <span>Agregar alimento</span>
+                  <Plus size={22} strokeWidth={2.2} />
                 </button>
-                {meal.notes && (
-                  <p className="nutrition-meal-note">{meal.notes}</p>
-                )}
+                {meal.notes && <p className="diet-meal__notes">{meal.notes}</p>}
               </section>
             ))}
           </div>
@@ -489,31 +461,78 @@ export default function NutritionPlanEditor({
           </button>
         </footer>
       </form>
-      {foodDialog && (
-        <FoodEditorDialog
-          key={`${form.meals[foodDialog.mealIndex].mealId}-${foodDialog.foodIndex ?? "new"}`}
-          mealName={form.meals[foodDialog.mealIndex].name}
-          initialFood={
-            foodDialog.foodIndex == null
-              ? null
-              : form.meals[foodDialog.mealIndex].foods[foodDialog.foodIndex]
-          }
-          recentFoods={recentFoods}
-          onClose={closeFood}
-          onConfirm={saveFood}
-          onDelete={
-            foodDialog.foodIndex == null
-              ? null
-              : () => {
-                  setMeal(foodDialog.mealIndex, {
-                    foods: form.meals[foodDialog.mealIndex].foods.filter(
-                      (_, index) => index !== foodDialog.foodIndex,
-                    ),
-                  });
-                  closeFood();
-                }
+      {inTextMode ? (
+        <FoodListEntry
+          planning
+          records={[
+            {
+              meal: selectedMeal,
+              checkedFoods: selectedMeal.foods,
+              pendingFoods: [],
+            },
+          ]}
+          activeId={selectedMeal.mealId}
+          onActive={() => {}}
+          drafts={{}}
+          voice={foodDialog.method === "voice"}
+          lines={lines}
+          setLines={setLines}
+          onMethod={chooseMethod}
+          onBack={() => chooseMethod("search")}
+          onContinue={(_, entries) =>
+            setFoodDialog({
+              ...foodDialog,
+              method: "search",
+              batch: { entries, items: [], from: foodDialog.method },
+            })
           }
         />
+      ) : (
+        foodDialog && (
+          <FoodEditorDialog
+            key={`${selectedMeal.mealId}-${foodDialog.foodIndex ?? "new"}-${batch?.items.length ?? "single"}`}
+            initialQuery={batch?.entries[batch.items.length]}
+            step={
+              batch
+                ? `${batch.items.length + 1} de ${batch.entries.length}`
+                : ""
+            }
+            mealName={selectedMeal.name}
+            initialFood={
+              foodDialog.foodIndex == null
+                ? null
+                : form.meals[foodDialog.mealIndex].foods[foodDialog.foodIndex]
+            }
+            browser={{
+              planning: true,
+              library,
+              foods: [],
+              onMethod: chooseMethod,
+            }}
+            recentFoods={recentFoods}
+            onClose={() => {
+              if (!batch) return closeFood();
+              if (!batch.items.length) return chooseMethod(batch.from);
+              setFoodDialog({
+                ...foodDialog,
+                batch: { ...batch, items: batch.items.slice(0, -1) },
+              });
+            }}
+            onConfirm={saveFood}
+            onDelete={
+              foodDialog.foodIndex == null
+                ? null
+                : () => {
+                    setMeal(foodDialog.mealIndex, {
+                      foods: form.meals[foodDialog.mealIndex].foods.filter(
+                        (_, index) => index !== foodDialog.foodIndex,
+                      ),
+                    });
+                    closeFood();
+                  }
+            }
+          />
+        )
       )}
       {mealDialog != null && (
         <MealSettings

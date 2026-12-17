@@ -9,13 +9,18 @@ export const foodKey = (food) =>
 export default function useMealLibrary() {
   const { user } = useAuth();
   const id = user?.id || user?._id;
-  const key = "rirfit.meals." + id;
   const history = useQuery({
     queryKey: ["nutrition-recent", id, user?.assignedTrainerId],
     queryFn: ({ signal }) => api.getRecentNutrition({ signal }),
     staleTime: 30000,
     retry: false,
   });
+  const library = useSavedFoods(id);
+  return { ...library, history };
+}
+
+export function useSavedFoods(id) {
+  const key = "rirfit.meals." + id;
   const [library, setLibrary] = useState(() => {
     try {
       const data = id && JSON.parse(localStorage.getItem(key));
@@ -52,5 +57,5 @@ export default function useMealLibrary() {
       ].slice(0, 100),
     });
   }
-  return { ...library, history, favorite, toggle, create };
+  return { ...library, favorite, toggle, create };
 }

@@ -28,6 +28,7 @@ function MainLayout({
   activePage,
   onNavigate,
   coachAthlete = null,
+  sessionAthlete = coachAthlete,
   onCoachContextExit,
   hideMobileNavigation = false,
   hasNutritionPlan = false,
@@ -58,6 +59,7 @@ function MainLayout({
     useNutritionChrome ||
     activePage === "registrar" ||
     activePage === "rutinas" ||
+    activePage === "coach_plans" ||
     activePage === "library" ||
     useCoachChrome ||
     activePage === "perfil" ||
@@ -123,7 +125,7 @@ function MainLayout({
 
   const readSnapshot = useCallback(() => {
     const snap = readActiveTrainingSnapshot();
-    if (!canAccessActiveTraining(snap, user, coachAthlete)) return null;
+    if (!canAccessActiveTraining(snap, user, sessionAthlete)) return null;
     try {
       let elapsed = Number(snap?.elapsed ?? snap?.durationSeconds ?? 0);
       if (snap?.isRunning && snap?.lastUpdate) {
@@ -134,7 +136,7 @@ function MainLayout({
     } catch {
       return null;
     }
-  }, [coachAthlete, user]);
+  }, [sessionAthlete, user]);
 
   useEffect(() => {
     const loadSnapshot = () => setActiveTraining(readSnapshot());
@@ -259,7 +261,7 @@ function MainLayout({
                   Sesión supervisada
                 </p>
                 <p className="truncate text-sm font-black text-current">
-                  Entrenando a {coachAthlete.name}
+                  {activePage === "resumen_sesion" ? coachAthlete.name : `Entrenando a ${coachAthlete.name}`}
                 </p>
               </div>
               <button

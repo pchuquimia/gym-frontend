@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -17,6 +17,7 @@ function CoachNutrition({
   onNavigate,
   onBack,
   onSelectCoachAthlete,
+  onMobileNavVisibilityChange,
 }) {
   const client = useQueryClient();
   const { user } = useAuth();
@@ -25,8 +26,15 @@ function CoachNutrition({
     String(coachAthlete?.id || coachAthlete?._id || ""),
   );
   const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (!editing) return;
+    onMobileNavVisibilityChange?.(true);
+    window.scrollTo(0, 0);
+    return () => onMobileNavVisibilityChange?.(false);
+  }, [editing, onMobileNavVisibilityChange]);
   const [notice, setNotice] = useState("");
   const [view, setView] = useState("today");
+  const [reviewDate, setReviewDate] = useState("");
   const timezone = nutritionTimezone();
   const students = useQuery({
     queryKey: ["nutrition-athletes", user?.id || user?._id],
@@ -52,6 +60,8 @@ function CoachNutrition({
         queryKey: ["coach-nutrition", user?.id || user?._id, selectedId],
       });
       await client.invalidateQueries({ queryKey: ["nutrition-day"] });
+      setReviewDate("");
+      setView("today");
     },
   });
   const latest = query.data?.plans?.[0];
@@ -59,8 +69,16 @@ function CoachNutrition({
   const athlete = students.data?.find(
     (item) => String(item.id || item._id) === selectedId,
   );
-  const showLatest = view === "latest" || !daily?.plan;
-  const displayedPlan = showLatest ? latest : daily?.plan;
+  const history = useQuery({
+    queryKey: ["nutrition-day", user?.id || user?._id, "review", selectedId, reviewDate, timezone],
+    queryFn: ({ signal }) => api.getNutritionDay(
+      { athleteId: selectedId, dateKey: reviewDate, timezone }, { signal },
+    ),
+    enabled: Boolean(selectedId && reviewDate),
+    retry: 1,
+  });
+  const showLatest = !reviewDate && (view === "latest" || !daily?.plan);
+  const displayedPlan = reviewDate ? history.data?.plan : showLatest ? latest : daily?.plan;
   const displayedStartsOn =
     displayedPlan?.startsOn ||
     query.data?.plans?.find(
@@ -68,7 +86,7 @@ function CoachNutrition({
     )?.startsOn;
   const hasDifferentVersion =
     latest && daily?.plan && String(latest._id) !== String(daily.plan._id);
-  const displayedDay = {
+  const displayedDay = reviewDate ? history.data : {
     plan: displayedPlan,
     day: showLatest ? null : daily?.day,
     dateKey: showLatest ? latest?.startsOn : daily?.dateKey,
@@ -79,6 +97,7 @@ function CoachNutrition({
     setEditing(false);
     setNotice("");
     setView("today");
+    setReviewDate("");
     save.reset();
     const athlete = students.data?.find(
       (item) => String(item.id || item._id) === id,
@@ -92,6 +111,7 @@ function CoachNutrition({
     return (
       <main className="mx-auto w-full max-w-3xl pb-28">
         <NutritionPlanEditor
+          coachId={user?.id || user?._id}
           key={`${selectedId}-${latest?._id || "new"}`}
           athleteName={athlete?.name || coachAthlete?.name}
           initialPlan={latest}
@@ -188,7 +208,7 @@ function CoachNutrition({
             <div>
               <span>{athlete?.name || coachAthlete?.name || "Tu alumno"}</span>
               <h2>
-                {displayedPlan?.content.name || "Sin plan de alimentación"}
+                {displayedPlan?.content.name || (reviewDate ? "Consulta diaria" : "Sin plan de alimentación")}
               </h2>
               {displayedStartsOn ? <p>Desde {displayedStartsOn}</p> : null}
             </div>
@@ -216,25 +236,34 @@ function CoachNutrition({
             >
               <button
                 type="button"
-                aria-pressed={view === "today"}
-                onClick={() => setView("today")}
+                aria-pressed={!reviewDate && view === "today"}
+                onClick={() => { setReviewDate(""); setView("today"); }}
               >
                 Plan de hoy
               </button>
               <button
                 type="button"
-                aria-pressed={view === "latest"}
-                onClick={() => setView("latest")}
+                aria-pressed={showLatest}
+                onClick={() => { setReviewDate(""); setView("latest"); }}
               >
                 Última versión
               </button>
             </div>
           )}
-          {displayedPlan ? (
+          {displayedPlan || reviewDate ? (
             <NutritionDiary
-              key={`${selectedId}-${displayedPlan._id}-${view}`}
+              key={selectedId}
               readOnly
-              dayData={displayedDay}
+              athleteId={selectedId}
+              athlete={athlete || coachAthlete}
+              dayData={displayedDay || { dateKey: reviewDate }}
+              onReviewDate={(key) => {
+                setView("today");
+                setReviewDate(key === daily?.dateKey && daily.plan ? "" : key);
+              }}
+              reviewLoading={Boolean(reviewDate && history.isPending)}
+              reviewError={reviewDate && history.error}
+              onRetryReview={history.refetch}
             />
           ) : (
             <NutritionEmptyState

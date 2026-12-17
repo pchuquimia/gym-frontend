@@ -115,6 +115,7 @@ const PAGES = {
   },
   rutinas: { label: "Rutinas y Planificacion", component: Routines },
   trainer: { label: "Inicio coach", component: CoachDashboard },
+  coach_plans: { label: "Planes del equipo", component: Routines },
   coach_athletes: { label: "Alumnos", component: CoachDashboard },
   nutricion: { label: "Alimentación", component: Nutrition },
   coach_messages: { label: "Mensajes", component: CoachMessages },
@@ -139,6 +140,7 @@ const PAGE_ROLES = {
   imagenes_ejercicios: ["Admin"],
   admin_sesiones: ["Admin", "Entrenador", "Cliente"],
   trainer: ["Admin", "Entrenador"],
+  coach_plans: ["Admin", "Entrenador"],
   coach_athletes: ["Admin", "Entrenador"],
   coach_messages: ["Admin", "Entrenador", "Cliente"],
   coach_workflow: ["Admin", "Entrenador"],
@@ -152,6 +154,7 @@ const COACH_ATHLETE_KEY = "coach_athlete_context";
 const COACH_ROUTINE_OWNER_KEY = "rirfit_coach_routine_owner";
 const COACH_ROUTINE_OWNER_NAME_KEY = "rirfit_coach_routine_owner_name";
 const COACH_ALLOWED_PAGES = new Set([
+  "coach_plans",
   "progreso",
   "plan_progreso",
   "trainer",
@@ -204,6 +207,7 @@ const MANAGED_CLIENT_ALLOWED_PAGES = new Set([
   "perfil",
 ]);
 const EXERCISE_CONTEXT_PAGES = new Set([
+  "coach_plans",
   "registrar",
   "ejercicio_analitica",
   "editor_historial",
@@ -454,6 +458,9 @@ function App() {
         index: nextIndex,
         scrollY: 0,
       });
+      if (page === "nutricion") {
+        nextState.personalNutrition = activePage === "dashboard" && user?.role === "Admin";
+      }
       if (page === "ejercicio_analitica") {
         nextState.analyticsExercise = options.analyticsExercise || null;
       }
@@ -740,6 +747,9 @@ function App() {
     [activePage],
   );
   const PageComponent = pageEntry.component;
+  // Keep the supervised session available in the top bar, independently of personal pages.
+  const personalPage = activePage === "dashboard" ||
+    (activePage === "nutricion" && window.history.state?.personalNutrition);
   const allowedRoles = PAGE_ROLES[activePage] || [];
   const routineEditorOwnerId =
     activePage === "rutinas" && typeof sessionStorage !== "undefined"
@@ -845,10 +855,14 @@ function App() {
               hasNutritionPlan={hasNutritionPlan}
               onNavigate={handleNavigate}
               coachAthlete={supervisedOwnerId ? coachAthlete : null}
+              sessionAthlete={coachAthlete}
               hideMobileNavigation={pageHidesMobileNavigation}
               onCoachContextExit={() => {
+                if (activePage === "registrar") {
+                  window.dispatchEvent(new Event("persist-active-training"));
+                }
                 if (hasAccessibleTrainingSnapshot(user, coachAthlete)) {
-                  handleNavigate("trainer");
+                  handleNavigate("coach_athletes", { replace: true });
                   return;
                 }
                 selectCoachAthlete(null);
@@ -886,7 +900,7 @@ function App() {
                         nutritionStartsOn={athleteNutritionEnabled ? athleteNutrition.data?.nextPlanStartsOn : null}
                         onNavigate={handleNavigate}
                         onBack={handleBack}
-                        coachAthlete={coachAthlete}
+                        coachAthlete={personalPage ? null : coachAthlete}
                         dataOwnerId={supervisedOwnerId}
                         onSelectCoachAthlete={selectCoachAthlete}
                         onMobileNavVisibilityChange={

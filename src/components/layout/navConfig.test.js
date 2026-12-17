@@ -62,6 +62,7 @@ describe("configuracion del menu lateral", () => {
     expect(adminSections.at(-2).ids).toEqual([
       "trainer",
       "coach_athletes",
+      "coach_plans",
       "coach_messages",
     ]);
     expect(adminSections.at(-1).ids).toEqual([

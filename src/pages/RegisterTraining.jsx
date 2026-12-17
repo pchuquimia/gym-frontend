@@ -3887,6 +3887,9 @@ export default function RegisterTraining({
       setTimeEvents(restoredTimeEvents);
       setIsRunning(Boolean(snap.isRunning));
       setActiveExerciseId(snap.activeExerciseId || "");
+      if (coachAthlete && snap.expandedExerciseId) {
+        setExpandedExerciseId(snap.expandedExerciseId);
+      }
       setHasStarted(
         Boolean(snap.hasStarted) || Boolean(snap.isRunning) || totalSeconds > 0,
       );
@@ -4095,6 +4098,7 @@ export default function RegisterTraining({
         isRunning,
         hasStarted,
         activeExerciseId,
+        expandedExerciseId,
         lastUpdate: now,
         timeEvents,
         autoRestDurationSeconds,
@@ -4129,6 +4133,7 @@ export default function RegisterTraining({
     isRunning,
     hasStarted,
     activeExerciseId,
+    expandedExerciseId,
     timeEvents,
     autoRestDurationSeconds,
     restTimerRunning,
@@ -6220,7 +6225,10 @@ export default function RegisterTraining({
     resetState();
     if (typeof onNavigate === "function") {
       window.setTimeout(() => {
-        onNavigate("resumen_sesion", { trainingId: savedTrainingId });
+        onNavigate("resumen_sesion", {
+          trainingId: savedTrainingId,
+          ...(dataOwnerId && coachAthlete ? { replace: true } : {}),
+        });
       }, 0);
     }
   };
@@ -7304,7 +7312,9 @@ export default function RegisterTraining({
             : "md:max-w-5xl md:px-4 lg:max-w-7xl 2xl:max-w-[1500px]"
         } ${
           showMobileTrainingBar
-            ? sessionComplete
+            ? coachAthlete && dataOwnerId && !sessionComplete
+              ? "pt-0 md:pt-4"
+              : sessionComplete
               ? "pt-[7.75rem] md:pt-4"
               : "pt-[3.75rem] md:pt-4"
             : !setupStarted && !isEditing

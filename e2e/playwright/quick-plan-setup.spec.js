@@ -17,6 +17,7 @@ async function openPlanner(
     empty = false,
     completedHistory = false,
     library = false,
+    extraRoutines = [],
     initialPage,
   } = {},
 ) {
@@ -131,6 +132,7 @@ async function openPlanner(
                   { exerciseId: "squat", exerciseName: "Sentadilla", sets: 3 },
                 ],
               },
+              ...extraRoutines,
               ...Array.from({ length: library ? 4 : 0 }, (_, index) => ({
                 _id: `routine-${index}`,
                 name: `Rutina de fuerza ${index + 1}`,
@@ -164,7 +166,7 @@ async function openPlanner(
   return { plan: () => plan, creates: () => creates };
 }
 
-test("los encabezados comparten la escala y los márgenes de Tu día", async ({ page }, info) => {
+test("los encabezados comparten la escala y los márgenes de Mi día", async ({ page }, info) => {
   await openPlanner(page, { library: true, initialPage: "dashboard" });
   const goTo = (name) => page.getByRole("navigation")
     .getByRole("button", { name })
@@ -190,7 +192,7 @@ test("los encabezados comparten la escala y los márgenes de Tu día", async ({ 
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 820 });
     await goTo(/^Inicio$/);
-    const dashboard = page.getByRole("heading", { name: "Tu día", exact: true });
+    const dashboard = page.getByRole("heading", { name: "Mi día", exact: true });
     await expect(dashboard).toBeVisible();
     const reference = await measure(dashboard);
     if (width === 320) {
@@ -320,6 +322,52 @@ test("Rutinas alinea el título, las pestañas y el contenido en móvil y escrit
   await routineEditor.getByRole("button", { name: "Volver", exact: true }).click();
   await exit.getByRole("button", { name: "Descartar cambios" }).click();
   await expect(draft).toHaveCount(0);
+});
+
+test("el selector muestra la rutina actual, encuentra ejercicios y señala repeticiones", async ({ page }, info) => {
+  if (info.project.name.includes("mobile")) await page.setViewportSize({ width: 360, height: 760 });
+  const extraRoutines = [
+    ["Push A", "Pecho", "Press inclinado"],
+    ["Pull A", "Espalda", "Remo con barra"],
+    ["Lower B", "Glúteos", "Hip thrust"],
+    ["Torso", "Hombros", "Press militar"],
+    ["Push B", "Tríceps", "Extensiones"],
+    ["Pull B", "Bíceps", "Curl martillo"],
+  ].map(([name, muscle, exerciseName], i) => ({
+    _id: `extra-${i}`, name, exercises: Array.from({ length: 4 + i }, (_, index) => ({
+      exerciseId: `move-${index}`, name: exerciseName, muscle, sets: 3,
+    })),
+  }));
+  await openPlanner(page, { extraRoutines });
+  await page.getByRole("button", { name: "Organizar mi semana" }).click();
+  await page.getByRole("button", { name: "Lunes: Añadir rutina" }).click();
+  await page.getByRole("button", { name: "Push A", exact: true }).click();
+  await page.getByRole("button", { name: "Martes: Añadir rutina" }).click();
+  const picker = page.getByRole("dialog", { name: "Rutina para el martes" });
+  await expect(picker.getByText("En el plan · Lun")).toBeVisible();
+  await picker.getByRole("searchbox").fill("remo");
+  await picker.getByRole("button", { name: "Pull A", exact: true }).click();
+  await page.getByRole("button", { name: "Martes: Pull A" }).click();
+  const current = picker.getByRole("button", { name: "Pull A", exact: true });
+  await expect(current).toHaveAttribute("aria-pressed", "true");
+  await expect(current).toBeInViewport({ ratio: 1 });
+  await expect(picker.getByRole("button", { name: "Crear rutina" })).toBeInViewport({ ratio: 1 });
+  const title = picker.getByRole("heading", { name: "Rutina para el martes" });
+  const [heading, search, thumb, footer] = await Promise.all([
+    title, picker.locator(".quick-plan__search"), current.locator(".routine-thumbnail"),
+    picker.getByRole("button", { name: "Descanso" }),
+  ].map(item => item.boundingBox()));
+  for (const edge of [heading, thumb, footer]) expect(edge.x).toBeCloseTo(search.x, 0);
+  await expect(current.locator("strong")).toHaveCSS("font-size", "16px");
+  await expect(current.locator("small")).toHaveCSS("font-size", "13px");
+  const action = await picker.getByRole("button", { name: "Crear rutina" }).boundingBox();
+  const frame = await picker.boundingBox();
+  expect(action.x - footer.x - footer.width).toBeGreaterThanOrEqual(12);
+  expect(frame.x + frame.width - action.x - action.width).toBeGreaterThanOrEqual(16);
+  expect(frame.y + frame.height - action.y - action.height).toBeGreaterThanOrEqual(20);
+  await page.screenshot({ path: info.outputPath("rutinas-dia.png"), scale: "css", animations: "disabled" });
+  await picker.getByRole("searchbox").fill("gluteos");
+  await expect(picker.getByRole("button", { name: "Lower B", exact: true })).toBeVisible();
 });
 
 test("Entrenar abre el organizador con historial y permite retomar el borrador", async ({
@@ -465,7 +513,10 @@ test("programar muestra el error junto al reintento y recupera el mismo plan", a
     schedule.getByRole("combobox", { name: "Duración", exact: true }),
   ]);
   await expect(schedule.getByRole("button", { name: "Listo" })).toBeInViewport({ ratio: 1 });
-  await page.screenshot({ path: info.outputPath("inicio-y-duracion.png") });
+  await schedule.getByRole("button", { name: "8 sem." }).click();
+  await expect(schedule.getByRole("combobox", { name: "Duración", exact: true })).toHaveValue("8");
+  await page.screenshot({ path: info.outputPath("inicio-y-duracion.png"), scale: "css" });
+  await schedule.getByRole("button", { name: "4 sem." }).click();
   await schedule.getByRole("button", { name: "Listo" }).click();
   await expect(editSchedule).toBeFocused();
   await editDetails.click();
@@ -483,7 +534,7 @@ test("programar muestra el error junto al reintento y recupera el mismo plan", a
     details.getByRole("combobox", { name: "Nivel de entrenamiento", exact: true }),
   ]);
   await expect(details.getByRole("button", { name: "Listo" })).toBeInViewport({ ratio: 1 });
-  await page.screenshot({ path: info.outputPath("detalles-del-plan.png") });
+  await page.screenshot({ path: info.outputPath("detalles-del-plan.png"), scale: "css" });
   await details.getByRole("button", { name: "Listo" }).click();
   await expect(editDetails).toBeFocused();
   await dialog.getByRole("button", { name: "Programar plan" }).click();

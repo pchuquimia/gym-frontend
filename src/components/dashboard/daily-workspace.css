@@ -93,11 +93,6 @@
   background: transparent;
 }
 
-.daily-chart-preview h2 {
-  font-size: 1rem;
-  font-weight: 650;
-}
-
 .daily-chart-preview__plot {
   position: relative;
   isolation: isolate;
@@ -123,17 +118,6 @@
     to bottom, var(--border) 0 1px, transparent 1px 25%
   );
   opacity: .65;
-}
-
-.daily-chart-preview__grid > span {
-  flex: 1;
-  max-width: 26px;
-  border-radius: 4px 4px 0 0;
-  background: var(--text-subtle);
-}
-
-.daily-chart-preview__grid > span[data-stacked="true"] {
-  background: linear-gradient(to top, #6d7770 0 38%, #9b8878 38% 68%, #c6b5a1 68%);
 }
 
 .daily-chart-preview__veil {
@@ -226,22 +210,6 @@
 }
 .daily-quick-action.is-assigned:disabled {
   cursor: default;
-}
-.daily-workspace.has-pending-records {
-  padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
-}
-.daily-tracking-reminder {
-  position: fixed;
-  z-index: 39;
-  bottom: calc(84px + max(0px, env(safe-area-inset-bottom) - 6px));
-  left: max(16px, env(safe-area-inset-left));
-  right: max(16px, env(safe-area-inset-right));
-  margin-inline: auto;
-  max-width: 31rem;
-}
-
-@media (min-width: 1024px) {
-  .daily-tracking-reminder { left: auto; right: 28px; bottom: 24px; width: 370px; }
 }
 .daily-tasks__heading {
   display: grid;

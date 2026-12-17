@@ -245,6 +245,61 @@
   border-radius: 10px;
 }
 
+.plan-editor__task-photo {
+  flex: none;
+  width: clamp(3rem, 14vw, 3.5rem);
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 0.875rem;
+  background: var(--surface-subtle);
+}
+
+.coach-week-sheet .plan-editor__task {
+  border: 0;
+  border-radius: 1.125rem;
+  box-shadow: none;
+  background: var(--card);
+}
+
+.coach-week-sheet .plan-editor__task-header {
+  padding: 0.75rem;
+}
+
+.coach-week-sheet .plan-editor__task-header strong {
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.coach-week-sheet .plan-editor__task-header strong + span {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  font-weight: 400;
+  margin-top: 0.25rem;
+}
+
+.plan-editor__task-header button:disabled .plan-editor__task-photo {
+  filter: grayscale(0.8);
+}
+
+.coach-week-sheet .quick-plan-settings-dialog__body {
+  background: var(--bg);
+}
+
+.coach-week-sheet .plan-editor__followup-heading {
+  align-items: center;
+}
+
+.coach-week-sheet .plan-editor__athlete p > span:first-child {
+  display: none;
+}
+
+.coach-week-sheet .plan-editor__athlete {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
 .plan-editor .plan-editor__dates,
 .plan-editor .plan-editor__session,
 .plan-editor .plan-editor__task {
@@ -263,13 +318,6 @@
 
 .plan-editor .plan-editor__task > div:first-child {
   padding: 9px 12px;
-}
-
-.plan-editor .plan-editor__task-icon {
-  background: transparent;
-  color: var(--text);
-  width: 28px;
-  height: 34px;
 }
 
 .plan-editor .plan-editor__task:has([aria-expanded="true"]) {
@@ -430,10 +478,6 @@
   background: transparent;
   font-size: 12px;
   margin-top: 12px;
-}
-.plan-editor .plan-editor__task-icon svg {
-  width: 23px;
-  height: 23px;
 }
 .plan-editor .plan-editor__athlete p > span:first-child {
   display: none;

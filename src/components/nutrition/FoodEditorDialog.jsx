@@ -120,7 +120,7 @@ export default function FoodEditorDialog({
         ? draft.nutritionSource.grams + " g"
         : draft.quantity.trim(),
     };
-    if (journal && !confirmed.nutritionSource)
+    if (browser?.library && !confirmed.nutritionSource)
       browser.library.create(confirmed);
     onConfirm(confirmed);
   };
@@ -131,7 +131,7 @@ export default function FoodEditorDialog({
     !portions.some((item) => measureKey(item) === measureKey(selectedPortion))
       ? [selectedPortion, ...portions]
       : portions;
-  if (journal && view === "search")
+  if (browser && view === "search")
     return (
       <MealBrowser
         {...browser}
@@ -149,7 +149,7 @@ export default function FoodEditorDialog({
     );
   return (
     <NutritionDialog
-      journal={journal}
+      journal={journal || browser?.planning}
       title={
         view === "search"
           ? "Agregar alimento"
@@ -159,7 +159,7 @@ export default function FoodEditorDialog({
       }
       description={step ? mealName + " · " + step : mealName}
       onClose={
-        journal && view === "detail" && !initialFood
+        browser && view === "detail" && !initialFood
           ? () => setView("search")
           : onClose
       }
@@ -244,7 +244,7 @@ export default function FoodEditorDialog({
       ) : (
         <form onSubmit={submit} className="nutrition-food-form">
           <div className="nutrition-dialog-body">
-            {!initialFood && !journal && (
+            {!initialFood && !browser && (
               <button
                 type="button"
                 className="nutrition-text-button"
@@ -269,7 +269,7 @@ export default function FoodEditorDialog({
                       : "Alimento personalizado"}
                 </small>
               </div>
-              {journal &&
+              {browser?.library &&
                 draft.name.trim() &&
                 draft.quantity.trim() &&
                 (!draft.nutritionSource || draft.nutritionSource.grams) && (

@@ -37,9 +37,9 @@
     linear-gradient(0deg, #17100442, transparent);
 }
 .coach-home .coach-home__hero-content {
-  min-height: 154px;
+  min-height: 126px;
   justify-content: center;
-  gap: 17px;
+  gap: 10px;
   padding: clamp(17px, 4vw, 26px);
 }
 .coach-home .coach-home__hero-content h2 {
@@ -48,7 +48,8 @@
   line-height: 1.08;
   text-wrap: balance;
   overflow-wrap: anywhere;
-  font-size: clamp(21px, 5vw, 30px);
+  font-size: clamp(20px, 5vw, 26px);
+  letter-spacing: -0.025em;
 }
 .coach-home .coach-home__hero-content > div {
   justify-content: flex-start;
@@ -77,30 +78,37 @@
     linear-gradient(110deg, #181610 30%, #181610b8),
     url("/images/coach-dashboard.webp") center 25% / cover;
 }
-.coach-home .coach-home__metrics {
-  margin: 12px 0 18px;
-  padding: 0;
-  border: none;
-  gap: 8px;
+.coach-home .coach-home__hero-content p {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  max-width: 65%;
+  color: #fffefa;
 }
-.coach-home .coach-home__metrics button {
-  background: var(--card);
-  border: 1px solid var(--coach-stroke);
-  border-radius: 17px;
-  min-height: 72px;
-  gap: 6px;
+.coach-home .coach-home__hero {
+  margin-bottom: 16px;
 }
-.coach-home .coach-home__metrics button[aria-pressed="true"] {
-  background: var(--coach-warm);
-  border-color: #f3b52c77;
+.coach-home .coach-home__header { min-height: 64px; }
+.coach-home .coach-home__filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 12px 0 6px;
+  gap: 4px;
 }
-.coach-home .coach-home__metrics button strong {
-  font-size: 22px;
+.coach-home .coach-home__filters button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 8px 0;
+  border-radius: 12px;
+  font-size: clamp(.6875rem, 3vw, .8125rem);
+  line-height: 1.25;
+  background: var(--surface-subtle);
+}
+.coach-home .coach-home__filters strong {
+  font-size: 1.125rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-.coach-home .coach-home__metrics button span {
-  font-size: 12px;
-  font-weight: 500;
+  color: var(--text);
 }
 .coach-home .coach-home__panel,
 .coach-athlete-profile .athlete-profile-panel:not(figure),
@@ -120,10 +128,7 @@
   border-radius: 16px;
   border-color: transparent;
 }
-.coach-home .coach-home__filters button {
-  border-radius: 16px;
-  min-height: 40px;
-}
+
 .coach-home .coach-home__filters button[aria-pressed="true"],
 .coach-directory .coach-athlete-row.is-selected {
   background: var(--coach-warm);
@@ -149,13 +154,6 @@
 }
 .coach-home .coach-home__activity {
   padding-block: 9px;
-}
-.coach-home .coach-home__priority-count {
-  background: var(--coach-warm);
-  padding: 6px 9px;
-  color: var(--text);
-  border-radius: 15px;
-  font-size: 13px;
 }
 .coach-invitations,
 .coach-template-empty,
@@ -189,12 +187,14 @@
 }
 .coach-athlete-profile .athlete-profile-tabs {
   gap: 1px;
+  grid-template-columns: 1fr .68fr 1.37fr .94fr;
   margin-top: 12px;
   border-radius: 18px;
 }
 .coach-athlete-profile .athlete-profile-tabs button {
   border-radius: 14px;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
+  font-size: clamp(.75rem, 3.4vw, .875rem);
 }
 .coach-athlete-profile .athlete-profile-tabs button[aria-selected="true"] {
   font-weight: 600;
@@ -216,7 +216,7 @@
 .coach-athlete-profile .athlete-photo-card--plan {
   padding: 20px;
   align-items: center;
-  min-height: 144px;
+  min-height: 126px;
 }
 .coach-athlete-profile .athlete-photo-card--plan .athlete-photo-card__copy {
   max-width: 76%;
@@ -494,9 +494,6 @@
 .plan-editor.coach-plan-page
   .plan-editor__session:not(.plan-editor__session--rest)
   .plan-editor__day-badge,
-.plan-editor.coach-plan-page
-  .plan-editor__task:has([aria-expanded="true"])
-  .plan-editor__task-icon,
 .coach-setting-task:has([aria-expanded="true"])
   header
   button:first-child
@@ -618,36 +615,6 @@
 .nutrition-coach-page .diet-plan:not(.diet-plan--journal) .diet-meal--done {
   background: var(--coach-mint);
 }
-.nutrition-editor .nutrition-plan-summary {
-  background: linear-gradient(105deg, #ffc12b19, transparent);
-  border-radius: 22px;
-  margin-block: 12px;
-  padding: 16px;
-  gap: 14px;
-}
-.nutrition-editor .nutrition-meal {
-  border-radius: 18px;
-  border: 1px solid var(--meal-line);
-  padding: 10px 12px 14px;
-  margin-block: 12px;
-}
-.nutrition-editor .nutrition-meal-header {
-  background: linear-gradient(110deg, #eabd4614, transparent);
-  border-radius: 16px;
-  padding: 4px 0 4px 10px;
-  flex-wrap: wrap;
-}
-@media (max-width: 390px) {
-  .nutrition-editor .nutrition-plan-summary {
-    grid-template-columns: 96px minmax(0, 1fr);
-    gap: 10px;
-    padding: 14px 10px;
-  }
-  .nutrition-editor .nutrition-summary-macros > div > div:first-child {
-    flex-wrap: wrap;
-    gap: 2px 6px;
-  }
-}
 @media (min-width: 900px) {
   .coach-home .coach-home__hero > img {
     object-position: center 12%;
@@ -709,7 +676,7 @@
     .coach-home .coach-home__shortcut,
     .coach-athlete-profile .athlete-photo-card,
     .coach-athlete-profile .athlete-followup__card,
-    .coach-home .coach-home__metrics button,
+    .coach-home .coach-home__filters button,
     .plan-editor .plan-create__photo
   ) {
     transition:
@@ -721,9 +688,123 @@
     .coach-home .coach-home__shortcut,
     .coach-athlete-profile .athlete-photo-card,
     .coach-athlete-profile .athlete-followup__card,
-    .coach-home .coach-home__metrics button,
+    .coach-home .coach-home__filters button,
     .plan-editor .plan-create__photo
   ):active {
     transform: scale(0.985);
   }
 }
+
+/* Shared hierarchy for the roster and athlete subviews. */
+:is(.coach-home, .coach-directory, .coach-week-sheet, .coach-confirm) {
+  font-family: var(--app-font-family);
+  font-variant-numeric: tabular-nums;
+}
+:is(.coach-home, .coach-directory) .app-page-title {
+  font-size: clamp(1.625rem, 4vw, 2rem);
+  letter-spacing: -.035em;
+  font-weight: 650;
+  line-height: 1.15;
+}
+:is(.coach-home, .coach-directory) .coach-athlete-row__copy strong {
+  font-size: .9375rem;
+  font-weight: 600;
+  letter-spacing: -.012em;
+}
+:is(.coach-home, .coach-directory) .coach-athlete-row__copy small,
+.coach-home .coach-home__panel > header > button,
+.coach-home .coach-home__all-activity,
+.coach-athlete-profile .athlete-profile-header__identity p,
+.coach-athlete-profile .athlete-profile-panel > header small {
+  font-size: .8125rem;
+  font-weight: 450;
+  line-height: 1.35;
+}
+.coach-home .coach-home__panel h2,
+.coach-athlete-profile .athlete-profile-panel > header h3,
+.coach-athlete-profile .athlete-followup > header h2,
+.coach-portfolio h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.25;
+}
+.coach-directory :is(.coach-portfolio, .athlete-profile-panel, .athlete-plan-cover) .font-black {
+  font-weight: 600;
+}
+.coach-home .coach-home__search input,
+.coach-directory input[placeholder="Buscar alumno"] {
+  font-size: 1rem;
+  font-weight: 400;
+  border-radius: 14px;
+}
+.coach-directory [aria-label="Filtrar alumnos"] button[aria-pressed="true"] {
+  background: var(--coach-warm);
+  color: var(--text);
+  box-shadow: none;
+}
+.coach-directory [aria-label="Filtrar alumnos"] button[aria-pressed="true"] span {
+  color: inherit;
+}
+.coach-athlete-profile .athlete-overview { gap: 12px; padding-top: 12px; }
+.coach-athlete-profile .athlete-overview__data { gap: 12px; align-items: start; }
+.coach-athlete-profile .athlete-profile-header__identity h2,
+.coach-athlete-profile .athlete-photo-card--plan .athlete-photo-card__copy strong {
+  font-size: clamp(1.125rem, 5vw, 1.375rem);
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -.022em;
+}
+.coach-athlete-profile .athlete-photo-card--plan .athlete-photo-card__copy small {
+  font-size: .6875rem;
+  letter-spacing: .075em;
+}
+.coach-week-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: 0 0 .875rem;
+}
+.coach-week-context > div {
+  display: grid;
+  min-width: 0;
+  gap: .125rem;
+  overflow-wrap: anywhere;
+}
+.coach-week-context strong { font-size: .9375rem; font-weight: 600; }
+.coach-week-context small { font-size: .8125rem; color: var(--text-muted); }
+.coach-week-context button {
+  flex: none;
+  background: var(--coach-warm);
+  font-size: .8125rem;
+  font-weight: 600;
+  min-height: 44px;
+  border-radius: 14px;
+  padding-inline: .875rem;
+}
+.coach-week-sheet {
+  --quick-plan-label-size: .8125rem;
+  --quick-plan-item-size: .9375rem;
+}
+.coach-week-sheet .plan-editor__followup-heading h1 { display: none; }
+.coach-week-sheet .plan-editor__followup-hint { font-size: .8125rem; }
+.coach-athlete-profile .athlete-overview__metrics span,
+.coach-athlete-profile .athlete-overview__week :is(i, small),
+.coach-athlete-profile .athlete-activity-preview small { font-size: .75rem; }
+.coach-athlete-profile .athlete-activity-preview strong { font-size: .9375rem; }
+.coach-athlete-profile .athlete-overview__data > .athlete-profile-panel:only-child { grid-column: 1 / -1; }
+.coach-athlete-profile .athlete-review__preview {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.coach-athlete-profile .athlete-profile-panel > header { margin-bottom: 6px; }
+.coach-athlete-profile .athlete-overview__data > section { padding-block: 12px; }
+.coach-athlete-profile .athlete-profile-panel .athlete-activity-preview:last-child { padding-bottom: 2px; }
+.coach-athlete-profile .athlete-activity-preview > img { width: 42px; height: 42px; }
+.coach-athlete-profile .athlete-review__heading { min-width: 0; }
+.coach-athlete-profile .athlete-review__label { flex-shrink: 0; }
+.coach-home .coach-home__hero-content > p { margin-top: -4px; }
+.coach-home .coach-home__roster > header { margin-bottom: 6px; }
+.coach-home .coach-home__filters button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #dc9c2777; }

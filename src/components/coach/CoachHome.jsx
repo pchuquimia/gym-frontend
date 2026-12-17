@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronRight, RefreshCw, Search, UserPlus } from "lucide-react";
 import ProfileAvatar from "../profile/ProfileAvatar";
+import PendingReminder from "../dashboard/PendingReminder";
 import { CoachAthleteRow, CoachPagination } from "./CoachRoster";
 import CoachNotifications from "./CoachNotifications";
 import "./coachDashboard.css";
@@ -26,25 +27,14 @@ export default function CoachHome({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const alerts = useMemo(() => {
-    const byId = new Map(
-      athletes.map((athlete) => [String(athlete.id || athlete._id), athlete]),
-    );
-    if (portfolio?.alerts?.length) {
-      return portfolio.alerts.slice(0, 3).map((alert) => ({
-        id: String(alert.athleteId),
-        name: alert.athleteName,
-        profile: byId.get(String(alert.athleteId))?.profile,
-        priority: alert.severity,
-        detail: alert.title,
-        alert,
-      }));
+  const priorityByAthlete = useMemo(() => {
+    const byId = new Map();
+    for (const alert of portfolio?.alerts || []) {
+      const id = String(alert.athleteId);
+      if (!byId.has(id)) byId.set(id, alert);
     }
-    return athletes
-      .filter(needsAttention)
-      .slice(0, 3)
-      .map((athlete) => ({ ...athlete, detail: describeAthlete(athlete) }));
-  }, [athletes, portfolio, describeAthlete]);
+    return byId;
+  }, [portfolio]);
   const recent = useMemo(
     () =>
       [...athletes]
@@ -85,26 +75,66 @@ export default function CoachHome({
     (currentPage - 1) * PAGE_SIZE,
     currentPage * PAGE_SIZE,
   );
-  const attentionCount = athletes.filter(needsAttention).length;
+  const pending = athletes.filter(needsAttention).sort(
+    (a, b) => Number(b.priority === "high") - Number(a.priority === "high"),
+  );
+  const attentionCount = pending.length;
+  const showReminder = attentionCount > 0 && !invitationPanel;
   const unplanned = athletes.filter((athlete) =>
     !["active", "scheduled"].includes(athlete.planning?.status),
   ).length;
-  const firstName = String(user?.name || "Coach")
-    .trim()
-    .split(/\s+/)[0];
-  const hour = new Date().getHours();
-  const greeting =
-    hour < 12 ? "Buenos días" : hour < 20 ? "Buenas tardes" : "Buenas noches";
+  const summary = portfolio?.summary;
+  const filters = [
+    ["all", "Todos", athletes.length],
+    ["attention", "Atención", attentionCount],
+    ["unplanned", "Sin plan", unplanned],
+    ["without_routine", "Sin rutina", athletes.filter((a) => !Number(a.routineCount)).length],
+  ];
   const changeFilter = (next) => {
     setFilter(next);
     setPage(1);
   };
   return (
-    <main className="coach-home">
+    <main className={showReminder ? "coach-home has-pending-records" : "coach-home"}>
+      {showReminder && (
+        <PendingReminder
+          label={attentionCount === 1 ? "1 alumno por revisar" : `${attentionCount} alumnos por revisar`}
+          title="Alumnos por revisar"
+          detail={pending.slice(0, 3).map(a => a.name).join(" · ")}
+          images={pending.slice(0, 3).map(a => (
+            <ProfileAvatar
+              key={a.id || a._id}
+              name={a.name}
+              photoId={a.profile?.avatarPhotoId}
+              avatarId={a.profile?.avatarId}
+              gender={a.profile?.gender}
+            />
+          ))}
+        >
+          {(close) => (
+            <div className="coach-home__rows">
+              {pending.map(athlete => {
+                const id = String(athlete.id || athlete._id);
+                const alert = priorityByAthlete.get(id) || athlete.alerts?.[0];
+                return (
+                  <CoachAthleteRow
+                    key={id}
+                    athlete={athlete}
+                    detail={alert?.title || describeAthlete(athlete)}
+                    onClick={() => {
+                      close();
+                      onOpenAthlete(id, alert);
+                    }}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </PendingReminder>
+      )}
       <header className="coach-home__header app-page-header">
         <div>
-          <span>RIRFIT · COACH</span>
-          <h1 className="app-page-title">Mis alumnos</h1>
+          <h1 className="app-page-title">Mi equipo</h1>
         </div>
         <div className="coach-home__header-actions">
           <button
@@ -146,9 +176,13 @@ export default function CoachHome({
           fetchPriority="high"
         />
         <div className="coach-home__hero-content">
-          <h2>
-            {greeting}, {firstName}
-          </h2>
+          <h2>{summary && athletes.length ? "Esta semana" : "Invita a tu equipo"}</h2>
+          {summary && athletes.length > 0 && (
+            <p>
+              {summary.sessionsThisWeek ?? "—"} {summary.sessionsThisWeek === 1 ? "sesión" : "sesiones"}
+              {summary.adherence != null && ` · ${summary.adherence}% de adherencia`}
+            </p>
+          )}
           <div>
             <button type="button" onClick={onInvite}>
               <UserPlus size={16} /> Invitar alumno
@@ -157,32 +191,13 @@ export default function CoachHome({
         </div>
       </section>
       {invitationPanel}
-      <section className="coach-home__metrics" aria-label="Resumen del equipo">
-        {[
-          { count: athletes.length, label: "Alumnos", filter: "all" },
-          { count: attentionCount, label: "Por revisar", filter: "attention" },
-          { count: unplanned, label: "Sin plan", filter: "unplanned" },
-        ].map((item) => (
-          <button
-            key={item.filter}
-            type="button"
-            aria-pressed={filter === item.filter}
-            onClick={() => changeFilter(item.filter)}
-          >
-            <strong>{loading ? "—" : item.count}</strong>
-            <span>{item.label}</span>
-          </button>
-        ))}
-      </section>
       <div className="coach-home__workspace">
         <section
           className="coach-home__panel coach-home__roster"
           aria-label="Alumnos del coach"
         >
           <header>
-            <h2>
-              Tu equipo <small>{athletes.length}</small>
-            </h2>
+            <h2>Alumnos</h2>
             <button type="button" onClick={() => onNavigate("coach_athletes")}>
               Ver todos <ChevronRight size={15} />
             </button>
@@ -205,19 +220,16 @@ export default function CoachHome({
             role="group"
             aria-label="Filtrar equipo"
           >
-            {[
-              ["all", "Todos"],
-              ["attention", "Atención"],
-              ["unplanned", "Sin plan"],
-              ["without_routine", "Sin rutina"],
-            ].map(([value, label]) => (
+            {filters.map(([value, label, count]) => (
               <button
                 key={value}
                 type="button"
+                aria-label={label}
                 aria-pressed={filter === value}
                 onClick={() => changeFilter(value)}
               >
-                {label}
+                <strong>{loading ? "—" : count}</strong>
+                <span>{label}</span>
               </button>
             ))}
           </div>
@@ -229,9 +241,9 @@ export default function CoachHome({
                 <CoachAthleteRow
                   key={athlete.id || athlete._id}
                   athlete={athlete}
-                  detail={describeAthlete(athlete)}
+                  detail={priorityByAthlete.get(String(athlete.id || athlete._id))?.title || describeAthlete(athlete)}
                   onClick={() =>
-                    onOpenAthlete(String(athlete.id || athlete._id))
+                    onOpenAthlete(String(athlete.id || athlete._id), filter === "attention" ? priorityByAthlete.get(String(athlete.id || athlete._id)) : undefined)
                   }
                 />
               ))
@@ -258,7 +270,7 @@ export default function CoachHome({
             {[
               {
                 name: "Planificaciones",
-                page: "rutinas",
+                page: "coach_plans",
                 image: "/images/daily-planning-card.webp",
                 detail: "Organiza sus sesiones",
               },
@@ -290,46 +302,13 @@ export default function CoachHome({
               </button>
             ))}
           </section>
-          <details
-            className="coach-home__panel coach-home__activity"
-            aria-label="Prioridades"
-          >
+          {recent.length > 0 && <details className="coach-home__panel coach-home__activity">
             <summary>
-              <h2>Prioridades</h2>
-              <span className="coach-home__priority-count">
-                {attentionCount}
-                <ChevronRight size={17} />
-              </span>
-            </summary>
-            <div className="coach-home__rows">
-              {alerts.length ? (
-                alerts.map((athlete) => (
-                  <CoachAthleteRow
-                    key={`${athlete.id || athlete._id}-${athlete.detail}`}
-                    athlete={athlete}
-                    detail={athlete.detail}
-                    onClick={() =>
-                      onOpenAthlete(String(athlete.id || athlete._id), athlete.alert)
-                    }
-                  />
-                ))
-              ) : (
-                <p>
-                  {loading
-                    ? "Revisando tu equipo..."
-                    : "Tus alumnos están al día."}
-                </p>
-              )}
-            </div>
-          </details>
-          <details className="coach-home__panel coach-home__activity">
-            <summary>
-              <h2>Actividad reciente</h2>
+              <h2>Últimos entrenamientos</h2>
               <ChevronRight size={17} />
             </summary>
             <div className="coach-home__rows">
-              {recent.length ? (
-                recent.map((athlete) => (
+              {recent.map((athlete) => (
                   <CoachAthleteRow
                     key={athlete.id || athlete._id}
                     athlete={athlete}
@@ -338,10 +317,7 @@ export default function CoachHome({
                       onOpenAthlete(String(athlete.id || athlete._id))
                     }
                   />
-                ))
-              ) : (
-                <p>Todavía no hay actividad reciente.</p>
-              )}
+                ))}
             </div>
             <button
               className="coach-home__all-activity"
@@ -350,7 +326,7 @@ export default function CoachHome({
             >
               Ver todas las sesiones <ChevronRight size={15} />
             </button>
-          </details>
+          </details>}
         </div>
       </div>
     </main>

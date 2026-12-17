@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, LoaderCircle } from "lucide-react";
+import { Check, LoaderCircle } from "lucide-react";
 import { api } from "../../services/api";
 import {
   nutritionDate,
@@ -54,6 +54,12 @@ export default function NutritionDiary({
   onOpen,
   readOnly = false,
   dayData,
+  athleteId,
+  athlete,
+  onReviewDate,
+  reviewLoading,
+  reviewError,
+  onRetryReview,
   initialDate,
   onBack,
 }) {
@@ -63,7 +69,6 @@ export default function NutritionDiary({
     () => initialDate || nutritionDate(),
   );
   const [removing, setRemoving] = useState(null);
-  const [expanded, setExpanded] = useState("");
   const date = compact
     ? nutritionDate()
     : readOnly
@@ -111,7 +116,6 @@ export default function NutritionDiary({
   const goals = personal ? currentDay?.goals : undefined;
   const summary = nutritionSummary(meals, doneIds, consumed, selected, goals);
 
-  const journal = !readOnly;
   const records = meals.map((meal) => {
     const done = doneIds.includes(meal.mealId);
     const saved = consumed[meal.mealId];
@@ -136,10 +140,10 @@ export default function NutritionDiary({
   const dayIsFuture = date > (currentDay?.today || nutritionDate());
   const changeDate = (key) => {
     setSelectedDate(key);
-    setExpanded("");
+    onReviewDate?.(key);
     mutation.reset();
   };
-  const canEdit = journal && currentDay?.canComplete && !dayIsFuture;
+  const canEdit = !readOnly && currentDay?.canComplete && !dayIsFuture;
   const toggleFood = ({ meal, foods, done, indexes }, index) => {
     const next = foods.flatMap((_, i) =>
       (i === index) !== (done || indexes.includes(i)) ? [i] : [],
@@ -194,47 +198,41 @@ export default function NutritionDiary({
   return (
     <section
       aria-label={readOnly ? "Alimentación del alumno" : "Mi alimentación"}
-      className={journal ? "diet-plan diet-plan--journal" : "diet-plan"}
+      className="diet-plan diet-plan--journal"
     >
-      {readOnly ? (
-        <header className="diet-plan__header">
-          <h2>Plan de comidas</h2>
-          <span className="diet-plan__period">
-            {dayIsFuture ? `Desde ${titleDate}` : titleDate}
-          </span>
-        </header>
-      ) : (
+      {(!readOnly || athleteId) && (
         <DiaryCalendar
+          athleteId={athleteId}
           summary={plan ? summary : null}
           onBack={onBack}
-          user={user}
+          user={readOnly ? athlete : user}
           date={date}
           onSelect={changeDate}
-          title={titleDate}
+          title={readOnly && dayIsFuture ? `Desde ${titleDate}` : titleDate}
           recorded={
-            currentDay
+            currentDay && !reviewLoading && !reviewError
               ? Boolean(completedCount || Object.keys(selected).length)
               : null
           }
         />
       )}
-      {!readOnly && query.isPending ? (
+      {(readOnly ? reviewLoading : query.isPending) ? (
         <div role="status" className="diet-plan__state">
           <LoaderCircle size={21} className="animate-spin" /> Cargando tus
           comidas...
         </div>
-      ) : !readOnly && query.isError ? (
+      ) : (readOnly ? reviewError : query.isError) ? (
         <div role="alert" className="diet-plan__state diet-plan__state--error">
-          <p>No pudimos cargar tu alimentación. {query.error.message}</p>
-          <button type="button" onClick={() => query.refetch()}>
+          <p>No pudimos cargar la alimentación. {(reviewError || query.error)?.message}</p>
+          <button type="button" onClick={() => readOnly ? onRetryReview() : query.refetch()}>
             Reintentar alimentación
           </button>
         </div>
       ) : !plan ? (
         <div className="diet-plan__empty">
-          <h3>Tu próximo paso empieza aquí</h3>
+          <h3>{readOnly ? "Sin plan para esta fecha" : "Tu próximo paso empieza aquí"}</h3>
           <p>
-            {dayIsFuture
+            {readOnly ? "Selecciona otro día en el calendario." : dayIsFuture
               ? "Todavía no tienes comidas asignadas para este día."
               : "Tu coach aún no ha asignado un plan de alimentación para este día."}
           </p>
@@ -252,8 +250,6 @@ export default function NutritionDiary({
             {records.map((record) => {
               const { meal, done, saved, foods, indexes, checkedFoods } =
                 record;
-              const open = journal || expanded === meal.mealId;
-              const image = mealAppearance(meal.name, meal.time);
               const visibleFoods =
                 saved || checkedFoods.length ? checkedFoods : foods;
               const saving =
@@ -266,35 +262,10 @@ export default function NutritionDiary({
                   className={`diet-meal ${done ? "diet-meal--done" : ""}`}
                 >
                   <div className="diet-meal__top">
-                    {journal ? (
-                      <div className="diet-meal__heading">
-                        <h2>{meal.name}</h2>
-                        <MealMacros foods={visibleFoods} />
-                      </div>
-                    ) : (
-                      <div className="diet-meal__heading">
-                        <button
-                          type="button"
-                          className="diet-meal__compact-toggle"
-                          aria-label={`Ver alimentos de ${meal.name}`}
-                          aria-expanded={open}
-                          aria-controls={`diet-meal-${meal.mealId}`}
-                          disabled={!foods.length}
-                          onClick={() => setExpanded(open ? "" : meal.mealId)}
-                        >
-                          <span>
-                            <strong>{meal.name}</strong>
-                            <MealMacros foods={visibleFoods} />
-                          </span>
-                          {!!foods.length && (
-                            <ChevronDown
-                              size={15}
-                              className={open ? "is-expanded" : ""}
-                            />
-                          )}
-                        </button>
-                      </div>
-                    )}
+                    <div className="diet-meal__heading">
+                      <h2>{meal.name}</h2>
+                      <MealMacros foods={visibleFoods} />
+                    </div>
                     {personal && !saved ? (
                       <RirfitLogo />
                     ) : readOnly ? (
@@ -330,40 +301,7 @@ export default function NutritionDiary({
                       </button>
                     )}
                   </div>
-                  {readOnly && (
-                    <button
-                      className="diary-meal-preview"
-                      type="button"
-                      aria-label={"Detalles de " + meal.name}
-                      disabled={!foods.length}
-                      aria-expanded={open}
-                      onClick={() => setExpanded(open ? "" : meal.mealId)}
-                    >
-                      <img
-                        className="diet-meal__photo"
-                        src={image}
-                        alt={meal.name}
-                        width={40}
-                        height={40}
-                      />
-                      <span>
-                        {!foods.length
-                          ? "Sin registrar"
-                          : open
-                            ? (meal.time || meal.name) +
-                              " · " +
-                              foods.length +
-                              (foods.length === 1 ? " alimento" : " alimentos")
-                            : visibleFoods.map((f) => f.name).join(", ")}
-                      </span>
-                      {indexes.length > 0 && (
-                        <small>
-                          {indexes.length}/{foods.length}
-                        </small>
-                      )}
-                    </button>
-                  )}
-                  {open && (foods.length > 0 || meal.notes) && (
+                  {(foods.length > 0 || meal.notes) && (
                     <div
                       id={`diet-meal-${meal.mealId}`}
                       className="diet-meal__details"
@@ -372,7 +310,7 @@ export default function NutritionDiary({
                         {foods.map((food, foodIndex) => (
                           <li key={foodIndex}>
                             <FoodRow
-                              simple={journal}
+                              simple
                               food={food}
                               origin={saved ? "Personalizado" : "Del plan"}
                             />
@@ -392,12 +330,9 @@ export default function NutritionDiary({
                             )}
                             {readOnly &&
                               (done || indexes.includes(foodIndex)) && (
-                                <Check
-                                  size={17}
-                                  color="var(--diet-green)"
-                                  aria-label="Registrado"
-                                  role="img"
-                                />
+                                <span className="diet-meal__food-check" data-registered role="img" aria-label="Registrado">
+                                  <Check size={14} strokeWidth={3} />
+                                </span>
                               )}
                           </li>
                         ))}

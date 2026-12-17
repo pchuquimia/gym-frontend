@@ -58,7 +58,7 @@ const mobileGroups = [
     ["progreso", "ejercicio_analitica", "resumen_sesion", "data_intelligence"],
   ],
   ["Entrenamiento", ["dashboard", "registrar", "rutinas", "library"]],
-  ["Coach", ["trainer", "coach_athletes", "coach_messages", "admin_sesiones"]],
+  ["Coach", ["trainer", "coach_athletes", "coach_plans", "coach_messages", "admin_sesiones"]],
   [
     "Administraci\u00f3n",
     ["coach_admin", "editor_historial", "imagenes_ejercicios"],

@@ -98,6 +98,12 @@ export const sections = [
         roles: ["Admin", "Entrenador"],
       },
       {
+        id: "coach_plans",
+        label: "Planes del equipo",
+        icon: ClipboardList,
+        roles: ["Admin", "Entrenador"],
+      },
+      {
         id: "coach_messages",
         label: "Mensajes",
         icon: MessageCircle,
@@ -145,7 +151,7 @@ export const coachSections = [
       { id: "nutricion", label: "Alimentación", icon: Utensils },
       { id: "progreso", label: "Progreso y planes", icon: TrendingUp },
       {
-        id: "rutinas",
+        id: "coach_plans",
         label: "Rutinas y planificación",
         icon: ClipboardList,
       },
@@ -259,10 +265,10 @@ export const navLinks = [
 export function mobilePrimaryIds(user, activePage) {
   const isAdminCoachPage =
     user?.role === "Admin" &&
-    ["trainer", "coach_athletes", "coach_messages"].includes(activePage);
+    ["trainer", "coach_athletes", "coach_plans", "coach_messages"].includes(activePage);
   const isCoach = user?.role === "Entrenador" || isAdminCoachPage;
   return isCoach
-    ? ["trainer", "coach_athletes", "rutinas", "coach_messages"]
+    ? ["trainer", "coach_athletes", "coach_plans", "coach_messages"]
     : user?.role === "Admin"
       ? ["dashboard", "registrar", "rutinas", "library"]
       : user?.trainingMode === "coach_managed" && canUseCoachMessages(user)

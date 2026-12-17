@@ -263,15 +263,6 @@
   align-items: center;
   gap: 13px;
 }
-.diet-meal__photo {
-  display: block;
-  width: 56px;
-  height: 56px;
-  flex-shrink: 0;
-  object-fit: cover;
-  border-radius: 12px;
-  background: var(--surface-subtle);
-}
 .diet-meal__heading {
   flex: 1;
   min-width: 0;
@@ -309,14 +300,6 @@
   color: var(--diet-card);
   background: var(--diet-green);
 }
-.diet-plan .diet-meal__compact-toggle strong {
-  font-size: 20px;
-  font-weight: 550;
-  letter-spacing: -0.025em;
-}
-.diet-meal__compact-toggle:disabled {
-  cursor: default;
-}
 .diet-meal__meta {
   display: flex;
   align-items: center;
@@ -344,48 +327,10 @@
   vertical-align: middle;
   margin-right: 7px;
 }
-.diary-meal-preview {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 18px;
-  text-align: left;
-  width: 100%;
-  font-size: 15px;
-  font-weight: 440;
-  letter-spacing: -0.01em;
-}
-.diary-meal-preview span {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  flex: 1;
-}
-.diary-meal-preview small {
-  font-size: 13px;
-  color: var(--diet-muted);
-}
-.diary-meal-preview .diet-meal__photo {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-}
-.diary-meal-preview:disabled {
-  color: var(--diet-muted);
-  cursor: default;
-}
 .diet-plan .diet-meal__top {
   gap: 4px;
   align-items: flex-start;
   margin-right: -8px;
-}
-.diet-plan .diet-meal__compact-toggle {
-  align-items: flex-start;
-}
-.diet-plan .diet-meal__compact-toggle > svg {
-  margin-top: 7px;
 }
 .diet-plan .diet-meal__add,
 .diet-meal__status {
@@ -525,33 +470,6 @@
   font-size: 12px;
   color: var(--diet-muted);
   line-height: 1.8;
-}
-.diet-meal__compact-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  width: 100%;
-  min-height: 44px;
-  gap: 6px;
-  text-align: left;
-}
-.diet-meal__compact-toggle > span {
-  min-width: 0;
-}
-.diet-meal__compact-toggle strong {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.diet-meal__compact-toggle > svg {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  transition: transform 0.2s;
-}
-.diet-meal__compact-toggle > .is-expanded {
-  transform: rotate(180deg);
 }
 .nutrition-athlete-page {
   max-width: 620px;
