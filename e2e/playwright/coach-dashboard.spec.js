@@ -157,6 +157,24 @@ async function setup(page, initialPage, fixtures = {}) {
   await page.goto("/");
 }
 
+test("herramientas del coach en una fila sin recortar títulos", async ({ page }, testInfo) => {
+  await setup(page, "trainer");
+  const shortcuts = page.getByRole("region", { name: "Herramientas del coach" });
+  const cards = shortcuts.getByRole("button");
+  await expect(cards).toHaveCount(2);
+  for (const width of [390, 320, 430, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await shortcuts.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await shortcuts.screenshot({ path: testInfo.outputPath(`cards-${width}.png`), scale: "css" });
+    const [first, second] = await Promise.all([cards.first().boundingBox(), cards.last().boundingBox()]);
+    expect(first.y).toBe(second.y);
+    expect(first.x + first.width).toBeLessThan(second.x);
+    for (const card of await cards.all()) {
+      expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  }
+});
+
 for (const role of ["Admin", "Entrenador"]) {
   test(`planes del equipo desde inicio coach como ${role}`, async ({ page }, testInfo) => {
     await setup(page, "trainer", {

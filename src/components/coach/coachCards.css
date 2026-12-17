@@ -271,7 +271,10 @@
   > span:not(.athlete-photo-card__progress) {
   font-size: 12px;
 }
-.coach-home .coach-home__shortcuts,
+.coach-home .coach-home__shortcuts {
+  container: coach-tools / inline-size;
+  gap: 10px;
+}
 .coach-athlete-profile .athlete-overview__shortcuts {
   gap: 10px;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
@@ -319,6 +322,34 @@
 }
 .coach-home .coach-home__shortcut strong {
   font-size: 15px;
+}
+@container coach-tools (max-width: 530px) {
+  .coach-home .coach-home__shortcut {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 9px;
+    padding: clamp(10px, 3cqi, 14px);
+  }
+  .coach-home .coach-home__shortcut > img {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .coach-home .coach-home__shortcut > svg {
+    grid-area: 1 / 2;
+    align-self: center;
+  }
+  .coach-home .coach-home__shortcut > span {
+    grid-column: 1 / -1;
+    gap: 2px;
+    overflow-wrap: anywhere;
+  }
+  .coach-home .coach-home__shortcut strong {
+    font-size: clamp(13px, 4cqi, 15px);
+    letter-spacing: -0.025em;
+  }
 }
 .coach-home .coach-home__shortcut small,
 .coach-athlete-profile
